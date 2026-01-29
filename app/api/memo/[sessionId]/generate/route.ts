@@ -100,7 +100,7 @@ export async function POST(
         businessProfile: true,
         theses: {
           where: { isSelected: true },
-          include: { archetype: true },
+          include: { archetypeSelection: true },
         },
         indicators: {
           where: { isSelected: true },
@@ -128,7 +128,7 @@ ${JSON.stringify(intakeSession.businessProfile, null, 2)}
 
 Acquisition Theses:
 ${intakeSession.theses.map((t: any) => `
-${t.archetype.name}:
+${t.archetypeSelection.archetypeId} (${t.archetypeSelection.role}):
 ${t.thesisText}
 
 Why Buyers Care: ${t.buyerRationale}
@@ -178,7 +178,8 @@ Write 400-600 words of actionable guidance.`;
     // Create buyer map data
     const buyerMapData = {
       archetypes: intakeSession.theses.map((t: any) => ({
-        name: t.archetype.name,
+        name: t.archetypeSelection.archetypeId,
+        role: t.archetypeSelection.role,
         thesis: t.thesisText,
       })),
       indicators: intakeSession.indicators.map((i: any) => ({

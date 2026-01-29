@@ -26,6 +26,9 @@ export interface BuyerArchetype {
   traditionalApplies: string;
   techApplies: string;
   qualifiers: Qualifier[];
+  // New fields for self-reflection
+  signals: string[];
+  selfReflectionPrompts: string[];
 }
 
 export const BUYER_ARCHETYPES: BuyerArchetype[] = [
@@ -47,6 +50,20 @@ export const BUYER_ARCHETYPES: BuyerArchetype[] = [
     ],
     traditionalApplies: "Family-owned, promoter-led firms",
     techApplies: "Solo founders, post-PMF burnout, liquidity-seeking founders",
+    signals: [
+      "Founder has been running the company for 5+ years",
+      "Business is profitable or near-profitable",
+      "No urgent need for capital or growth investment",
+      "Founder mentions wanting to 'step back' or 'do something new'",
+      "Strong management team that could operate independently",
+      "Owner is the bottleneck, not the business model"
+    ],
+    selfReflectionPrompts: [
+      "If you disappeared tomorrow, would the business continue running?",
+      "Are you tired of operating, or tired of the business itself?",
+      "Would you stay involved if you had liquidity but no control?",
+      "Is your exit about personal readiness, not business fundamentals?"
+    ],
     qualifiers: [
       { id: "founder-intent", name: "Founder Intent Clarity", description: "Clear articulation of why owner wants to exit" },
       { id: "succession-plan", name: "Succession Readiness", description: "Management team capable of operating post-exit" },
@@ -70,6 +87,20 @@ export const BUYER_ARCHETYPES: BuyerArchetype[] = [
     ],
     traditionalApplies: "PE-owned, capital-heavy firms",
     techApplies: "VC math breaks, growth stalls below next valuation step",
+    signals: [
+      "VC fund is approaching end of lifecycle (7-10 year mark)",
+      "Investor pressure to return capital",
+      "Debt covenants or refinancing deadlines",
+      "Regulatory changes forcing structural changes",
+      "Growth rate doesn't justify next valuation step",
+      "Bridge financing signals a need for near-term exit"
+    ],
+    selfReflectionPrompts: [
+      "Is there an external clock ticking that you haven't told yourself?",
+      "Would your investors accept a 5-year hold, or do they need liquidity sooner?",
+      "Are you growing fast enough to raise at your target valuation?",
+      "Is the exit pressure coming from outside, not inside the business?"
+    ],
     qualifiers: [
       { id: "timeline-clarity", name: "Timeline Clarity", description: "Clear external deadline driving the transaction" },
       { id: "capital-pressure", name: "Capital Structure Pressure", description: "Debt or investor pressure requiring liquidity" },
@@ -95,6 +126,20 @@ export const BUYER_ARCHETYPES: BuyerArchetype[] = [
     ],
     traditionalApplies: "Scale, capex, geography constraints",
     techApplies: "Distribution, trust, platform access limitations",
+    signals: [
+      "Product works but distribution is capped",
+      "Enterprise customers ask 'are you part of [larger platform]?'",
+      "Geographic expansion requires local presence you can't build",
+      "Sales cycles are long because of trust/brand limitations",
+      "You need capital intensity you can't independently fund",
+      "Your roadmap requires capabilities outside your core"
+    ],
+    selfReflectionPrompts: [
+      "What's the ceiling you hit if you execute perfectly for 3 years?",
+      "Is there a buyer who could 10x your distribution overnight?",
+      "Are you losing deals because of what you are, not what you do?",
+      "Would being part of a larger platform unlock customers you can't reach alone?"
+    ],
     qualifiers: [
       { id: "geo-access", name: "Geographic Access", description: "Buyer provides entry to new markets or regions" },
       { id: "distribution", name: "Distribution Unlock", description: "Buyer's channels accelerate customer reach" },
@@ -123,6 +168,20 @@ export const BUYER_ARCHETYPES: BuyerArchetype[] = [
     ],
     traditionalApplies: "Mismanagement, capital misallocation",
     techApplies: "Product works, company doesn't",
+    signals: [
+      "Customers love the product but the company is struggling",
+      "High churn is due to service/support, not product",
+      "Pricing is wrong but product-market fit exists",
+      "Leadership or governance conflicts are blocking progress",
+      "Burn rate is unsustainable but unit economics are good",
+      "The 'company' is broken, not the 'business'"
+    ],
+    selfReflectionPrompts: [
+      "If someone else ran your company, would the product still succeed?",
+      "Are your problems fixable with different leadership or capital?",
+      "Is the distress temporary, or fundamental to the business model?",
+      "Would a buyer see your challenges as solvable or structural?"
+    ],
     qualifiers: [
       { id: "fixable-ops", name: "Fixable Operations", description: "Operational issues are identifiable and solvable" },
       { id: "governance-fix", name: "Governance Resolution", description: "Leadership or board issues can be addressed" },
@@ -149,6 +208,20 @@ export const BUYER_ARCHETYPES: BuyerArchetype[] = [
     ],
     traditionalApplies: "Niche capabilities, specialized teams",
     techApplies: "Roadmap compression, platform defense",
+    signals: [
+      "Buyers ask about your technology before your revenue",
+      "Competitors have tried to acqui-hire your team",
+      "You have patents or proprietary tech that's hard to replicate",
+      "Large players need your capability but can't build it fast enough",
+      "Your product blocks or enables a competitor's strategy",
+      "Buyer's urgency is about their roadmap, not your growth"
+    ],
+    selfReflectionPrompts: [
+      "Is there something you have that a buyer can't build in 18 months?",
+      "Would a buyer pay for your team even if the product disappeared?",
+      "Are you a strategic puzzle piece for someone else's vision?",
+      "Is buyer interest about what you've built, or what you could become for them?"
+    ],
     qualifiers: [
       { id: "ip-value", name: "IP / Technology Value", description: "Proprietary technology or patents buyer wants" },
       { id: "talent-value", name: "Talent / Know-how", description: "Specialized team or expertise buyer needs" },

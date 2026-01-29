@@ -12,33 +12,33 @@ const mockTheses = [
   {
     id: "mock-thesis-1",
     sessionId: "",
-    archetypeId: "mock-archetype-1",
+    archetypeSelectionId: "mock-archetype-selection-1",
     thesisText: "A larger enterprise SaaS company would acquire you to add your specialized workflow automation to their platform, enabling them to offer end-to-end solutions to SMB customers.",
     buyerRationale: "Your product fills a gap in their offering and has proven PMF with a segment they want to expand into.",
     proofPoints: "50+ paying customers, <5% monthly churn, clear integration path with common enterprise tools",
     isSelected: true,
     createdAt: new Date(),
     updatedAt: new Date(),
-    archetype: {
-      id: "mock-archetype-1",
-      name: "Product Tuck-in",
-      description: "Buyer wants to integrate your product",
+    archetypeSelection: {
+      id: "mock-archetype-selection-1",
+      archetypeId: "product-tuck-in",
+      role: "dominant",
     },
   },
   {
     id: "mock-thesis-2",
     sessionId: "",
-    archetypeId: "mock-archetype-2",
+    archetypeSelectionId: "mock-archetype-selection-2",
     thesisText: "A competitor or adjacent player would acquire you to gain immediate access to your customer base in the mid-market segment.",
     buyerRationale: "Customer acquisition cost in this segment is high, and your established relationships represent years of sales effort.",
     proofPoints: "200+ active accounts, strong NPS (>40), low CAC payback period",
     isSelected: true,
     createdAt: new Date(),
     updatedAt: new Date(),
-    archetype: {
-      id: "mock-archetype-2",
-      name: "Market Expansion",
-      description: "Buyer wants your customer base",
+    archetypeSelection: {
+      id: "mock-archetype-selection-2",
+      archetypeId: "market-expansion",
+      role: "reinforcing",
     },
   },
 ];
@@ -75,7 +75,7 @@ export default async function ThesesPage({
       include: {
         theses: {
           include: {
-            archetype: true,
+            archetypeSelection: true,
           },
         },
       },

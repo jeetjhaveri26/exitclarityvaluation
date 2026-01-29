@@ -19,7 +19,7 @@ interface Memo {
 }
 
 interface Thesis {
-  archetype: { name: string };
+  archetypeSelection: { archetypeId: string; role: string };
   thesisText: string;
 }
 
@@ -84,7 +84,7 @@ export function MemoViewer({ sessionId, company, memo, theses, indicators }: Mem
     
     text += "BUYER MAP\n\n";
     theses.forEach((thesis, i) => {
-      text += `${i + 1}. ${thesis.archetype.name}\n`;
+      text += `${i + 1}. ${thesis.archetypeSelection.archetypeId} (${thesis.archetypeSelection.role})\n`;
       text += `   ${thesis.thesisText}\n\n`;
     });
     
@@ -180,7 +180,7 @@ export function MemoViewer({ sessionId, company, memo, theses, indicators }: Mem
             <CardContent className="space-y-4">
               {theses.map((thesis, i) => (
                 <div key={i} className="border-l-4 border-primary pl-4">
-                  <h4 className="font-semibold mb-1">{thesis.archetype.name}</h4>
+                  <h4 className="font-semibold mb-1">{thesis.archetypeSelection.archetypeId} ({thesis.archetypeSelection.role})</h4>
                   <p className="text-sm text-muted-foreground">{thesis.thesisText}</p>
                 </div>
               ))}

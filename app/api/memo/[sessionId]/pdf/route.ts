@@ -28,7 +28,7 @@ export async function GET(
         memo: true,
         theses: {
           where: { isSelected: true },
-          include: { archetype: true },
+          include: { archetypeSelection: true },
         },
         indicators: {
           where: { isSelected: true },
@@ -67,7 +67,7 @@ export async function GET(
 
     pdfText += `BUYER MAP\n\n`;
     theses.forEach((thesis: any, i: number) => {
-      pdfText += `${i + 1}. ${thesis.archetype.name}\n`;
+      pdfText += `${i + 1}. ${thesis.archetypeSelection.archetypeId} (${thesis.archetypeSelection.role})\n`;
       pdfText += `   ${thesis.thesisText}\n\n`;
     });
     pdfText += `${"=".repeat(60)}\n\n`;

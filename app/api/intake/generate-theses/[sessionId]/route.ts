@@ -54,11 +54,7 @@ export async function POST(
         },
       },
       include: {
-        archetypes: {
-          where: {
-            isSelected: true,
-          },
-        },
+        archetypeSelections: true,
         businessProfile: true,
         responses: true,
       },
@@ -76,15 +72,16 @@ export async function POST(
       .map((r: any) => `${r.questionText}:\n${r.responseText}`)
       .join("\n\n");
 
-    // Generate theses for each selected archetype
-    for (const archetype of intakeSession.archetypes) {
-      const thesisPrompt = `Based on this company profile and the acquisition archetype "${archetype.name}", generate 1-3 specific acquisition theses.
+    // Generate theses for each archetype selection
+    for (const archetypeSelection of intakeSession.archetypeSelections) {
+      const thesisPrompt = `Based on this company profile and the acquisition archetype "${archetypeSelection.archetypeId}" (${archetypeSelection.role}), generate 1-3 specific acquisition theses.
 
 Company Profile:
 ${combinedResponses}
 
-Archetype: ${archetype.name}
-${archetype.relevance}
+Archetype: ${archetypeSelection.archetypeId}
+Role: ${archetypeSelection.role}
+${archetypeSelection.relevanceNote || ""}
 
 For each thesis, provide:
 - thesisText: A clear, buyer-perspective statement (e.g., "Company X would acquire you to achieve Y by leveraging Z")
@@ -112,7 +109,7 @@ Return a JSON array of thesis objects. Focus on realistic, specific theses. Retu
         await prisma.acquisitionThesis.create({
           data: {
             sessionId,
-            archetypeId: archetype.id,
+            archetypeSelectionId: archetypeSelection.id,
             thesisText: thesis.thesisText,
             buyerRationale: thesis.buyerRationale,
             proofPoints: thesis.proofPoints,

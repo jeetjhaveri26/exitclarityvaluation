@@ -37,7 +37,7 @@ const mockTheses = [
     buyerRationale: "Your product fills a gap in their offering.",
     proofPoints: "50+ paying customers, <5% monthly churn",
     isSelected: true,
-    archetype: { name: "Product Tuck-in" },
+    archetypeSelection: { archetypeId: "product-tuck-in", role: "dominant" },
   },
 ];
 
@@ -71,7 +71,7 @@ export default async function MemoPage({
     intakeSession = {
       id: sessionId,
       company: mockCompany,
-      memo: { ...mockMemo, sessionId },
+      memo: mockMemo,
       theses: mockTheses,
       indicators: mockIndicators,
     };
@@ -88,7 +88,7 @@ export default async function MemoPage({
         memo: true,
         theses: {
           where: { isSelected: true },
-          include: { archetype: true },
+          include: { archetypeSelection: true },
         },
         indicators: {
           where: { isSelected: true },
@@ -125,7 +125,7 @@ export default async function MemoPage({
       <MemoViewer
         sessionId={sessionId}
         company={intakeSession.company}
-        memo={intakeSession.memo}
+        memo={intakeSession.memo!}
         theses={intakeSession.theses}
         indicators={intakeSession.indicators}
       />

@@ -13,8 +13,9 @@ interface Thesis {
   buyerRationale: string | null;
   proofPoints: string | null;
   isSelected: boolean;
-  archetype: {
-    name: string;
+  archetypeSelection: {
+    archetypeId: string;
+    role: string;
   };
 }
 
@@ -89,11 +90,11 @@ export function ThesesEditor({ sessionId, theses: initialTheses }: ThesesEditorP
   };
 
   const groupedTheses = theses.reduce((acc, thesis) => {
-    const archetypeName = thesis.archetype.name;
-    if (!acc[archetypeName]) {
-      acc[archetypeName] = [];
+    const archetypeKey = `${thesis.archetypeSelection.archetypeId} (${thesis.archetypeSelection.role})`;
+    if (!acc[archetypeKey]) {
+      acc[archetypeKey] = [];
     }
-    acc[archetypeName].push(thesis);
+    acc[archetypeKey].push(thesis);
     return acc;
   }, {} as Record<string, Thesis[]>);
 

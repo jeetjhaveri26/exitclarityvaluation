@@ -64,7 +64,7 @@ export async function POST(
             isSelected: true,
           },
           include: {
-            archetype: true,
+            archetypeSelection: true,
           },
         },
         businessProfile: true,
@@ -89,7 +89,7 @@ export async function POST(
     }
 
     const thesesSummary = intakeSession.theses
-      .map((t: any) => `${t.archetype.name}: ${t.thesisText}`)
+      .map((t: any) => `${t.archetypeSelection.archetypeId} (${t.archetypeSelection.role}): ${t.thesisText}`)
       .join("\n\n");
 
     // Generate buyer indicators and milestones

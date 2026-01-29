@@ -19,8 +19,8 @@ const mockIndicators = [
     createdAt: new Date(),
     updatedAt: new Date(),
     milestones: [
-      { id: "ms-1", indicatorId: "mock-indicator-1", description: "Reach $50K MRR", targetDate: new Date(), isCompleted: false, createdAt: new Date(), updatedAt: new Date() },
-      { id: "ms-2", indicatorId: "mock-indicator-1", description: "Reach $100K MRR", targetDate: new Date(), isCompleted: false, createdAt: new Date(), updatedAt: new Date() },
+      { id: "ms-1", indicatorId: "mock-indicator-1", title: "Reach $50K MRR", description: "Reach $50K MRR", timeline: "Q2 2024", isSelected: false, createdAt: new Date(), updatedAt: new Date() },
+      { id: "ms-2", indicatorId: "mock-indicator-1", title: "Reach $100K MRR", description: "Reach $100K MRR", timeline: "Q4 2024", isSelected: false, createdAt: new Date(), updatedAt: new Date() },
     ],
   },
   {
@@ -33,7 +33,7 @@ const mockIndicators = [
     createdAt: new Date(),
     updatedAt: new Date(),
     milestones: [
-      { id: "ms-3", indicatorId: "mock-indicator-2", description: "Achieve 110% NRR", targetDate: new Date(), isCompleted: false, createdAt: new Date(), updatedAt: new Date() },
+      { id: "ms-3", indicatorId: "mock-indicator-2", title: "Achieve 110% NRR", description: "Achieve 110% NRR", timeline: "Q3 2024", isSelected: false, createdAt: new Date(), updatedAt: new Date() },
     ],
   },
   {

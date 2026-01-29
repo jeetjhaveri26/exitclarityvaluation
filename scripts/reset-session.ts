@@ -28,8 +28,8 @@ async function resetSession() {
   await prisma.acquisitionThesis.deleteMany({ where: { sessionId: latestSession.id } });
   console.log("Deleted theses");
 
-  await prisma.acquirerArchetype.deleteMany({ where: { sessionId: latestSession.id } });
-  console.log("Deleted archetypes");
+  await prisma.archetypeSelection.deleteMany({ where: { sessionId: latestSession.id } });
+  console.log("Deleted archetype selections");
 
   await prisma.businessProfile.deleteMany({ where: { sessionId: latestSession.id } });
   console.log("Deleted business profile");
