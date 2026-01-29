@@ -1,0 +1,214 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// NextAuth models
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+  companies     Company[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ExitClarity models
+model Company {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  sector      String?
+  stage       String?
+  exitHorizon String? // e.g., "1-2 years"
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sessions    IntakeSession[]
+
+  @@index([userId])
+}
+
+model IntakeSession {
+  id              String           @id @default(cuid())
+  companyId       String
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  status          String           @default("draft") // draft, completed
+  currentStep     Int              @default(1)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  responses       IntakeResponse[]
+  businessProfile BusinessProfile?
+  deals           Deal[]
+  archetypes      AcquirerArchetype[]
+  theses          AcquisitionThesis[]
+  indicators      BuyerIndicator[]
+  milestones      Milestone[]
+  memo            Memo?
+
+  @@index([companyId])
+}
+
+model IntakeResponse {
+  id              String        @id @default(cuid())
+  sessionId       String
+  session         IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  questionNumber  Int
+  questionText    String
+  responseText    String        @db.Text
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([sessionId, questionNumber])
+  @@index([sessionId])
+}
+
+model BusinessProfile {
+  id               String        @id @default(cuid())
+  sessionId        String        @unique
+  session          IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  businessModel    String?       @db.Text
+  targetCustomers  String?       @db.Text
+  productOffering  String?       @db.Text
+  traction         String?       @db.Text
+  marketPosition   String?       @db.Text
+  competitiveEdge  String?       @db.Text
+  extractedData    Json? // Store structured data extracted by LLM
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model Deal {
+  id          String        @id @default(cuid())
+  sessionId   String
+  session     IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  type        String // "customer" or "peer"
+  companyName String
+  description String?       @db.Text
+  significance String?      @db.Text // Why this deal matters
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([sessionId])
+}
+
+model AcquirerArchetype {
+  id          String              @id @default(cuid())
+  sessionId   String
+  session     IntakeSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  name        String // e.g., "Product Tuck-in", "Market Expansion"
+  description String?             @db.Text
+  relevance   String?             @db.Text // Why this archetype is relevant
+  isSelected  Boolean             @default(false)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  theses      AcquisitionThesis[]
+
+  @@index([sessionId])
+}
+
+model AcquisitionThesis {
+  id              String            @id @default(cuid())
+  sessionId       String
+  session         IntakeSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  archetypeId     String
+  archetype       AcquirerArchetype @relation(fields: [archetypeId], references: [id], onDelete: Cascade)
+  thesisText      String            @db.Text
+  buyerRationale  String?           @db.Text // Why the buyer would care
+  proofPoints     String?           @db.Text // What "good enough" looks like
+  isSelected      Boolean           @default(true)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([sessionId])
+  @@index([archetypeId])
+}
+
+model BuyerIndicator {
+  id           String        @id @default(cuid())
+  sessionId    String
+  session      IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  name         String
+  description  String        @db.Text
+  category     String? // e.g., "logo patterns", "retention metrics", "partnership signals"
+  priority     Int           @default(0)
+  isSelected   Boolean       @default(false)
+  milestones   Milestone[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([sessionId])
+}
+
+model Milestone {
+  id          String         @id @default(cuid())
+  sessionId   String
+  session     IntakeSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  indicatorId String?
+  indicator   BuyerIndicator? @relation(fields: [indicatorId], references: [id], onDelete: SetNull)
+  title       String
+  description String         @db.Text
+  timeline    String? // e.g., "Q1 2024", "Next 3 months"
+  isSelected  Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([sessionId])
+  @@index([indicatorId])
+}
+
+model Memo {
+  id             String        @id @default(cuid())
+  sessionId      String        @unique
+  session        IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  narrativeText  String        @db.Text
+  buyerMapData   Json? // Structured buyer map
+  guidanceText   String?       @db.Text // 6-month optimization guidance
+  generatedAt    DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
