@@ -85,11 +85,13 @@ model IntakeSession {
   responses       IntakeResponse[]
   businessProfile BusinessProfile?
   deals           Deal[]
-  archetypes      AcquirerArchetype[]
+  archetypeSelections ArchetypeSelection[]
+  selectedQualifiers  SelectedQualifier[]
   theses          AcquisitionThesis[]
   indicators      BuyerIndicator[]
   milestones      Milestone[]
   memo            Memo?
+  gravityStack    GravityStack?
 
   @@index([companyId])
 }
@@ -137,36 +139,52 @@ model Deal {
   @@index([sessionId])
 }
 
-model AcquirerArchetype {
-  id          String              @id @default(cuid())
-  sessionId   String
-  session     IntakeSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  name        String // e.g., "Product Tuck-in", "Market Expansion"
-  description String?             @db.Text
-  relevance   String?             @db.Text // Why this archetype is relevant
-  isSelected  Boolean             @default(false)
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  theses      AcquisitionThesis[]
+// New: Archetype Selection with Dominant vs Reinforcing
+model ArchetypeSelection {
+  id            String        @id @default(cuid())
+  sessionId     String
+  session       IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  archetypeId   String        // References the canonical archetype ID from buyer-archetypes.ts
+  role          String        // "dominant" or "reinforcing"
+  relevanceNote String?       @db.Text // AI-generated or user-edited note on why this applies
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+  theses        AcquisitionThesis[]
 
+  @@unique([sessionId, archetypeId])
+  @@index([sessionId])
+}
+
+// New: Selected Qualifiers that ladder up to archetypes
+model SelectedQualifier {
+  id            String        @id @default(cuid())
+  sessionId     String
+  session       IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  qualifierId   String        // References qualifier ID from buyer-archetypes.ts
+  archetypeId   String        // Which archetype this qualifier belongs to
+  note          String?       @db.Text // Why this qualifier applies
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([sessionId, qualifierId])
   @@index([sessionId])
 }
 
 model AcquisitionThesis {
-  id              String            @id @default(cuid())
-  sessionId       String
-  session         IntakeSession     @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  archetypeId     String
-  archetype       AcquirerArchetype @relation(fields: [archetypeId], references: [id], onDelete: Cascade)
-  thesisText      String            @db.Text
-  buyerRationale  String?           @db.Text // Why the buyer would care
-  proofPoints     String?           @db.Text // What "good enough" looks like
-  isSelected      Boolean           @default(true)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @updatedAt
+  id                    String              @id @default(cuid())
+  sessionId             String
+  session               IntakeSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  archetypeSelectionId  String
+  archetypeSelection    ArchetypeSelection  @relation(fields: [archetypeSelectionId], references: [id], onDelete: Cascade)
+  thesisText            String              @db.Text
+  buyerRationale        String?             @db.Text // Why the buyer would care
+  proofPoints           String?             @db.Text // What "good enough" looks like
+  isSelected            Boolean             @default(true)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
 
   @@index([sessionId])
-  @@index([archetypeId])
+  @@index([archetypeSelectionId])
 }
 
 model BuyerIndicator {
@@ -202,12 +220,26 @@ model Milestone {
   @@index([indicatorId])
 }
 
+// New: Gravity Stack - the complete deal structure
+model GravityStack {
+  id                String        @id @default(cuid())
+  sessionId         String        @unique
+  session           IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  dominantId        String        // Canonical archetype ID
+  reinforcingIds    String[]      // Array of canonical archetype IDs
+  qualifierIds      String[]      // Array of qualifier IDs
+  isValid           Boolean       @default(false)
+  validationNotes   String?       @db.Text
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
 model Memo {
   id             String        @id @default(cuid())
   sessionId      String        @unique
   session        IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   narrativeText  String        @db.Text
-  buyerMapData   Json? // Structured buyer map
+  buyerMapData   Json? // Structured buyer map including gravity stack
   guidanceText   String?       @db.Text // 6-month optimization guidance
   generatedAt    DateTime      @default(now())
   updatedAt      DateTime      @updatedAt

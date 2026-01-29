@@ -7,31 +7,6 @@ import { generateWithClaude } from "@/lib/anthropic";
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
 
-// Mock archetypes for dev mode
-const mockArchetypes = [
-  {
-    id: "mock-archetype-1",
-    name: "Product Tuck-in",
-    description: "Buyer wants to integrate your product into their existing platform",
-    relevance: "Your SaaS product complements larger enterprise solutions",
-    isSelected: true,
-  },
-  {
-    id: "mock-archetype-2",
-    name: "Market Expansion",
-    description: "Buyer wants access to your customer base and market presence",
-    relevance: "Strong customer relationships in a growing market segment",
-    isSelected: true,
-  },
-  {
-    id: "mock-archetype-3",
-    name: "Technology Acquisition",
-    description: "Buyer wants your core technology or intellectual property",
-    relevance: "Unique technology stack that would be expensive to build",
-    isSelected: false,
-  },
-];
-
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ sessionId: string }> }
@@ -49,10 +24,7 @@ export async function POST(
 
     // In dev mode without database, return mock success
     if (isDev && !useDatabase) {
-      return NextResponse.json({
-        success: true,
-        archetypes: mockArchetypes,
-      });
+      return NextResponse.json({ success: true });
     }
 
     // Get session with responses
@@ -119,10 +91,20 @@ Return ONLY valid JSON, no additional text or markdown formatting.`;
     const extractedData = JSON.parse(cleanedExtraction || "{}");
     console.log("Extracted data:", JSON.stringify(extractedData).substring(0, 200));
 
-    // Save business profile
+    // Save or update business profile
     console.log("Saving business profile to database...");
-    await prisma.businessProfile.create({
-      data: {
+    await prisma.businessProfile.upsert({
+      where: { sessionId },
+      update: {
+        businessModel: extractedData.businessModel,
+        targetCustomers: extractedData.targetCustomers,
+        productOffering: extractedData.productOffering,
+        traction: extractedData.traction,
+        marketPosition: extractedData.marketPosition,
+        competitiveEdge: extractedData.competitiveEdge,
+        extractedData,
+      },
+      create: {
         sessionId,
         businessModel: extractedData.businessModel,
         targetCustomers: extractedData.targetCustomers,
@@ -133,57 +115,6 @@ Return ONLY valid JSON, no additional text or markdown formatting.`;
         extractedData,
       },
     });
-
-    // Generate acquisition archetypes
-    const archetypePrompt = `Based on this company profile, identify 2-4 relevant acquisition archetypes:
-
-${combinedResponses}
-
-Common archetypes include:
-- Product Tuck-in: Buyer wants your product/features
-- Market Expansion: Buyer wants your customer base or geographic reach
-- Technology Acquisition: Buyer wants your core technology or IP
-- Talent Acquisition: Buyer wants your team/expertise
-- Strategic Defense: Buyer wants to prevent competitors from acquiring you
-- PE Roll-up: Private equity consolidation play
-
-For each relevant archetype, provide:
-- name: The archetype name
-- description: Brief description
-- relevance: Why this archetype applies to this company
-
-Return a JSON array of archetype objects. Return ONLY valid JSON, no additional text or markdown formatting.`;
-
-    console.log("Calling Claude for archetype generation...");
-    const archetypeResponse = await generateWithClaude(
-      "You are an M&A strategist identifying acquisition archetypes. Return only valid JSON array with no markdown code blocks.",
-      archetypePrompt,
-      { temperature: 0.5 }
-    );
-
-    console.log("Claude archetype response received");
-    // Clean up response - remove any markdown code blocks if present
-    const cleanedArchetypes = archetypeResponse
-      .replace(/```json\n?/g, "")
-      .replace(/```\n?/g, "")
-      .trim();
-
-    const archetypes = JSON.parse(cleanedArchetypes || "[]");
-    console.log("Generated archetypes:", archetypes.length);
-
-    // Save archetypes
-    console.log("Saving archetypes to database...");
-    for (const archetype of archetypes) {
-      await prisma.acquirerArchetype.create({
-        data: {
-          sessionId,
-          name: archetype.name,
-          description: archetype.description,
-          relevance: archetype.relevance,
-          isSelected: true,
-        },
-      });
-    }
 
     console.log("Intake processing complete!");
     return NextResponse.json({ success: true });
