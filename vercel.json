@@ -1,3 +1,14 @@
 {
-  "framework": "nextjs"
+  "framework": "nextjs",
+  "functions": {
+    "app/api/rationale/confirm/route.ts": {
+      "maxDuration": 60
+    },
+    "app/api/universe/[categoryId]/route.ts": {
+      "maxDuration": 60
+    },
+    "app/api/intake/process/route.ts": {
+      "maxDuration": 60
+    }
+  }
 }

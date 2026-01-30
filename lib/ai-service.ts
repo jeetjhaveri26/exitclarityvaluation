@@ -75,7 +75,14 @@ async function callAnthropicAPI(
     return null;
   }
 
+  console.log("[AI Service] Starting API call...");
+  const startTime = Date.now();
+
   try {
+    // Add timeout using AbortController
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 55000); // 55 second timeout
+
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: {
@@ -94,18 +101,29 @@ async function callAnthropicAPI(
           },
         ],
       }),
+      signal: controller.signal,
     });
+
+    clearTimeout(timeoutId);
 
     if (!response.ok) {
       const error = await response.text();
-      console.error("Anthropic API error:", error);
+      console.error("[AI Service] Anthropic API error:", error);
       return null;
     }
 
     const data = await response.json();
+    const duration = Date.now() - startTime;
+    console.log(`[AI Service] API call completed in ${duration}ms`);
+
     return data.content?.[0]?.text || null;
   } catch (error) {
-    console.error("Error calling Anthropic API:", error);
+    const duration = Date.now() - startTime;
+    if (error instanceof Error && error.name === 'AbortError') {
+      console.error(`[AI Service] Request timed out after ${duration}ms`);
+    } else {
+      console.error(`[AI Service] Error after ${duration}ms:`, error);
+    }
     return null;
   }
 }
