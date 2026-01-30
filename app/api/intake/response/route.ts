@@ -6,6 +6,48 @@ import { prisma } from "@/lib/prisma";
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
 
+// GET - Fetch existing intake responses
+export async function GET() {
+  try {
+    const session = await getServerSession(authOptions);
+
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // In dev mode without database, return empty
+    if (isDev && !useDatabase) {
+      return NextResponse.json({ responses: {} });
+    }
+
+    // Find company for this user
+    const company = await prisma.company.findUnique({
+      where: { userId: session.user.id },
+      include: {
+        intakeResponses: true,
+      },
+    });
+
+    if (!company) {
+      return NextResponse.json({ responses: {} });
+    }
+
+    // Convert to { questionId: responseText } format
+    const responses: { [key: string]: string } = {};
+    for (const response of company.intakeResponses) {
+      responses[response.questionId] = response.responseText;
+    }
+
+    return NextResponse.json({ responses });
+  } catch (error) {
+    console.error("Failed to fetch responses:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch responses" },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);

@@ -148,4 +148,27 @@ export const authOptions: NextAuthOptions = {
     },
   },
   secret: process.env.NEXTAUTH_SECRET,
+  debug: true, // Enable debug logging
+  logger: {
+    error(code, metadata) {
+      console.error("[NextAuth Error]", code, metadata);
+    },
+    warn(code) {
+      console.warn("[NextAuth Warning]", code);
+    },
+    debug(code, metadata) {
+      console.log("[NextAuth Debug]", code, metadata);
+    },
+  },
+  events: {
+    async signIn({ user, account, isNewUser }) {
+      console.log("[NextAuth Event] signIn:", { user: user?.email, account: account?.provider, isNewUser });
+    },
+    async createUser({ user }) {
+      console.log("[NextAuth Event] createUser:", user?.email);
+    },
+    async linkAccount({ user, account }) {
+      console.log("[NextAuth Event] linkAccount:", { user: user?.email, provider: account?.provider });
+    },
+  },
 };

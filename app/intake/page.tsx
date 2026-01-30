@@ -22,8 +22,30 @@ export default function IntakePage() {
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [responses, setResponses] = useState<{ [questionId: string]: string }>({});
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [testCompanyName, setTestCompanyName] = useState<string | null>(null);
+
+  // Load existing responses on mount
+  useEffect(() => {
+    const loadExistingResponses = async () => {
+      try {
+        const response = await fetch("/api/intake/response");
+        if (response.ok) {
+          const data = await response.json();
+          if (data.responses && Object.keys(data.responses).length > 0) {
+            setResponses(data.responses);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to load existing responses:", err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    loadExistingResponses();
+  }, []);
 
   const currentQuestion = intakeQuestions[currentQuestionIndex];
   const currentResponse = responses[currentQuestion?.id] || "";
@@ -156,6 +178,13 @@ export default function IntakePage() {
                 </div>
               )}
               <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push("/dashboard")}
+              >
+                Back to Dashboard
+              </Button>
+              <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => signOut({ callbackUrl: "/auth/signin" })}
@@ -187,6 +216,11 @@ export default function IntakePage() {
       </header>
 
       <main className="container mx-auto px-4 py-8">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-12">
+            <p className="text-muted-foreground">Loading your responses...</p>
+          </div>
+        ) : (
         <div className="max-w-3xl mx-auto space-y-6">
           {/* Category indicator */}
           {currentCategory && (
@@ -265,29 +299,26 @@ export default function IntakePage() {
             </CardContent>
           </Card>
 
-          {/* Question nav dots */}
-          <div className="flex justify-center gap-1.5 pt-4">
-            {intakeQuestions.map((q, i) => {
-              const isAnswered = !!responses[q.id]?.trim();
-              const isCurrent = i === currentQuestionIndex;
+          {/* Coming up next preview */}
+          {currentQuestionIndex < intakeQuestions.length - 1 && (
+            <div className="mt-8 flex items-start gap-3 text-muted-foreground">
+              <span className="text-xs uppercase tracking-wide mt-0.5">Next</span>
+              <span className="text-sm">
+                {intakeQuestions[currentQuestionIndex + 1]?.question}
+              </span>
+            </div>
+          )}
 
-              return (
-                <button
-                  key={q.id}
-                  onClick={() => setCurrentQuestionIndex(i)}
-                  className={`w-2.5 h-2.5 rounded-full transition-colors ${
-                    isCurrent
-                      ? "bg-primary"
-                      : isAnswered
-                      ? "bg-primary/40"
-                      : "bg-muted-foreground/20"
-                  }`}
-                  title={q.question}
-                />
-              );
-            })}
-          </div>
+          {currentQuestionIndex === intakeQuestions.length - 1 && (
+            <div className="mt-8 flex items-start gap-3 text-muted-foreground">
+              <span className="text-xs uppercase tracking-wide mt-0.5">Then</span>
+              <span className="text-sm">
+                We'll analyze your responses and generate your M&A narrative
+              </span>
+            </div>
+          )}
         </div>
+        )}
       </main>
     </div>
   );
