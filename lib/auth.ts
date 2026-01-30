@@ -6,6 +6,56 @@ import { prisma } from "@/lib/prisma";
 
 const isDev = process.env.NODE_ENV === "development";
 
+// Custom sendVerificationRequest using Resend HTTP API
+async function sendVerificationRequest({
+  identifier: email,
+  url,
+  provider: { from },
+}: {
+  identifier: string;
+  url: string;
+  provider: { from?: string };
+}) {
+  const resendApiKey = process.env.RESEND_API_KEY;
+
+  if (!resendApiKey) {
+    throw new Error("RESEND_API_KEY is not configured");
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${resendApiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: from || "noreply@exitvelocity.me",
+      to: email,
+      subject: "Sign in to ExitClarity",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2>Sign in to ExitClarity</h2>
+          <p>Click the button below to sign in to your account:</p>
+          <a href="${url}" style="display: inline-block; background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">
+            Sign In
+          </a>
+          <p style="color: #666; font-size: 14px;">If you didn't request this email, you can safely ignore it.</p>
+          <p style="color: #666; font-size: 14px;">This link expires in 24 hours.</p>
+        </div>
+      `,
+      text: `Sign in to ExitClarity: ${url}`,
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    console.error("[Resend Error]", error);
+    throw new Error(`Failed to send email: ${error}`);
+  }
+
+  console.log("[Resend] Email sent successfully to", email);
+}
+
 export const authOptions: NextAuthOptions = {
   // Only use database adapter in production or when database is available
   ...((!isDev || process.env.USE_DATABASE === "true") && {
@@ -58,16 +108,14 @@ export const authOptions: NextAuthOptions = {
           }),
         ]
       : []),
-    // Production: Email magic link (only include when we have valid email config)
+    // Production: Email magic link using Resend HTTP API
     // EmailProvider requires an adapter, so skip it in dev mode without database
-    // Also skip if EMAIL_SERVER is placeholder value
-    ...((!isDev || process.env.USE_DATABASE === "true") &&
-        process.env.EMAIL_SERVER &&
-        !process.env.EMAIL_SERVER.includes("example.com")
+    ...((!isDev || process.env.USE_DATABASE === "true") && process.env.RESEND_API_KEY
       ? [
           EmailProvider({
-            server: process.env.EMAIL_SERVER,
-            from: process.env.EMAIL_FROM,
+            server: {}, // Not used, we override with sendVerificationRequest
+            from: process.env.EMAIL_FROM || "noreply@exitvelocity.me",
+            sendVerificationRequest,
           }),
         ]
       : []),
@@ -78,7 +126,9 @@ export const authOptions: NextAuthOptions = {
     error: "/auth/error",
   },
   session: {
-    strategy: "jwt", // Always use JWT for simplicity
+    // Use database sessions when adapter is present (required for email verification)
+    // Use JWT only in dev mode without database
+    strategy: (!isDev || process.env.USE_DATABASE === "true") ? "database" : "jwt",
   },
   callbacks: {
     async jwt({ token, user }) {
