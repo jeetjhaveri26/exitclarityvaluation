@@ -45,7 +45,7 @@ model User {
   image         String?
   accounts      Account[]
   sessions      Session[]
-  companies     Company[]
+  company       Company?  // One company per user
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 }
@@ -58,189 +58,169 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
-// ExitClarity models
+// =============================================================================
+// ExitClarity Models - Simplified: One Company Per User
+// =============================================================================
+
 model Company {
-  id          String    @id @default(cuid())
-  userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String   @id @default(cuid())
+  userId      String   @unique // One company per user
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Basic info
   name        String
   sector      String?
   stage       String?
-  exitHorizon String? // e.g., "1-2 years"
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  sessions    IntakeSession[]
 
-  @@index([userId])
+  // Flow status
+  currentStep String   @default("intake") // intake, rationale, universe, complete
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Related data
+  intakeResponses    IntakeResponse[]
+  founderContext     FounderContext?
+  acquisitionRationale AcquisitionRationale?
+  buyerCategories    BuyerCategory[]
+  memo               Memo?
 }
 
-model IntakeSession {
-  id              String           @id @default(cuid())
+// Intake responses - answers to intake questions
+model IntakeResponse {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  questionId     String   // Matches question ID from intake-questions.ts
+  questionText   String
+  responseText   String   @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([companyId, questionId])
+  @@index([companyId])
+}
+
+// Founder context - personal situation, constraints, preferences
+model FounderContext {
+  id              String   @id @default(cuid())
+  companyId       String   @unique
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // Personal situation
+  energyLevel     String?  // "high", "moderate", "low", "burned-out"
+  timeHorizon     String?  // "6-months", "1-year", "2-years", "flexible"
+  financialNeeds  String?  // "immediate", "moderate", "flexible"
+
+  // Constraints
+  biggestConstraint String? @db.Text // distribution, capital, talent, time, etc.
+
+  // Preferences
+  dealPreferences Json?    // { cashVsEquity, earnoutComfort, employmentExpectations }
+
+  // Existing relationships
+  inboundInterest String?  @db.Text // Have they had buyer interest? From whom?
+  warmContacts    String?  @db.Text // Who would they call first?
+
+  // What would make them NOT sell
+  dealBreakers    String?  @db.Text
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// AI-generated acquisition rationale - the fundamental "why would anyone buy you"
+model AcquisitionRationale {
+  id              String   @id @default(cuid())
+  companyId       String   @unique
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // The core rationale
+  rationaleText   String   @db.Text // AI-generated, user can edit
+
+  // Key value drivers identified
+  valueDrivers    Json?    // Array of { driver, evidence, strength }
+
+  // User confirmation
+  isConfirmed     Boolean  @default(false)
+  userEdits       String?  @db.Text // If user edited, store their version
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Buyer categories - industry-specific segments that would acquire this company
+model BuyerCategory {
+  id              String   @id @default(cuid())
   companyId       String
-  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  status          String           @default("draft") // draft, completed
-  currentStep     Int              @default(1)
-  createdAt       DateTime         @default(now())
-  updatedAt       DateTime         @updatedAt
-  responses       IntakeResponse[]
-  businessProfile BusinessProfile?
-  deals           Deal[]
-  archetypeSelections ArchetypeSelection[]
-  selectedQualifiers  SelectedQualifier[]
-  theses          AcquisitionThesis[]
-  indicators      BuyerIndicator[]
-  milestones      Milestone[]
-  memo            Memo?
-  gravityStack    GravityStack?
+  company         Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // Category info
+  name            String   // e.g., "Strategic Acquirers", "PE Rollup Platforms"
+  description     String   @db.Text
+
+  // Fit analysis
+  fitScore        Int      // 0-100
+  fitReasoning    String   @db.Text // Why this fit score
+
+  // Strengths and gaps for this buyer type
+  strengths       Json?    // Array of strings
+  gaps            Json?    // Array of strings
+
+  // Example companies
+  exampleBuyers   Json?    // Array of { name, rationale, maActivity }
+
+  // Underlying archetype logic (hidden from user, powers reasoning)
+  archetypeId     String?  // Links to buyer-archetypes.ts
+  qualifierIds    String[] // Relevant qualifiers
+
+  // Deep dive content (populated when user explores)
+  deepDive        CategoryDeepDive?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@index([companyId])
 }
 
-model IntakeResponse {
+// Deep dive content for a buyer category
+model CategoryDeepDive {
   id              String        @id @default(cuid())
-  sessionId       String
-  session         IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  questionNumber  Int
-  questionText    String
-  responseText    String        @db.Text
+  categoryId      String        @unique
+  category        BuyerCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  // Buyer thesis
+  buyerThesis     String        @db.Text // Why this category buys companies like yours
+
+  // Deal structure expectations
+  dealStructure   Json?         // { cashEquitySplit, earnoutNorms, employmentTerms }
+
+  // Preparation roadmap
+  prepRoadmap     Json?         // Array of { action, priority, timeline, rationale }
+
+  // Market intelligence
+  recentDeals     Json?         // Array of { acquirer, target, date, rationale }
+  earningsQuotes  Json?         // Array of { company, quote, date, context }
+
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
-
-  @@unique([sessionId, questionNumber])
-  @@index([sessionId])
 }
 
-model BusinessProfile {
-  id               String        @id @default(cuid())
-  sessionId        String        @unique
-  session          IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  businessModel    String?       @db.Text
-  targetCustomers  String?       @db.Text
-  productOffering  String?       @db.Text
-  traction         String?       @db.Text
-  marketPosition   String?       @db.Text
-  competitiveEdge  String?       @db.Text
-  extractedData    Json? // Store structured data extracted by LLM
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-}
-
-model Deal {
-  id          String        @id @default(cuid())
-  sessionId   String
-  session     IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  type        String // "customer" or "peer"
-  companyName String
-  description String?       @db.Text
-  significance String?      @db.Text // Why this deal matters
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-
-  @@index([sessionId])
-}
-
-// New: Archetype Selection with Dominant vs Reinforcing
-model ArchetypeSelection {
-  id            String        @id @default(cuid())
-  sessionId     String
-  session       IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  archetypeId   String        // References the canonical archetype ID from buyer-archetypes.ts
-  role          String        // "dominant" or "reinforcing"
-  relevanceNote String?       @db.Text // AI-generated or user-edited note on why this applies
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-  theses        AcquisitionThesis[]
-
-  @@unique([sessionId, archetypeId])
-  @@index([sessionId])
-}
-
-// New: Selected Qualifiers that ladder up to archetypes
-model SelectedQualifier {
-  id            String        @id @default(cuid())
-  sessionId     String
-  session       IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  qualifierId   String        // References qualifier ID from buyer-archetypes.ts
-  archetypeId   String        // Which archetype this qualifier belongs to
-  note          String?       @db.Text // Why this qualifier applies
-  createdAt     DateTime      @default(now())
-  updatedAt     DateTime      @updatedAt
-
-  @@unique([sessionId, qualifierId])
-  @@index([sessionId])
-}
-
-model AcquisitionThesis {
-  id                    String              @id @default(cuid())
-  sessionId             String
-  session               IntakeSession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  archetypeSelectionId  String
-  archetypeSelection    ArchetypeSelection  @relation(fields: [archetypeSelectionId], references: [id], onDelete: Cascade)
-  thesisText            String              @db.Text
-  buyerRationale        String?             @db.Text // Why the buyer would care
-  proofPoints           String?             @db.Text // What "good enough" looks like
-  isSelected            Boolean             @default(true)
-  createdAt             DateTime            @default(now())
-  updatedAt             DateTime            @updatedAt
-
-  @@index([sessionId])
-  @@index([archetypeSelectionId])
-}
-
-model BuyerIndicator {
-  id           String        @id @default(cuid())
-  sessionId    String
-  session      IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  name         String
-  description  String        @db.Text
-  category     String? // e.g., "logo patterns", "retention metrics", "partnership signals"
-  priority     Int           @default(0)
-  isSelected   Boolean       @default(false)
-  milestones   Milestone[]
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
-
-  @@index([sessionId])
-}
-
-model Milestone {
-  id          String         @id @default(cuid())
-  sessionId   String
-  session     IntakeSession  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  indicatorId String?
-  indicator   BuyerIndicator? @relation(fields: [indicatorId], references: [id], onDelete: SetNull)
-  title       String
-  description String         @db.Text
-  timeline    String? // e.g., "Q1 2024", "Next 3 months"
-  isSelected  Boolean        @default(false)
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
-
-  @@index([sessionId])
-  @@index([indicatorId])
-}
-
-// New: Gravity Stack - the complete deal structure
-model GravityStack {
-  id                String        @id @default(cuid())
-  sessionId         String        @unique
-  session           IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  dominantId        String        // Canonical archetype ID
-  reinforcingIds    String[]      // Array of canonical archetype IDs
-  qualifierIds      String[]      // Array of qualifier IDs
-  isValid           Boolean       @default(false)
-  validationNotes   String?       @db.Text
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
-}
-
+// Generated memo
 model Memo {
-  id             String        @id @default(cuid())
-  sessionId      String        @unique
-  session        IntakeSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  narrativeText  String        @db.Text
-  buyerMapData   Json? // Structured buyer map including gravity stack
-  guidanceText   String?       @db.Text // 6-month optimization guidance
-  generatedAt    DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  id             String   @id @default(cuid())
+  companyId      String   @unique
+  company        Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  // Memo content
+  narrativeText  String   @db.Text
+
+  // Structured data for rendering
+  buyerMapData   Json?    // Structured buyer universe summary
+
+  // Guidance
+  guidanceText   String?  @db.Text // Preparation recommendations
+
+  generatedAt    DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 }

@@ -58,9 +58,12 @@ export const authOptions: NextAuthOptions = {
           }),
         ]
       : []),
-    // Production: Email magic link (only include when we have a database adapter)
+    // Production: Email magic link (only include when we have valid email config)
     // EmailProvider requires an adapter, so skip it in dev mode without database
-    ...(!isDev || process.env.USE_DATABASE === "true"
+    // Also skip if EMAIL_SERVER is placeholder value
+    ...((!isDev || process.env.USE_DATABASE === "true") &&
+        process.env.EMAIL_SERVER &&
+        !process.env.EMAIL_SERVER.includes("example.com")
       ? [
           EmailProvider({
             server: process.env.EMAIL_SERVER,

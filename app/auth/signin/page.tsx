@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-// Use NEXT_PUBLIC_ prefix for client-side access, or check window location for localhost
+// Enable dev mode via env var OR localhost detection for local development
 const isDev = process.env.NEXT_PUBLIC_DEV_MODE === "true" ||
   (typeof window !== "undefined" &&
    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"));
@@ -42,7 +42,6 @@ export default function SignIn() {
           setError(result?.error === "CredentialsSignin"
             ? "Dev login failed. Make sure the server is running in development mode."
             : result?.error || "Sign in failed. Please try again.");
-          console.error("Dev sign in failed:", result?.error);
         }
       } else {
         // Production mode: Magic link
@@ -58,9 +57,8 @@ export default function SignIn() {
           setSubmitted(true);
         }
       }
-    } catch (error) {
+    } catch {
       setError("An unexpected error occurred. Please try again.");
-      console.error("Sign in error:", error);
     } finally {
       setIsLoading(false);
     }

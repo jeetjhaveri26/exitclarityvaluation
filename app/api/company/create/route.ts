@@ -15,7 +15,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { name, sector, stage, exitHorizon } = body;
+    const { name, sector, stage } = body;
 
     if (!name) {
       return NextResponse.json(
@@ -32,7 +32,7 @@ export async function POST(req: Request) {
         name,
         sector,
         stage,
-        exitHorizon,
+        currentStep: "intake",
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -44,13 +44,11 @@ export async function POST(req: Request) {
         name,
         sector,
         stage,
-        exitHorizon,
       },
     });
 
     return NextResponse.json(company);
-  } catch (error) {
-    console.error("Error creating company:", error);
+  } catch (error: unknown) {
     return NextResponse.json(
       { error: "Failed to create company" },
       { status: 500 }
