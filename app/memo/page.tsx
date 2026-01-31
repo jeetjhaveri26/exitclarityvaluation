@@ -3,9 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
-import { MarkdownRenderer } from "@/components/markdown-renderer";
+import {
+  FileText,
+  Download,
+  Target,
+  TrendingUp,
+  Users,
+  AlertTriangle,
+  Lightbulb,
+  CheckCircle2,
+  ArrowRight,
+} from "lucide-react";
 
 interface BuyerCategorySummary {
   name: string;
@@ -19,6 +28,118 @@ interface MemoData {
   narrativeText: string;
   buyerSummary: BuyerCategorySummary[];
   guidanceText: string;
+}
+
+// Parse the narrative text into structured sections
+function parseNarrativeIntoSections(narrativeText: string): {
+  executiveSummary: string;
+  whatWeDo: string;
+  whyItMatters: string[];
+  constraint: string;
+  opportunity: string;
+  coreValueDrivers: string;
+  marketContext: string;
+  buyerAnalysis: string;
+  bottomLine: string;
+} {
+  const sections: Record<string, string> = {};
+
+  // Split by ## headers
+  const parts = narrativeText.split(/^## /gm);
+
+  for (const part of parts) {
+    if (!part.trim()) continue;
+
+    const lines = part.split('\n');
+    const header = lines[0].trim().toLowerCase();
+    const content = lines.slice(1).join('\n').trim();
+
+    if (header.includes('executive summary')) {
+      sections.executiveSummary = content;
+    } else if (header.includes('acquisition thesis')) {
+      // Parse subsections
+      const subParts = content.split(/^### /gm);
+      for (const subPart of subParts) {
+        if (!subPart.trim()) continue;
+        const subLines = subPart.split('\n');
+        const subHeader = subLines[0].trim().toLowerCase();
+        const subContent = subLines.slice(1).join('\n').trim();
+
+        if (subHeader.includes('what we do')) {
+          sections.whatWeDo = subContent;
+        } else if (subHeader.includes('why it matters')) {
+          sections.whyItMatters = subContent;
+        } else if (subHeader.includes('constraint')) {
+          sections.constraint = subContent;
+        } else if (subHeader.includes('opportunity')) {
+          sections.opportunity = subContent;
+        }
+      }
+    } else if (header.includes('why acquirers')) {
+      // Parse Core Value Drivers and Market Context
+      const subParts = content.split(/^### /gm);
+      for (const subPart of subParts) {
+        if (!subPart.trim()) continue;
+        const subLines = subPart.split('\n');
+        const subHeader = subLines[0].trim().toLowerCase();
+        const subContent = subLines.slice(1).join('\n').trim();
+
+        if (subHeader.includes('core value')) {
+          sections.coreValueDrivers = subContent;
+        } else if (subHeader.includes('market context')) {
+          sections.marketContext = subContent;
+        }
+      }
+      // If no subsections found, use the whole content
+      if (!sections.coreValueDrivers && !sections.marketContext) {
+        sections.coreValueDrivers = content;
+      }
+    } else if (header.includes('buyer universe')) {
+      sections.buyerAnalysis = content;
+    } else if (header.includes('bottom line')) {
+      sections.bottomLine = content;
+    }
+  }
+
+  // Parse whyItMatters into array of highlights, stripping markdown
+  const highlights: string[] = [];
+  if (sections.whyItMatters) {
+    const lines = sections.whyItMatters.split('\n');
+    for (const line of lines) {
+      // Remove list markers and markdown bold/italic
+      const cleaned = line
+        .replace(/^[-*]\s*/, '')  // Remove list markers
+        .replace(/\*\*/g, '')     // Remove bold markers
+        .replace(/\*/g, '')       // Remove italic markers
+        .replace(/`/g, '')        // Remove code markers
+        .trim();
+      if (cleaned) highlights.push(cleaned);
+    }
+  }
+
+  return {
+    executiveSummary: sections.executiveSummary || '',
+    whatWeDo: sections.whatWeDo || '',
+    whyItMatters: highlights,
+    constraint: sections.constraint || '',
+    opportunity: sections.opportunity || '',
+    coreValueDrivers: sections.coreValueDrivers || '',
+    marketContext: sections.marketContext || '',
+    buyerAnalysis: sections.buyerAnalysis || '',
+    bottomLine: sections.bottomLine || '',
+  };
+}
+
+function getFitScoreColor(score: number): string {
+  if (score >= 80) return "bg-emerald-100 text-emerald-800 border-emerald-200";
+  if (score >= 60) return "bg-blue-100 text-blue-800 border-blue-200";
+  return "bg-gray-100 text-gray-700 border-gray-200";
+}
+
+function getFitScoreLabel(score: number): string {
+  if (score >= 80) return "Strong Fit";
+  if (score >= 60) return "Good Fit";
+  return "Exploratory";
 }
 
 export default function MemoPage() {
@@ -40,7 +161,6 @@ export default function MemoPage() {
       if (response.ok && data.memo) {
         setMemo(data.memo);
       } else if (response.status === 404 && data.needsGeneration) {
-        // Memo doesn't exist yet, generate it
         await generateMemo();
       } else if (response.status === 404) {
         router.push("/universe");
@@ -83,6 +203,11 @@ export default function MemoPage() {
     setIsLoading(false);
   };
 
+  const handleDownloadPDF = () => {
+    // Use the browser's print dialog which allows saving as PDF
+    window.print();
+  };
+
   if (isLoading || isGenerating) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -96,140 +221,779 @@ export default function MemoPage() {
     );
   }
 
+  const sections = memo?.narrativeText ? parseNarrativeIntoSections(memo.narrativeText) : null;
+  const generatedDate = memo?.generatedAt ? new Date(memo.generatedAt).toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric'
+  }) : "";
+
   return (
     <div className="min-h-screen bg-background">
-      <AppHeader stepLabel="Step 4 of 4: Your M&A Memo" />
+      {/* Web-only header */}
+      <div className="no-print">
+        <AppHeader stepLabel="Step 4 of 4: Your M&A Memo" />
+      </div>
 
-      <main className="container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto space-y-8">
-          {/* Header */}
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-2xl font-bold">
-                M&A Narrative Memo
-              </h2>
-              <p className="text-muted-foreground mt-1">
-                {memo?.companyName} | Generated {memo?.generatedAt ? new Date(memo.generatedAt).toLocaleDateString() : ""}
-              </p>
+      {/* Action bar - web only */}
+      <div className="no-print border-b bg-muted/30">
+        <div className="container mx-auto px-4 py-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <FileText className="h-4 w-4" />
+              <span>M&A Narrative Memo</span>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={handleRegenerate}>
+              <Button variant="outline" size="sm" onClick={handleRegenerate}>
                 Regenerate
+              </Button>
+              <Button size="sm" onClick={handleDownloadPDF}>
+                <Download className="h-4 w-4 mr-2" />
+                Download PDF
               </Button>
             </div>
           </div>
-
-          {/* Error display */}
-          {error && (
-            <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
-              {error}
-            </div>
-          )}
-
-          {/* Main Narrative */}
-          <Card>
-            <CardHeader>
-              <CardTitle>The Acquisition Story</CardTitle>
-              <CardDescription>
-                Your narrative for conversations with potential acquirers
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <MarkdownRenderer content={memo?.narrativeText || ""} />
-            </CardContent>
-          </Card>
-
-          {/* Buyer Universe Summary */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Buyer Universe Summary</CardTitle>
-              <CardDescription>
-                Quick reference for your most likely buyer categories
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {memo?.buyerSummary?.map((category, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start justify-between p-4 bg-muted/30 rounded-lg"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">{category.name}</span>
-                        <span className={`text-sm font-bold ${
-                          category.fitScore >= 80 ? "text-green-600" :
-                          category.fitScore >= 60 ? "text-blue-600" :
-                          "text-amber-600"
-                        }`}>
-                          {category.fitScore}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1 mt-2">
-                        {category.keyStrengths?.slice(0, 3).map((strength, j) => (
-                          <span
-                            key={j}
-                            className="px-2 py-0.5 text-xs bg-primary/10 text-primary rounded"
-                          >
-                            {strength}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => router.push("/universe")}
-                    >
-                      View Details
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Preparation Guidance */}
-          {memo?.guidanceText && (
-            <Card className="bg-gradient-to-br from-amber-50 to-orange-50 dark:from-amber-950 dark:to-orange-950 border-amber-200 dark:border-amber-800">
-              <CardHeader>
-                <CardTitle className="text-lg">Preparation Guidance</CardTitle>
-                <CardDescription>
-                  Recommended next steps based on your situation
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-              <MarkdownRenderer content={memo.guidanceText} />
-            </CardContent>
-            </Card>
-          )}
-
-          {/* Navigation */}
-          <Card className="border-2 border-primary/20 bg-gradient-to-b from-background to-muted/20">
-            <CardContent className="pt-6">
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="text-sm font-medium">This memo is your starting point</p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Review it with advisors before engaging buyers
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => router.push("/universe")}
-                  >
-                    Back to Universe
-                  </Button>
-                  <Button onClick={() => router.push("/intake")}>
-                    Start Over
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
         </div>
-      </main>
+      </div>
+
+      {/* Error display */}
+      {error && (
+        <div className="no-print container mx-auto px-4 py-4">
+          <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
+            {error}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================ */}
+      {/* PDF DOCUMENT STARTS HERE */}
+      {/* ============================================ */}
+      <div className="pdf-document">
+        {/* PAGE 1: Cover Page */}
+        <div className="pdf-page pdf-cover-page">
+          <div className="pdf-cover-header">
+            <div className="pdf-brand">Exit<span className="font-normal">Clarity</span></div>
+          </div>
+          <div className="pdf-cover-content">
+            <h1 className="pdf-cover-title">
+              M&A Strategic<br />Narrative
+            </h1>
+            <div className="pdf-cover-company">
+              {memo?.companyName}
+            </div>
+          </div>
+          <div className="pdf-cover-footer">
+            <div className="pdf-cover-section-label">SUMMARY</div>
+            <p className="pdf-cover-summary">
+              {sections?.executiveSummary || "This document outlines the strategic acquisition narrative, buyer universe analysis, and positioning guidance for M&A conversations."}
+            </p>
+          </div>
+          <div className="pdf-page-footer">
+            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
+            <span>M&A Narrative Memo</span>
+            <span>Page 1</span>
+          </div>
+        </div>
+
+        {/* PAGE 2: Acquisition Thesis */}
+        <div className="pdf-page">
+          <div className="pdf-page-header">
+            <h2>The Acquisition Thesis</h2>
+            <p className="pdf-subtitle">Why {memo?.companyName} is positioned for strategic acquisition</p>
+          </div>
+
+          <div className="pdf-content">
+            {/* What We Do */}
+            {sections?.whatWeDo && (
+              <div className="pdf-section">
+                <div className="pdf-section-header">
+                  <Lightbulb className="pdf-icon" />
+                  <h3>What We Do</h3>
+                </div>
+                <p className="pdf-text">{sections.whatWeDo}</p>
+              </div>
+            )}
+
+            {/* Why It Matters */}
+            {sections?.whyItMatters && sections.whyItMatters.length > 0 && (
+              <div className="pdf-section">
+                <div className="pdf-section-header">
+                  <TrendingUp className="pdf-icon" />
+                  <h3>Why It Matters</h3>
+                </div>
+                <ul className="pdf-list">
+                  {sections.whyItMatters.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* Constraint & Opportunity */}
+            <div className="pdf-two-column">
+              {sections?.constraint && (
+                <div className="pdf-column pdf-column-amber">
+                  <div className="pdf-column-header">
+                    <AlertTriangle className="pdf-icon-small" />
+                    <h4>The Constraint</h4>
+                  </div>
+                  <p className="pdf-text-small">{sections.constraint}</p>
+                </div>
+              )}
+              {sections?.opportunity && (
+                <div className="pdf-column pdf-column-green">
+                  <div className="pdf-column-header">
+                    <CheckCircle2 className="pdf-icon-small" />
+                    <h4>The Opportunity</h4>
+                  </div>
+                  <p className="pdf-text-small">{sections.opportunity}</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="pdf-page-footer">
+            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
+            <span>M&A Narrative Memo</span>
+            <span>Page 2</span>
+          </div>
+        </div>
+
+        {/* PAGE 3: Value Drivers */}
+        <div className="pdf-page">
+          <div className="pdf-page-header">
+            <h2>Why Acquirers Would Pay a Premium</h2>
+            <p className="pdf-subtitle">Core value drivers and market context</p>
+          </div>
+
+          <div className="pdf-content">
+            {/* Core Value Drivers */}
+            {sections?.coreValueDrivers && (
+              <div className="pdf-section">
+                <div className="pdf-section-header">
+                  <Target className="pdf-icon" />
+                  <h3>Core Value Drivers</h3>
+                </div>
+                <div className="pdf-prose">
+                  {sections.coreValueDrivers.split('\n\n').map((para, i) => (
+                    <p key={i} className="pdf-text">{para.replace(/\*\*/g, '')}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Market Context */}
+            {sections?.marketContext && (
+              <div className="pdf-section">
+                <div className="pdf-section-header">
+                  <TrendingUp className="pdf-icon" />
+                  <h3>Market Context</h3>
+                </div>
+                <div className="pdf-prose">
+                  {sections.marketContext.split('\n\n').map((para, i) => (
+                    <p key={i} className="pdf-text">{para.replace(/\*\*/g, '')}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="pdf-page-footer">
+            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
+            <span>M&A Narrative Memo</span>
+            <span>Page 3</span>
+          </div>
+        </div>
+
+        {/* PAGE 4: Buyer Universe */}
+        <div className="pdf-page">
+          <div className="pdf-page-header">
+            <h2>Buyer Universe Analysis</h2>
+            <p className="pdf-subtitle">{memo?.buyerSummary?.length || 0} potential buyer categories identified</p>
+          </div>
+
+          <div className="pdf-content">
+            <div className="pdf-buyer-grid">
+              {memo?.buyerSummary?.map((category, i) => (
+                <div key={i} className="pdf-buyer-card">
+                  <div className="pdf-buyer-header">
+                    <div className="pdf-buyer-name">{category.name}</div>
+                    <div className={`pdf-fit-badge ${getFitScoreColor(category.fitScore)}`}>
+                      <span className="pdf-fit-score">{category.fitScore}</span>
+                      <span className="pdf-fit-label">{getFitScoreLabel(category.fitScore)}</span>
+                    </div>
+                  </div>
+                  <div className="pdf-buyer-strengths">
+                    <div className="pdf-strengths-label">Key Alignment Points</div>
+                    <ul className="pdf-strengths-list">
+                      {category.keyStrengths?.map((strength, j) => (
+                        <li key={j}>
+                          <ArrowRight className="pdf-bullet-icon" />
+                          <span>{strength}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pdf-page-footer">
+            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
+            <span>M&A Narrative Memo</span>
+            <span>Page 4</span>
+          </div>
+        </div>
+
+        {/* PAGE 5: The Bottom Line */}
+        <div className="pdf-page">
+          <div className="pdf-page-header">
+            <h2>The Bottom Line</h2>
+            <p className="pdf-subtitle">Key insights and recommended next steps</p>
+          </div>
+
+          <div className="pdf-content">
+            {/* Bottom Line Content */}
+            {sections?.bottomLine && (
+              <div className="pdf-bottom-line">
+                {sections.bottomLine.split('\n\n').map((para, i) => {
+                  // Handle bold headers like **Highest-probability path:**
+                  const boldMatch = para.match(/^\*\*([^*]+)\*\*\s*([\s\S]*)/);
+                  if (boldMatch) {
+                    return (
+                      <div key={i} className="pdf-insight-card">
+                        <div className="pdf-insight-header">{boldMatch[1]}</div>
+                        <p className="pdf-insight-text">{boldMatch[2].replace(/\*\*/g, '')}</p>
+                      </div>
+                    );
+                  }
+                  return <p key={i} className="pdf-text">{para.replace(/\*\*/g, '')}</p>;
+                })}
+              </div>
+            )}
+
+            {/* Conclusion */}
+            <div className="pdf-conclusion">
+              <div className="pdf-conclusion-icon">
+                <CheckCircle2 className="h-6 w-6" />
+              </div>
+              <div className="pdf-conclusion-content">
+                <h4>Your M&A narrative is ready</h4>
+                <p>Review this document with your advisors before engaging buyers.</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="pdf-page-footer">
+            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
+            <span>M&A Narrative Memo</span>
+            <span>Page 5</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Web-only footer CTA */}
+      <div className="no-print container mx-auto px-4 py-8">
+        <div className="max-w-4xl mx-auto">
+          <div className="border-2 rounded-lg p-6 bg-muted/30">
+            <div className="flex items-start gap-4">
+              <CheckCircle2 className="h-6 w-6 text-primary mt-0.5" />
+              <div className="flex-1">
+                <h3 className="font-semibold">Your M&A narrative is ready</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  Review it with advisors before engaging buyers. Download the PDF for easy sharing.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => router.push("/dashboard")}>
+                  Dashboard
+                </Button>
+                <Button size="sm" onClick={handleDownloadPDF}>
+                  <Download className="h-4 w-4 mr-2" />
+                  Download PDF
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* PDF Styles */}
+      <style jsx global>{`
+        /* ============================================ */
+        /* PDF DOCUMENT STYLES */
+        /* ============================================ */
+
+        .pdf-document {
+          max-width: 816px; /* 8.5" at 96dpi */
+          margin: 0 auto;
+          padding: 2rem 1rem;
+        }
+
+        .pdf-page {
+          background: white;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          margin-bottom: 2rem;
+          padding: 3rem;
+          min-height: 1056px; /* 11" at 96dpi */
+          position: relative;
+          display: flex;
+          flex-direction: column;
+        }
+
+        /* Cover Page */
+        .pdf-cover-page {
+          background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+          color: white;
+        }
+
+        .pdf-cover-header {
+          padding-bottom: 2rem;
+        }
+
+        .pdf-brand {
+          font-size: 1.5rem;
+          font-weight: 700;
+          letter-spacing: -0.02em;
+        }
+
+        .pdf-cover-content {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          padding: 2rem 0;
+          min-height: 400px;
+        }
+
+        .pdf-cover-title {
+          font-size: 3.5rem;
+          font-weight: 700;
+          line-height: 1.1;
+          letter-spacing: -0.03em;
+          margin-bottom: 1.5rem;
+        }
+
+        .pdf-cover-company {
+          font-size: 1.75rem;
+          color: rgba(255, 255, 255, 0.9);
+          font-weight: 600;
+        }
+
+        .pdf-cover-footer {
+          background: rgba(255, 255, 255, 0.1);
+          margin: 0 -3rem -3rem -3rem;
+          padding: 1.5rem 3rem;
+          border-radius: 0 0 8px 8px;
+        }
+
+        .pdf-cover-section-label {
+          font-size: 0.75rem;
+          font-weight: 600;
+          letter-spacing: 0.1em;
+          color: rgba(255, 255, 255, 0.6);
+          margin-bottom: 0.75rem;
+        }
+
+        .pdf-cover-summary {
+          font-size: 1rem;
+          line-height: 1.6;
+          color: rgba(255, 255, 255, 0.9);
+        }
+
+        /* Page Header */
+        .pdf-page-header {
+          margin-bottom: 2rem;
+          padding-bottom: 1rem;
+          border-bottom: 2px solid #e5e7eb;
+        }
+
+        .pdf-page-header h2 {
+          font-size: 1.75rem;
+          font-weight: 700;
+          color: #0f172a;
+          margin-bottom: 0.25rem;
+        }
+
+        .pdf-subtitle {
+          font-size: 0.875rem;
+          color: #64748b;
+        }
+
+        /* Content Area */
+        .pdf-content {
+          flex: 1;
+        }
+
+        .pdf-section {
+          margin-bottom: 2rem;
+        }
+
+        .pdf-section-header {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          margin-bottom: 0.75rem;
+        }
+
+        .pdf-section-header h3 {
+          font-size: 1.125rem;
+          font-weight: 600;
+          color: #1e293b;
+        }
+
+        .pdf-icon {
+          width: 1.25rem;
+          height: 1.25rem;
+          color: #64748b;
+        }
+
+        .pdf-icon-small {
+          width: 1rem;
+          height: 1rem;
+        }
+
+        .pdf-text {
+          font-size: 0.9375rem;
+          line-height: 1.7;
+          color: #374151;
+          margin-bottom: 1rem;
+        }
+
+        .pdf-text-small {
+          font-size: 0.875rem;
+          line-height: 1.6;
+          color: #4b5563;
+        }
+
+        .pdf-list {
+          list-style: none;
+          padding: 0;
+          margin: 0;
+        }
+
+        .pdf-list li {
+          position: relative;
+          padding-left: 1.5rem;
+          margin-bottom: 0.75rem;
+          font-size: 0.9375rem;
+          line-height: 1.6;
+          color: #374151;
+        }
+
+        .pdf-list li::before {
+          content: "";
+          position: absolute;
+          left: 0;
+          top: 0.6em;
+          width: 0.5rem;
+          height: 0.5rem;
+          background: #1e293b;
+          border-radius: 50%;
+        }
+
+        .pdf-prose {
+          space-y: 1rem;
+        }
+
+        /* Two Column Layout */
+        .pdf-two-column {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 1.5rem;
+          margin-top: 1.5rem;
+        }
+
+        .pdf-column {
+          padding: 1.25rem;
+          border-radius: 8px;
+          border: 1px solid;
+        }
+
+        .pdf-column-amber {
+          background: #fffbeb;
+          border-color: #fcd34d;
+        }
+
+        .pdf-column-green {
+          background: #f0fdf4;
+          border-color: #86efac;
+        }
+
+        .pdf-column-header {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          margin-bottom: 0.75rem;
+        }
+
+        .pdf-column-header h4 {
+          font-size: 0.875rem;
+          font-weight: 600;
+          color: #1e293b;
+        }
+
+        .pdf-column-amber .pdf-icon-small {
+          color: #d97706;
+        }
+
+        .pdf-column-green .pdf-icon-small {
+          color: #16a34a;
+        }
+
+        /* Buyer Grid */
+        .pdf-buyer-grid {
+          display: flex;
+          flex-direction: column;
+          gap: 1.25rem;
+        }
+
+        .pdf-buyer-card {
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          padding: 1.25rem;
+          background: #fafafa;
+        }
+
+        .pdf-buyer-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 1rem;
+        }
+
+        .pdf-buyer-name {
+          font-size: 1.0625rem;
+          font-weight: 600;
+          color: #1e293b;
+        }
+
+        .pdf-fit-badge {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          padding: 0.375rem 0.75rem;
+          border-radius: 9999px;
+          font-size: 0.75rem;
+          font-weight: 600;
+          border: 1px solid;
+        }
+
+        .pdf-fit-score {
+          font-size: 1rem;
+          font-weight: 700;
+        }
+
+        .pdf-strengths-label {
+          font-size: 0.75rem;
+          font-weight: 600;
+          color: #64748b;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+          margin-bottom: 0.5rem;
+        }
+
+        .pdf-strengths-list {
+          list-style: none;
+          padding: 0;
+          margin: 0;
+        }
+
+        .pdf-strengths-list li {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.5rem;
+          font-size: 0.875rem;
+          color: #374151;
+          margin-bottom: 0.5rem;
+        }
+
+        .pdf-bullet-icon {
+          width: 0.875rem;
+          height: 0.875rem;
+          color: #9ca3af;
+          flex-shrink: 0;
+          margin-top: 0.125rem;
+        }
+
+        /* Bottom Line Section */
+        .pdf-bottom-line {
+          display: flex;
+          flex-direction: column;
+          gap: 1.25rem;
+        }
+
+        .pdf-insight-card {
+          padding: 1.25rem;
+          background: #f8fafc;
+          border-left: 4px solid #1e293b;
+          border-radius: 0 8px 8px 0;
+        }
+
+        .pdf-insight-header {
+          font-size: 0.875rem;
+          font-weight: 700;
+          color: #1e293b;
+          text-transform: uppercase;
+          letter-spacing: 0.02em;
+          margin-bottom: 0.5rem;
+        }
+
+        .pdf-insight-text {
+          font-size: 0.9375rem;
+          line-height: 1.6;
+          color: #374151;
+        }
+
+        /* Conclusion Box */
+        .pdf-conclusion {
+          display: flex;
+          gap: 1rem;
+          padding: 1.5rem;
+          background: #f1f5f9;
+          border-radius: 8px;
+          margin-top: 2rem;
+        }
+
+        .pdf-conclusion-icon {
+          color: #1e293b;
+        }
+
+        .pdf-conclusion-content h4 {
+          font-size: 1rem;
+          font-weight: 600;
+          color: #1e293b;
+          margin-bottom: 0.25rem;
+        }
+
+        .pdf-conclusion-content p {
+          font-size: 0.875rem;
+          color: #64748b;
+          line-height: 1.5;
+        }
+
+        /* Page Footer */
+        .pdf-page-footer {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding-top: 1.5rem;
+          margin-top: auto;
+          border-top: 1px solid #e5e7eb;
+          font-size: 0.75rem;
+          color: #94a3b8;
+        }
+
+        .pdf-brand-small {
+          font-weight: 700;
+          color: #64748b;
+        }
+
+        .pdf-cover-page .pdf-page-footer {
+          border-top-color: rgba(255, 255, 255, 0.2);
+          color: rgba(255, 255, 255, 0.6);
+        }
+
+        .pdf-cover-page .pdf-brand-small {
+          color: rgba(255, 255, 255, 0.8);
+        }
+
+        /* ============================================ */
+        /* PRINT STYLES */
+        /* ============================================ */
+
+        @media print {
+          /* Hide non-print elements */
+          .no-print {
+            display: none !important;
+          }
+
+          body {
+            background: white !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
+          .pdf-document {
+            max-width: none;
+            padding: 0;
+            margin: 0;
+          }
+
+          .pdf-page {
+            border: none;
+            border-radius: 0;
+            margin: 0;
+            padding: 0.75in;
+            min-height: auto;
+            page-break-after: always;
+            page-break-inside: avoid;
+          }
+
+          .pdf-page:last-child {
+            page-break-after: auto;
+          }
+
+          .pdf-cover-page {
+            background: #1e293b !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+
+          .pdf-cover-footer {
+            margin: 0 -0.75in -0.75in -0.75in;
+            padding: 1.5rem 0.75in;
+          }
+
+          .pdf-buyer-card {
+            page-break-inside: avoid;
+          }
+
+          .pdf-section {
+            page-break-inside: avoid;
+          }
+
+          .pdf-two-column {
+            page-break-inside: avoid;
+          }
+
+          @page {
+            margin: 0;
+            size: letter;
+          }
+        }
+
+        /* ============================================ */
+        /* RESPONSIVE - Web view adjustments */
+        /* ============================================ */
+
+        @media (max-width: 768px) {
+          .pdf-page {
+            padding: 1.5rem;
+            min-height: auto;
+          }
+
+          .pdf-cover-title {
+            font-size: 2.5rem;
+          }
+
+          .pdf-cover-footer {
+            margin: 0 -1.5rem -1.5rem -1.5rem;
+            padding: 1.5rem;
+          }
+
+          .pdf-two-column {
+            grid-template-columns: 1fr;
+          }
+
+          .pdf-buyer-header {
+            flex-direction: column;
+            gap: 0.75rem;
+          }
+        }
+      `}</style>
     </div>
   );
 }

@@ -3,8 +3,16 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
+import {
+  ChevronRight,
+  TrendingUp,
+  TrendingDown,
+  Users,
+  Building2,
+  Sparkles,
+} from "lucide-react";
 
 interface ExampleBuyer {
   name: string;
@@ -28,12 +36,17 @@ interface UniverseData {
   categories: BuyerCategory[];
 }
 
+function getFitScoreLabel(score: number): string {
+  if (score >= 80) return "Strong Fit";
+  if (score >= 60) return "Good Fit";
+  return "Exploratory";
+}
+
 export default function UniversePage() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<UniverseData | null>(null);
-  const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
 
   useEffect(() => {
     fetchUniverse();
@@ -46,6 +59,9 @@ export default function UniversePage() {
 
       if (response.ok && result.data) {
         setData(result.data);
+      } else if (response.status === 401) {
+        // Session expired - redirect to sign in
+        router.push("/auth/signin");
       } else if (response.status === 404) {
         router.push("/rationale");
       } else {
@@ -56,20 +72,6 @@ export default function UniversePage() {
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const getFitScoreColor = (score: number) => {
-    if (score >= 80) return "text-green-600 dark:text-green-400";
-    if (score >= 60) return "text-blue-600 dark:text-blue-400";
-    if (score >= 40) return "text-amber-600 dark:text-amber-400";
-    return "text-gray-600 dark:text-gray-400";
-  };
-
-  const getFitScoreBg = (score: number) => {
-    if (score >= 80) return "bg-green-500";
-    if (score >= 60) return "bg-blue-500";
-    if (score >= 40) return "bg-amber-500";
-    return "bg-gray-500";
   };
 
   if (isLoading) {
@@ -90,45 +92,28 @@ export default function UniversePage() {
       <AppHeader stepLabel="Step 3 of 4: Buyer Universe" />
 
       <main className="container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto space-y-8">
+        <div className="max-w-5xl mx-auto space-y-6">
           {/* Header */}
-          <div>
-            <h2 className="text-2xl font-bold">
-              Buyer Universe for {data?.companyName || "Your Company"}
-            </h2>
-            <p className="text-muted-foreground mt-2">
-              These buyer categories are ranked by strategic fit. Click any category to see detailed analysis.
-            </p>
-          </div>
-
-          {/* Educational Context */}
-          <Card className="bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-900 dark:to-slate-800 border-slate-200 dark:border-slate-700">
-            <CardContent className="pt-6">
-              <div className="grid md:grid-cols-3 gap-4 text-sm">
-                <div>
-                  <div className="font-medium mb-1">What's a Buyer Category?</div>
-                  <p className="text-muted-foreground text-xs">
-                    A group of potential acquirers with similar intent and strategic rationale.
-                    They would find your company valuable for similar reasons and approach deals similarly.
-                  </p>
-                </div>
-                <div>
-                  <div className="font-medium mb-1">Fit Score</div>
-                  <p className="text-muted-foreground text-xs">
-                    A 0-100 measure of how well your company matches this buyer type's acquisition criteria.
-                    Higher scores mean more natural fit, not necessarily better outcomes.
-                  </p>
-                </div>
-                <div>
-                  <div className="font-medium mb-1">Strengths & Gaps</div>
-                  <p className="text-muted-foreground text-xs">
-                    What makes you attractive to this buyer type, and what questions they'll likely raise.
-                    Gaps aren't dealbreakers—they're negotiation points.
-                  </p>
-                </div>
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <Users className="h-6 w-6 text-muted-foreground" />
+                <h2 className="text-2xl font-semibold">
+                  Buyer Universe
+                </h2>
               </div>
-            </CardContent>
-          </Card>
+              <p className="text-muted-foreground mt-1">
+                {categories.length} buyer categories identified for {data?.companyName}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push("/memo")}
+            >
+              Skip to Memo
+            </Button>
+          </div>
 
           {/* Error display */}
           {error && (
@@ -137,145 +122,132 @@ export default function UniversePage() {
             </div>
           )}
 
-          {/* Buyer Categories */}
-          <div className="space-y-4">
-            {categories.map((category, index) => {
-              const isExpanded = expandedCategory === category.id;
-
-              return (
-                <Card
-                  key={category.id}
-                  className={`transition-all cursor-pointer ${
-                    isExpanded ? "ring-2 ring-primary" : "hover:border-muted-foreground/50"
-                  }`}
-                  onClick={() => setExpandedCategory(isExpanded ? null : category.id)}
-                >
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm text-muted-foreground font-mono">
-                            #{index + 1}
-                          </span>
-                          <CardTitle className="text-lg">{category.name}</CardTitle>
-                        </div>
-                        <CardDescription className="mt-1">
-                          {category.description}
-                        </CardDescription>
-                      </div>
-                      <div className="text-right">
-                        <div className={`text-2xl font-bold ${getFitScoreColor(category.fitScore)}`}>
-                          {category.fitScore}
-                        </div>
-                        <div className="text-xs text-muted-foreground">Fit Score</div>
-                      </div>
-                    </div>
-
-                    {/* Fit bar */}
-                    <div className="mt-3 h-1.5 bg-muted rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${getFitScoreBg(category.fitScore)} transition-all`}
-                        style={{ width: `${category.fitScore}%` }}
-                      />
-                    </div>
-                  </CardHeader>
-
-                  {isExpanded && (
-                    <CardContent className="pt-0 space-y-6">
-                      {/* Fit Reasoning */}
-                      <div className="p-4 bg-muted/50 rounded-lg">
-                        <div className="text-sm font-medium mb-2">Why This Fit Score</div>
-                        <p className="text-sm text-muted-foreground">
-                          {category.fitReasoning}
-                        </p>
-                      </div>
-
-                      {/* Strengths & Gaps */}
-                      <div className="grid md:grid-cols-2 gap-4">
-                        <div>
-                          <div className="text-sm font-medium mb-2 text-green-700 dark:text-green-300">
-                            Strengths
-                          </div>
-                          <ul className="space-y-1">
-                            {category.strengths.map((strength, i) => (
-                              <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                                <span className="text-green-500 mt-1">+</span>
-                                {strength}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                        <div>
-                          <div className="text-sm font-medium mb-2 text-amber-700 dark:text-amber-300">
-                            Gaps to Address
-                          </div>
-                          <ul className="space-y-1">
-                            {category.gaps.map((gap, i) => (
-                              <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                                <span className="text-amber-500 mt-1">-</span>
-                                {gap}
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      </div>
-
-                      {/* Example Buyers */}
-                      <div>
-                        <div className="text-sm font-medium mb-2">Example Buyer Types</div>
-                        <div className="grid gap-2">
-                          {category.exampleBuyers.map((buyer, i) => (
-                            <div
-                              key={i}
-                              className="p-3 bg-muted/30 rounded-lg text-sm"
-                            >
-                              <div className="font-medium">{buyer.name}</div>
-                              <div className="text-muted-foreground text-xs mt-0.5">
-                                {buyer.rationale}
-                              </div>
-                              {buyer.maActivity && (
-                                <div className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-                                  {buyer.maActivity}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Deep Dive CTA */}
-                      <div className="flex justify-end pt-2 border-t">
-                        <Button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            router.push(`/universe/${category.id}`);
-                          }}
-                        >
-                          Explore This Path
-                        </Button>
-                      </div>
-                    </CardContent>
-                  )}
-                </Card>
-              );
-            })}
+          {/* Quick Stats - Monochrome */}
+          <div className="grid grid-cols-3 gap-4">
+            <Card>
+              <CardContent className="pt-4 pb-3">
+                <div className="text-2xl font-semibold">
+                  {categories.filter(c => c.fitScore >= 80).length}
+                </div>
+                <div className="text-xs text-muted-foreground">Strong Fit (80+)</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-muted/30">
+              <CardContent className="pt-4 pb-3">
+                <div className="text-2xl font-semibold">
+                  {categories.filter(c => c.fitScore >= 60 && c.fitScore < 80).length}
+                </div>
+                <div className="text-xs text-muted-foreground">Good Fit (60-79)</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-muted/50">
+              <CardContent className="pt-4 pb-3">
+                <div className="text-2xl font-semibold text-muted-foreground">
+                  {categories.filter(c => c.fitScore < 60).length}
+                </div>
+                <div className="text-xs text-muted-foreground">Exploratory (&lt;60)</div>
+              </CardContent>
+            </Card>
           </div>
 
-          {/* Navigation */}
-          <Card className="border-2 border-primary/20 bg-gradient-to-b from-background to-muted/20">
+          {/* Buyer Category Cards */}
+          <div className="space-y-4">
+            {categories.map((category, index) => (
+              <Card
+                key={category.id}
+                className={`hover:border-primary/50 transition-colors cursor-pointer group ${
+                  category.fitScore >= 80 ? "border-l-4 border-l-indigo-400" : ""
+                }`}
+                onClick={() => router.push(`/universe/${category.id}`)}
+              >
+                <CardContent className="p-4">
+                  <div className="flex items-start gap-4">
+                    {/* Rank Badge */}
+                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center text-sm font-mono text-muted-foreground">
+                      {index + 1}
+                    </div>
+
+                    {/* Main Content */}
+                    <div className="flex-1 min-w-0">
+                      {/* Header Row */}
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-base group-hover:text-primary transition-colors">
+                            {category.name}
+                          </h3>
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {category.description}
+                          </p>
+                        </div>
+
+                        {/* Fit Score - Plain number with border */}
+                        <div className="flex-shrink-0 text-right">
+                          <div className="w-12 h-12 rounded-full border-2 border-muted flex items-center justify-center">
+                            <span className="text-lg font-semibold">{category.fitScore}</span>
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {getFitScoreLabel(category.fitScore)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Strengths & Gaps - Full text display */}
+                      <div className="mt-3 space-y-1.5">
+                        {/* Top Strength */}
+                        <div className="flex items-start gap-2 text-sm">
+                          <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                          <span className="text-muted-foreground">{category.strengths[0]}</span>
+                        </div>
+
+                        {/* Top Gap */}
+                        {category.gaps[0] && (
+                          <div className="flex items-start gap-2 text-sm">
+                            <TrendingDown className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                            <span className="text-muted-foreground">{category.gaps[0]}</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Example Buyers Preview */}
+                      <div className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
+                        <Building2 className="h-3.5 w-3.5" />
+                        <span>
+                          Examples: {category.exampleBuyers.slice(0, 3).map(b => b.name).join(', ')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Arrow */}
+                    <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0 mt-2" />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+
+          {/* Navigation Footer */}
+          <Card className="border-2 border-muted">
             <CardContent className="pt-6">
-              <div className="flex justify-between items-center">
-                <div>
-                  <p className="text-sm text-muted-foreground">
-                    Explore at least one buyer category to understand the path before generating your memo.
-                  </p>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm text-muted-foreground">
+                    Click any category above to explore deal structure, preparation roadmap, and buyer-specific coaching.
+                  </span>
                 </div>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
+                    size="sm"
                     onClick={() => router.push("/rationale")}
                   >
                     Back
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={() => router.push("/memo")}
+                  >
+                    Generate Memo
                   </Button>
                 </div>
               </div>

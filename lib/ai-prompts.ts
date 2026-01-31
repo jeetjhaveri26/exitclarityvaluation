@@ -246,7 +246,7 @@ export function buildPrepRoadmapPrompt(
   ctx: Record<string, string>,
   gaps: string[]
 ): string {
-  return `Generate a detailed acquisition preparation roadmap for ${companyName} approaching "${categoryName}" buyers.
+  return `Generate a strategic acquisition preparation roadmap for ${companyName} approaching "${categoryName}" buyers. Be the wise mentor who explains WHY each action matters.
 
 === COMPANY CONTEXT ===
 Company: ${companyName}
@@ -261,35 +261,59 @@ Deal Breakers: ${ctx["deal-breakers"] || "Not provided"}
 Category: ${categoryName}
 Identified Gaps: ${gaps.join("; ")}
 
+=== YOUR ROLE ===
+You are a wise M&A mentor who:
+- Explains WHY each preparation action matters (not just what to do)
+- Provides context on how buyers think and what they look for
+- Gives tactical tips from real deal experience
+- Helps founders understand the psychology behind diligence requests
+
 === PRINCIPLES ===
 Every prep action must answer: "What will the buyer's diligence team ask for, and how do we have it ready before they ask?"
 
-Good prep: "Build loss ratio impact model showing: baseline claims cost per policyholder, engagement rate by cohort, behavior change conversion, claims reduction per engaged user. Use actual data from top 3 carrier deployments. Format: Excel model they can plug their own book size into."
+=== GOOD EXAMPLE (with WHY and mentor tip) ===
+Action: "Build CAC Reduction Model"
+Priority: HIGH
+Timeline: 2-3 weeks
 
-Bad prep: "Document your value proposition for insurance buyers."
+**Why This Matters:**
+CFOs at banking platforms evaluate acquisitions primarily on ROI to their member banks. The first question in diligence will be "What's the margin impact per customer?" Having this model ready signals sophistication and can accelerate diligence by 2-3 weeks.
+
+**What to Build:**
+Excel model with 4 tabs—baseline metrics, engagement cohorts, conversion funnel, ROI calculator by bank size tier.
+
+**Mentor Tip:**
+Use real data from your DZ Bank deployment. Buyers trust actuals over projections. If DZ Bank will provide a reference, that's worth more than any model.
+
+=== BAD EXAMPLE (generic, no context) ===
+"Document your value proposition for insurance buyers."
 
 === GENERATE 5-6 ACTIONS ===
 
-For each action, think through:
-1. What specific question will diligence ask?
-2. What deliverable answers that question?
-3. How does having this ready signal sophistication and reduce perceived risk?
+For each action, include:
+1. A clear action title (2-5 words)
+2. WHY this matters to THIS buyer type - the strategic reasoning
+3. WHAT specifically to build - the deliverable details
+4. A mentor tip - tactical advice from deal experience
 
 Focus on:
 - The specific metrics THIS buyer type cares about
-- The specific concerns THIS buyer type will have
-- The specific format/deliverable that works in THIS buyer's evaluation process
-- Which business lines to emphasize vs. de-emphasize for THIS buyer
+- How having this ready changes buyer perception
+- Tactical tips that show you've "done this before"
+- The psychology behind what buyers ask for
 
 === OUTPUT FORMAT ===
 Return valid JSON only, no markdown code blocks:
 {
   "prepRoadmap": [{
-    "action": "Specific, detailed action with deliverable format",
+    "action": "Clear action title (2-5 words)",
     "priority": "high",
     "timeline": "1-2 weeks",
-    "rationale": "What buyer behavior this anticipates, who asks for this and when",
-    "deliverable": "The specific output (e.g., 'Excel model with X tabs', 'One-pager with Y metrics')"
+    "whyItMatters": "2-3 sentences explaining WHY this matters to THIS buyer type. What question does it answer? How does it change their perception? Why is this the #1/#2/#3 thing they'll ask for?",
+    "whatToBuild": "Specific deliverable details - format, contents, data to include. Be concrete: 'Excel model with 4 tabs showing X, Y, Z' not 'document your metrics'",
+    "mentorTip": "Tactical advice from deal experience. Start with 'Pro tip:' or 'From experience:'. Something a founder wouldn't know without having done this before.",
+    "rationale": "Brief summary for backwards compatibility",
+    "deliverable": "The specific output format for backwards compatibility"
   }],
   "businessLineFocus": {
     "emphasize": ["Business line - valuation rationale"],
@@ -323,10 +347,27 @@ Constraint: ${ctx["biggest-constraint"] || "Not provided"}
 Founder Situation: ${ctx["founder-situation"] || "Not provided"}
 Exit Timeline: ${ctx["exit-timeline"] || "Not provided"}
 
+=== CRITICAL: CAPTURE THE FULL BUSINESS ===
+
+IMPORTANT: Many companies have MULTIPLE business lines or revenue streams. Read the business model carefully:
+- If the company has a "dual business model" - describe BOTH parts
+- If there are multiple revenue streams (e.g., MGA commissions + SaaS licensing) - include ALL of them
+- If traction shows separate metrics for different business lines - report the COMBINED picture
+
+Example of what to AVOID:
+- Business model says "dual business model: 1) Insurance MGA, 2) Wellness Platform"
+- BAD: "Company sells wellness software" (missed the MGA business entirely!)
+- GOOD: "Company operates both an insurance MGA generating $X from commissions AND a wellness platform generating $Y ARR"
+
+Example of what to AVOID in traction:
+- Traction says "MGA: $10M GWP, Wellness: $1.8M ARR, Combined: $3M revenue"
+- BAD: "$1.8M ARR validates the model" (missed 60% of the revenue!)
+- GOOD: "$3M combined revenue ($10M GWP generating ~$1.5-2M in MGA commissions + $1.8M ARR from platform licensing)"
+
 === STYLE GUIDE ===
 Write like Paul Graham explaining a company to a smart friend:
 - Dense but clear
-- Use specific numbers where available
+- Use specific numbers where available - ADD THEM ALL UP if there are multiple streams
 - Don't use buzzwords or corporate-speak
 - Explain what the company does as if the reader has never heard of this market
 - Be honest about limitations, but frame them constructively
@@ -336,11 +377,13 @@ Write like Paul Graham explaining a company to a smart friend:
 **1. Description (3-4 sentences)**
 What does this company actually do? Who are the customers? Why does this matter?
 Lead with the clearest explanation, not the most impressive-sounding one.
+CRITICAL: If there are multiple business lines, explain BOTH. Don't just pick one.
 
 **2. Highlights (3-5 bullet points)**
 The specific reasons this company is worth considering. Use actual metrics from the intake.
 Format: **$X ARR** growing **Y% YoY** — what this proves
 Each highlight should have a "so what" - why this metric matters.
+CRITICAL: If there are multiple revenue streams, the FIRST highlight should show combined/total revenue.
 
 **3. The Constraint (2-3 sentences)**
 What's actually holding this company back? Be honest but constructive.
@@ -355,12 +398,220 @@ End with why this is a better path than the alternatives (more fundraising, slow
 === OUTPUT FORMAT ===
 Return valid JSON only, no markdown code blocks:
 {
-  "description": "3-4 sentence description",
+  "description": "3-4 sentence description that captures ALL business lines",
   "highlights": [
-    "**Metric** — what it proves",
-    "**Metric** — what it proves"
+    "**Combined metric** — what it proves (use TOTAL revenue if multiple streams)",
+    "**Specific metric** — what it proves"
   ],
   "blocker": "2-3 sentence constraint analysis",
   "unlock": "2-3 sentence opportunity framing"
+}`;
+}
+
+// =============================================================================
+// CORE VALUE DRIVERS PROMPT (AI-generated, company-specific)
+// =============================================================================
+
+export function buildCoreValueDriversPrompt(
+  companyName: string,
+  ctx: Record<string, string>
+): string {
+  return `Analyze ${companyName} and identify 3-4 specific value drivers that would make acquirers pay a premium. Be specific to THIS company, not generic.
+
+=== INTAKE DATA ===
+Business Model: ${ctx["business-model"] || "Not provided"}
+Customers: ${ctx["target-customers"] || "Not provided"}
+Traction: ${ctx["traction-metrics"] || "Not provided"}
+Competitive Position: ${ctx["competitive-position"] || "Not provided"}
+Unique Assets: ${ctx["unique-assets"] || "Not provided"}
+Differentiation: ${ctx["differentiation"] || "Not provided"}
+
+=== ANALYSIS FRAMEWORK ===
+
+For each value driver, think through:
+1. What specific capability or asset does this company have?
+2. What's the evidence from the intake data that this is real, not aspirational?
+3. Why would an acquirer care about this specifically?
+4. What would it cost/take for an acquirer to build this themselves?
+
+=== WHAT TO AVOID ===
+
+Do NOT write generic phrases like:
+- "The company offers differentiated capabilities that create defensible value"
+- "Strong technology platform"
+- "Experienced team"
+
+DO write specific insights like:
+- "The white-label architecture creates switching costs once deployed across a bank's customer base. The 140% NRR demonstrates expansion within existing accounts—a signal acquirers use to validate product-market fit."
+- "Regulatory pre-approval in Germany (BaFin) provides a 12-18 month head start vs. competitors entering the market."
+- "The data from 50K+ users creates a training advantage that compounds over time—new entrants can't replicate 3 years of behavioral data."
+
+=== OUTPUT FORMAT ===
+Return valid JSON only, no markdown code blocks:
+{
+  "coreValueDrivers": [
+    {
+      "driver": "Short name of the driver (2-4 words)",
+      "analysis": "2-3 sentences explaining WHY this creates acquirer value, with specific evidence from intake",
+      "buildVsBuy": "What would it cost/take for an acquirer to replicate this? Be specific."
+    }
+  ],
+  "synthesizedSummary": "A 2-3 sentence summary that weaves the drivers together into a coherent value story"
+}`;
+}
+
+// =============================================================================
+// MARKET CONTEXT PROMPT (AI-generated, sector-specific)
+// =============================================================================
+
+export function buildMarketContextPrompt(
+  companyName: string,
+  ctx: Record<string, string>
+): string {
+  return `Analyze the market context for ${companyName} from an M&A perspective. Focus on why NOW is a good time for acquisition in this space.
+
+=== INTAKE DATA ===
+Business Model: ${ctx["business-model"] || "Not provided"}
+Market Position: ${ctx["market-position"] || "Not provided"}
+Competitive Position: ${ctx["competitive-position"] || "Not provided"}
+Ecosystem/Peers: ${ctx["ecosystem-peers"] || "Not provided"}
+
+=== ANALYSIS FRAMEWORK ===
+
+1. What's the macro trend driving consolidation in this space?
+   - Is it digital transformation pressure?
+   - Regulatory changes creating winners/losers?
+   - Commoditization forcing differentiation?
+   - Platform wars creating acquisition demand?
+
+2. Who's actively acquiring and why?
+   - Reference real companies or company types
+   - What's their strategic pressure?
+
+3. What's the timing signal?
+   - Why is this moment better than 12 months ago or 12 months from now?
+   - What market event or trend creates urgency?
+
+=== WHAT TO AVOID ===
+
+Do NOT write generic statements like:
+- "The company operates in a market where consolidation and capability acquisition are active M&A themes."
+- "The market is growing and presents opportunities."
+
+DO write specific market context like:
+- "German banking is undergoing digital transformation pressure from neobanks (N26, Trade Republic). Traditional banks need engagement tools but lack internal capability. This creates acquisition appetite—evidenced by Commerzbank's recent fintech acquisitions and DZ Bank's partnership strategy."
+- "Insurance carriers are losing the direct-to-consumer battle and pivoting to embedded distribution. The winners need digital engagement capabilities—hence Progressive's digital investments and Liberty Mutual's startup accelerator activity."
+
+=== OUTPUT FORMAT ===
+Return valid JSON only, no markdown code blocks:
+{
+  "marketContext": "3-4 sentences of specific, evidence-based market analysis",
+  "consolidationDrivers": ["Specific driver 1", "Specific driver 2"],
+  "timingSignal": "Why NOW is the right moment for this acquisition"
+}`;
+}
+
+// =============================================================================
+// DEAL STRUCTURE COACHING PROMPT (Cross-references founder preferences)
+// =============================================================================
+
+export function buildDealStructureCoachingPrompt(
+  companyName: string,
+  buyerCategoryName: string,
+  ctx: Record<string, string>,
+  founderContext: {
+    energyLevel?: string | null;
+    timeHorizon?: string | null;
+    dealBreakers?: string | null;
+    dealPreferences?: string | null;
+  }
+): string {
+  return `Generate deal structure coaching for ${companyName} approaching "${buyerCategoryName}" buyers. Be the wise mentor who tells founders what they need to hear, not just what they want to hear.
+
+=== COMPANY CONTEXT ===
+Business Model: ${ctx["business-model"] || "Not provided"}
+Traction: ${ctx["traction-metrics"] || "Not provided"}
+Unique Assets: ${ctx["unique-assets"] || "Not provided"}
+Constraint: ${ctx["biggest-constraint"] || "Not provided"}
+
+=== FOUNDER CONTEXT ===
+Energy Level: ${founderContext.energyLevel || "Not provided"}
+Timeline: ${founderContext.timeHorizon || "Not provided"}
+Deal Breakers: ${founderContext.dealBreakers || "Not provided"}
+Deal Preferences: ${founderContext.dealPreferences || "Not provided"}
+
+=== BUYER CATEGORY ===
+Category: ${buyerCategoryName}
+
+=== YOUR ROLE ===
+You are a wise M&A mentor who:
+- Tells founders the truth about deal structures, even if it conflicts with their preferences
+- Surfaces tensions between what founders want and what's realistic
+- Offers practical alternatives when preferences are unrealistic
+- Explains the "why" behind deal structure expectations
+- TEACHES the founder something they didn't know about how deals work
+
+=== WHAT TO AVOID ===
+
+NEVER write generic statements like:
+- "Deal structure varies based on buyer type" (of course it does!)
+- "Earnout terms will depend on perceived risk" (of course they do!)
+- "Employment expectations range from short to long" (meaningless!)
+
+ALWAYS write specific, insightful coaching like:
+- "Insurance carriers typically pay 75-85% cash upfront because they're conservative acquirers with strong balance sheets. The remaining 15-25% usually comes as an earnout tied to policy retention, not growth targets."
+- "Given your $1.8M ARR and dual business model, expect buyers to structure this as: (1) $X for the MGA book at 1.5x GWP commission revenue, (2) $Y for the SaaS at 3-4x ARR. The MGA piece will likely be mostly cash; the SaaS piece will have more earnout."
+- "PE buyers will want you to roll 30-40% of your equity into the platform. This isn't negotiable—it's how they align incentives. But you can negotiate WHICH equity (preferred vs. common) and what happens if they sell in 2 years vs. 5 years."
+
+=== ANALYSIS FRAMEWORK ===
+
+1. What SPECIFIC deal structure is typical for THIS buyer type acquiring THIS company type?
+   - Give actual percentages based on the traction numbers provided
+   - If the company has multiple business lines, explain how each gets valued
+   - Reference the buyer category's typical deal structure (strategics vs. PE vs. platforms)
+
+2. What would make THIS buyer say "yes, we need this"? (Strategic Leverage)
+   - Not generic KPIs - what STRATEGICALLY makes the buyer need this company?
+   - Example: "Your MGA licenses in 42 states give you distribution permission they'd need 18+ months to replicate"
+   - Example: "Your carrier relationships are the moat - once integrated, switching costs are high"
+
+3. What would make THIS buyer hesitate? (Strategic Gaps)
+   - Not just "risks" - what would make them question the deal?
+   - Example: "Your dual business model creates diligence complexity - they'll need to evaluate two businesses"
+   - Example: "Insurance M&A typically takes 6-12 months due to regulatory approvals - your timeline pressure works against you"
+
+4. Where do founder preferences conflict with reality?
+   - If founder said "no earnouts" but company is IP-heavy, surface this tension
+   - If founder said "want to move on quickly" but buyers will want retention, address it
+   - Be direct but constructive
+
+5. What specific advice would help them?
+   - Reframing strategies (e.g., "milestone bonus" instead of "earnout")
+   - Negotiation tactics for their specific situation
+   - Red flags to watch for
+
+=== OUTPUT FORMAT ===
+Return valid JSON only, no markdown code blocks:
+{
+  "likelyStructure": {
+    "cashEquitySplit": "SPECIFIC structure like '70-80% cash + 20-30% equity rollover' with reasoning",
+    "earnoutLikelihood": "high/medium/low",
+    "retentionExpectation": "SPECIFIC like '18-24 months with clear exit criteria'",
+    "rationale": "2-3 sentences explaining WHY this structure, referencing their actual metrics and buyer type"
+  },
+  "tensionsWithPreferences": [
+    {
+      "founderPreference": "What they said they wanted",
+      "realityCheck": "Why this may be difficult - be specific about industry norms",
+      "alternativeApproach": "Specific reframe or negotiation tactic",
+      "severity": "high/medium/low"
+    }
+  ],
+  "negotiationLeverage": {
+    "strengths": ["STRATEGIC leverage (not KPIs) - why would buyer say 'we NEED this'?", "Second strategic strength"],
+    "weaknesses": ["STRATEGIC gap - what would make buyer hesitate?", "Second strategic concern"],
+    "tacticalAdvice": "Specific tactical advice on how to position this deal"
+  },
+  "mentorAdvice": "2-3 sentences of direct, honest advice. If they're burned out, acknowledge it. If timeline is unrealistic, say so. Be the mentor who tells them what they need to hear."
 }`;
 }

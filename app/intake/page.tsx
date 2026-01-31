@@ -154,7 +154,7 @@ export default function IntakePage() {
         <div className="container mx-auto px-4 py-4">
           <div className="flex justify-between items-center">
             <h1
-              className="text-xl font-bold cursor-pointer hover:text-primary transition-colors"
+              className="text-xl font-medium cursor-pointer hover:text-primary transition-colors"
               onClick={() => router.push("/dashboard")}
             >
               ExitClarity
@@ -302,7 +302,7 @@ export default function IntakePage() {
           {/* Coming up next preview */}
           {currentQuestionIndex < intakeQuestions.length - 1 && (
             <div className="mt-8 flex items-start gap-3 text-muted-foreground">
-              <span className="text-xs uppercase tracking-wide mt-0.5">Next</span>
+              <span className="text-xs text-muted-foreground mt-0.5">Next</span>
               <span className="text-sm">
                 {intakeQuestions[currentQuestionIndex + 1]?.question}
               </span>
@@ -311,7 +311,7 @@ export default function IntakePage() {
 
           {currentQuestionIndex === intakeQuestions.length - 1 && (
             <div className="mt-8 flex items-start gap-3 text-muted-foreground">
-              <span className="text-xs uppercase tracking-wide mt-0.5">Then</span>
+              <span className="text-xs text-muted-foreground mt-0.5">Then</span>
               <span className="text-sm">
                 We'll analyze your responses and generate your M&A narrative
               </span>

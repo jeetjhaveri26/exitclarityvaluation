@@ -61,48 +61,42 @@ export async function GET() {
       },
     });
   } catch (error) {
-    
+    console.error("[Memo] Error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch memo" },
+      { error: "Failed to fetch memo", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }
 }
 
 function generateMockMemo(companyName: string) {
+  // Note: This is dev-only mock data. In production, real AI-generated content is used.
   return {
     companyName,
     generatedAt: new Date().toISOString(),
     narrativeText: `## Executive Summary
 
-${companyName} is a technology company positioned for strategic acquisition by buyers seeking to accelerate their market capabilities through M&A rather than organic development.
-
-## Why ${companyName} Matters to Acquirers
-
-The company offers a compelling "build vs. buy" proposition for potential acquirers:
-
-**Time-to-Market Advantage**
-An acquirer attempting to replicate these capabilities internally would face 18-24 months of development time plus significant execution risk. Acquisition provides immediate market access.
-
-**Proven Product-Market Fit**
-Unlike speculative R&D investments, ${companyName} has demonstrated customer traction and revenue. This de-risks the acquisition from a commercial standpoint.
-
-**Team & Expertise**
-The founding team's domain expertise represents a capability that cannot be easily recruited in competitive talent markets.
+${companyName} memo generation requires intake data. Complete the intake process to generate your personalized M&A narrative.
 
 ## The Acquisition Thesis
 
-Buyers considering ${companyName} are solving one or more of these strategic challenges:
-1. Capability gaps that impede their roadmap
-2. Competitive pressure requiring faster market response
-3. Customer demand they cannot currently serve
-4. Geographic or segment expansion requirements
+*Your company-specific acquisition thesis will be generated based on intake responses.*
 
-## Positioning for Different Buyers
+## Why Acquirers Would Pay a Premium
 
-Each buyer category will evaluate ${companyName} through a different lens. The core value proposition remains consistent, but emphasis should shift based on the buyer's strategic priorities.
+*Core value drivers will be analyzed from your intake data, including:*
+- Technology and IP assets
+- Customer traction and retention
+- Team expertise
+- Market position
 
-For strategic acquirers, lead with technology and team integration potential. For financial sponsors, emphasize unit economics and growth trajectory.`,
+## Buyer Universe Analysis
+
+*Buyer categories and fit scores will be generated based on your specific company profile.*
+
+## Process Considerations
+
+*Personalized guidance will be provided after intake completion.*`,
     buyerSummary: [
       {
         name: "Strategic Acquirers",
@@ -115,13 +109,6 @@ For strategic acquirers, lead with technology and team integration potential. Fo
         keyStrengths: ["Recurring Revenue", "Operational Efficiency"],
       },
     ],
-    guidanceText: `Based on your intake responses and buyer analysis, here are prioritized recommendations:
-
-1. **Document technical IP clearly** - Strategic buyers will want to understand exactly what they're acquiring
-2. **Formalize key customer relationships** - Transferable contracts reduce buyer risk
-3. **Prepare financial materials** - Clean financials accelerate diligence
-4. **Identify key employee retention strategies** - Critical team members need compelling reasons to stay post-acquisition
-
-Consider engaging M&A advisors to help position the company and manage the process professionally.`,
+    guidanceText: `**Next Step:** Complete the intake process to generate your personalized preparation roadmap and M&A narrative.`,
   };
 }

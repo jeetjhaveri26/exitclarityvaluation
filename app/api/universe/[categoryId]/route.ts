@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import {
   generatePrepRoadmapWithAI,
   transformAIPrepRoadmapToDB,
+  generateDealStructureCoachingWithAI,
   shouldUseAI,
 } from "@/lib/ai-service";
 
@@ -67,51 +68,59 @@ export async function GET(
     let deepDive = category.deepDive;
 
     if (!deepDive) {
-      // Try AI generation first for prep roadmap
+      // Try AI generation first for prep roadmap and deal structure coaching
       let generatedContent;
 
       if (shouldUseAI()) {
-        console.log("Using AI generation for prep roadmap...");
-        const aiRoadmap = await generatePrepRoadmapWithAI(
-          category.company.name,
+        console.log("Using AI generation for prep roadmap and deal structure coaching...");
+
+        // Build founder context for deal structure coaching
+        const founderContextForAI = {
+          energyLevel: category.company.founderContext?.energyLevel || null,
+          timeHorizon: category.company.founderContext?.timeHorizon || null,
+          dealBreakers: category.company.founderContext?.dealBreakers || intakeContext["deal-breakers"] || null,
+          dealPreferences: intakeContext["deal-preferences"] || null,
+        };
+
+        // Run AI calls in parallel
+        const [aiRoadmap, aiDealStructure] = await Promise.all([
+          generatePrepRoadmapWithAI(
+            category.company.name,
+            category.name,
+            intakeContext,
+            category.gaps as string[] || []
+          ),
+          generateDealStructureCoachingWithAI(
+            category.company.name,
+            category.name,
+            intakeContext,
+            founderContextForAI
+          ),
+        ]);
+
+        // Get base content for buyer thesis and recent deals
+        const baseContent = generateContextualDeepDive(
           category.name,
+          category.company.name,
+          category.description,
+          category.fitScore,
+          category.strengths as string[] || [],
+          category.gaps as string[] || [],
+          category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [],
           intakeContext,
-          category.gaps as string[] || []
+          category.company.founderContext
         );
 
-        if (aiRoadmap) {
-          console.log("AI generated prep roadmap successfully");
-          // Use AI-generated roadmap with rule-based buyer thesis and deal structure
-          const baseContent = generateContextualDeepDive(
-            category.name,
-            category.company.name,
-            category.description,
-            category.fitScore,
-            category.strengths as string[] || [],
-            category.gaps as string[] || [],
-            category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [],
-            intakeContext,
-            category.company.founderContext
-          );
+        generatedContent = {
+          ...baseContent,
+          // Use AI-generated prep roadmap if available
+          prepRoadmap: aiRoadmap ? transformAIPrepRoadmapToDB(aiRoadmap) : baseContent.prepRoadmap,
+          // Use AI-generated deal structure coaching if available
+          dealStructure: aiDealStructure ? transformAIDealStructureToDB(aiDealStructure) : baseContent.dealStructure,
+        };
 
-          generatedContent = {
-            ...baseContent,
-            prepRoadmap: transformAIPrepRoadmapToDB(aiRoadmap),
-          };
-        } else {
-          console.log("AI generation failed, falling back to rule-based");
-          generatedContent = generateContextualDeepDive(
-            category.name,
-            category.company.name,
-            category.description,
-            category.fitScore,
-            category.strengths as string[] || [],
-            category.gaps as string[] || [],
-            category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [],
-            intakeContext,
-            category.company.founderContext
-          );
-        }
+        if (aiRoadmap) console.log("AI generated prep roadmap successfully");
+        if (aiDealStructure) console.log("AI generated deal structure coaching successfully");
       } else {
         console.log("AI not enabled, using rule-based generation");
         generatedContent = generateContextualDeepDive(
@@ -138,6 +147,25 @@ export async function GET(
       });
     }
 
+    // Extract enhanced deal structure fields if available
+    const dealStructureData = deepDive.dealStructure as {
+      cashEquitySplit?: string;
+      earnoutNorms?: string;
+      employmentTerms?: string;
+      tensionsWithPreferences?: Array<{
+        founderPreference: string;
+        realityCheck: string;
+        alternativeApproach: string;
+        severity: string;
+      }>;
+      negotiationLeverage?: {
+        strengths: string[];
+        weaknesses: string[];
+        tacticalAdvice: string;
+      };
+      mentorAdvice?: string;
+    } || {};
+
     return NextResponse.json({
       data: {
         categoryId: category.id,
@@ -145,7 +173,17 @@ export async function GET(
         companyName: category.company.name,
         fitScore: category.fitScore,
         buyerThesis: deepDive.buyerThesis,
-        dealStructure: deepDive.dealStructure || {},
+        dealStructure: {
+          cashEquitySplit: dealStructureData.cashEquitySplit || "",
+          earnoutNorms: dealStructureData.earnoutNorms || "",
+          employmentTerms: dealStructureData.employmentTerms || "",
+        },
+        // Enhanced deal coaching (if generated by AI)
+        dealCoaching: dealStructureData.tensionsWithPreferences ? {
+          tensionsWithPreferences: dealStructureData.tensionsWithPreferences,
+          negotiationLeverage: dealStructureData.negotiationLeverage,
+          mentorAdvice: dealStructureData.mentorAdvice,
+        } : null,
         prepRoadmap: deepDive.prepRoadmap || [],
         recentDeals: deepDive.recentDeals || [],
         strengths: category.strengths || [],
@@ -153,9 +191,9 @@ export async function GET(
       },
     });
   } catch (error) {
-    
+    console.error("[Universe Deep Dive] Error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch deep dive" },
+      { error: "Failed to fetch deep dive", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }
@@ -267,6 +305,69 @@ Fit score of **85** reflects strong strategic alignment. These buyers have clear
 }
 
 // =============================================================================
+// Transform AI Deal Structure Coaching to DB format
+// =============================================================================
+
+function transformAIDealStructureToDB(
+  aiCoaching: {
+    likelyStructure: {
+      cashEquitySplit: string;
+      earnoutLikelihood: "high" | "medium" | "low";
+      retentionExpectation: string;
+      rationale: string;
+    };
+    tensionsWithPreferences: Array<{
+      founderPreference: string;
+      realityCheck: string;
+      alternativeApproach: string;
+      severity: "high" | "medium" | "low";
+    }>;
+    negotiationLeverage: {
+      strengths: string[];
+      weaknesses: string[];
+      tacticalAdvice: string;
+    };
+    mentorAdvice: string;
+  }
+): {
+  cashEquitySplit: string;
+  earnoutNorms: string;
+  employmentTerms: string;
+  tensionsWithPreferences?: Array<{
+    founderPreference: string;
+    realityCheck: string;
+    alternativeApproach: string;
+    severity: string;
+  }>;
+  negotiationLeverage?: {
+    strengths: string[];
+    weaknesses: string[];
+    tacticalAdvice: string;
+  };
+  mentorAdvice?: string;
+} {
+  // Build the cash/equity split with rationale
+  const cashEquitySplit = `**Likely Structure:** ${aiCoaching.likelyStructure.cashEquitySplit}\n\n${aiCoaching.likelyStructure.rationale}`;
+
+  // Build earnout section with likelihood
+  const earnoutLikelihood = aiCoaching.likelyStructure.earnoutLikelihood;
+  const earnoutEmoji = earnoutLikelihood === "high" ? "⚠️" : earnoutLikelihood === "medium" ? "📊" : "✅";
+  const earnoutNorms = `${earnoutEmoji} **Earnout Likelihood:** ${earnoutLikelihood.charAt(0).toUpperCase() + earnoutLikelihood.slice(1)}\n\n${aiCoaching.negotiationLeverage.tacticalAdvice}`;
+
+  // Build employment terms with retention expectation
+  const employmentTerms = `**Typical Retention:** ${aiCoaching.likelyStructure.retentionExpectation}\n\n**Mentor Advice:** ${aiCoaching.mentorAdvice}`;
+
+  return {
+    cashEquitySplit,
+    earnoutNorms,
+    employmentTerms,
+    tensionsWithPreferences: aiCoaching.tensionsWithPreferences,
+    negotiationLeverage: aiCoaching.negotiationLeverage,
+    mentorAdvice: aiCoaching.mentorAdvice,
+  };
+}
+
+// =============================================================================
 // Contextual Deep Dive Generation
 // =============================================================================
 
@@ -319,7 +420,9 @@ function generateContextualDeepDive(
     isInsurance,
     isCrypto,
     isEnergy,
-    isFintech
+    isFintech,
+    traction,
+    constraint
   );
 
   // Generate preparation roadmap based on gaps and context
@@ -421,8 +524,18 @@ function generateBuyerThesis(
     thesis += `They likely see strategic value in your capabilities based on their existing market position.\n\n`;
     thesis += `Consider: what specific capability or customer relationship would they gain that's hard to replicate?\n\n`;
   } else {
-    thesis += `Companies in this category are looking for capabilities like yours to accelerate their roadmap. `;
-    thesis += `The build vs. buy decision favors acquisition when proven traction exists.\n\n`;
+    // Use company-specific data instead of generic text
+    if (traction && traction.length > 20) {
+      const tractionPreview = traction.split('\n')[0].replace(/\*\*/g, '').substring(0, 100);
+      thesis += `Based on your traction (${tractionPreview}...), buyers in this category would gain proven execution rather than starting from scratch.\n\n`;
+    } else if (uniqueAssets && uniqueAssets.length > 20) {
+      const assetPreview = uniqueAssets.split('\n')[0].replace(/\*\*/g, '').substring(0, 100);
+      thesis += `Your key assets (${assetPreview}...) represent capability that would take years to build internally.\n\n`;
+    } else {
+      // Minimal but useful fallback - focuses on the strategic angle
+      thesis += `Buyers in this category are typically looking for capability additions that accelerate their roadmap. `;
+      thesis += `The key question: what would they gain from ${companyName} that's hard to build or acquire elsewhere?\n\n`;
+    }
   }
 
   // SECTION 3: The constraint flip (this is the insight)
@@ -540,7 +653,9 @@ function generateDealStructure(
   isInsurance: boolean,
   isCrypto: boolean,
   isEnergy: boolean,
-  isFintech: boolean
+  isFintech: boolean,
+  traction: string,
+  constraint: string
 ): { cashEquitySplit: string; earnoutNorms: string; employmentTerms: string } {
   const categoryLower = categoryName.toLowerCase();
   const isPE = categoryLower.includes("pe") || categoryLower.includes("private equity") || categoryLower.includes("rollup");
@@ -577,10 +692,24 @@ function generateDealStructure(
       employmentTerms = "Key employees usually sign 2-3 year employment agreements. Founder roles vary from full integration leadership to advisory positions depending on the acquirer's needs and your preferences.";
     }
   } else {
-    // Generic/other categories
-    cashEquitySplit = "Deal structure varies based on buyer type and strategic rationale. Expect negotiations around cash/equity mix based on your liquidity needs and their financing approach.";
-    earnoutNorms = "Earnout terms will depend on perceived risk and alignment of incentives. Push for metrics you can control and realistic targets given post-acquisition dynamics.";
-    employmentTerms = "Employment expectations range from short transition periods to multi-year commitments depending on how central you are to the value being acquired.";
+    // Non-sector-specific: Generate from intake context instead of generic text
+    // Reference actual metrics and constraints from intake
+    const hasRevenue = traction && (traction.includes("$") || traction.toLowerCase().includes("arr") || traction.toLowerCase().includes("revenue"));
+    const hasTeam = constraint && (constraint.toLowerCase().includes("team") || constraint.toLowerCase().includes("capacity"));
+
+    if (hasRevenue) {
+      cashEquitySplit = `Based on your traction profile, expect 60-75% cash at close with the remainder as earnout or equity rollover. Buyers in this category will structure deals based on your revenue quality and customer concentration.`;
+    } else {
+      cashEquitySplit = `Early-stage companies typically see 40-60% cash at close with significant equity retention. The structure will depend on how much the buyer values your technology vs. team vs. customer relationships.`;
+    }
+
+    earnoutNorms = `Earnouts are likely given the acquisition profile. Push for metrics you control (product milestones, integration completion) rather than revenue targets that depend on buyer execution. Typical range: 15-30% of total consideration.`;
+
+    if (hasTeam) {
+      employmentTerms = `Given team capacity was identified as a constraint, buyers will likely want 2-3 year commitments to ensure knowledge transfer and continuity. Negotiate for clear completion criteria so you know when you're done.`;
+    } else {
+      employmentTerms = `Expect 18-24 month minimum commitment. The specific terms depend on how central your role is to the value being acquired—product expertise commands longer retention than operational roles.`;
+    }
   }
 
   // Incorporate founder preferences if provided

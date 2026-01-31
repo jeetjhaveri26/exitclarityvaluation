@@ -111,9 +111,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    
+    console.error("[Rationale Confirm] Error:", error);
     return NextResponse.json(
-      { error: "Failed to confirm rationale" },
+      { error: "Failed to confirm rationale", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }
@@ -463,23 +463,40 @@ function generateBuyerCategories(
     }
   }
 
-  // Ensure at least 3 categories
-  if (categories.length < 3) {
-    // Add strategic acquirers category based on sector
-    categories.push({
-      name: "Strategic Market Leaders",
-      description: "Market leaders in adjacent spaces looking to expand through acquisition.",
-      fitScore: 55,
-      fitReasoning: `Adjacent players could acquire ${companyName} for market entry rather than organic build.`,
-      strengths: ["Technology transfer value", "Customer relationships in new segment", "Team domain knowledge"],
-      gaps: ["May not be obvious fit initially", "Longer education required", "Culture integration"],
-      exampleBuyers: [
-        { name: "Market category leader", rationale: "Expanding into your segment" },
-        { name: "Platform company", rationale: "Adding vertical capabilities" },
-      ],
-      archetypeId: "capability-unlock",
-      qualifierIds: [],
-    });
+  // Ensure at least 3 categories - but only add if we have meaningful data
+  // Don't add generic placeholder categories
+  if (categories.length < 3 && categories.length > 0) {
+    // Only add a supplementary category if we have real insight
+    // Check if there's ecosystem data we haven't used
+    const ecosystemData = ctx["ecosystem-peers"] || "";
+    const warmBuyersData = ctx["warm-buyers"] || "";
+
+    if (ecosystemData.length > 50 || warmBuyersData.length > 50) {
+      // We have data to work with - create a "Further Research" category
+      categories.push({
+        name: "Explore Further",
+        description: `Additional potential acquirers based on your ecosystem and market position. These require more research to validate fit.`,
+        fitScore: 50,
+        fitReasoning: `Based on ${companyName}'s market position, there may be additional buyers worth exploring. The companies below are starting points for research, not validated targets.`,
+        strengths: [
+          "Potential for undiscovered strategic fit",
+          "May have less competitive process dynamics",
+          "Could offer unique partnership paths",
+        ],
+        gaps: [
+          "Requires validation of acquisition appetite",
+          "May need longer education cycle",
+          "Strategic fit needs confirmation",
+        ],
+        exampleBuyers: [
+          { name: "Research needed", rationale: "Identify adjacent market leaders through industry analysis" },
+          { name: "Advisor input", rationale: "Engage M&A advisors to map additional buyers" },
+        ],
+        archetypeId: "capability-unlock",
+        qualifierIds: [],
+      });
+    }
+    // If we don't have ecosystem data, don't add a fake category - quality over quantity
   }
 
   // Sort by fit score but ensure "Your Shortlist" doesn't dominate

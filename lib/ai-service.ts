@@ -7,6 +7,9 @@ import {
   buildBuyerCategoriesPrompt,
   buildPrepRoadmapPrompt,
   buildRationalePrompt,
+  buildCoreValueDriversPrompt,
+  buildMarketContextPrompt,
+  buildDealStructureCoachingPrompt,
 } from "./ai-prompts";
 
 // Types
@@ -37,6 +40,10 @@ interface PrepRoadmapItemAI {
   timeline: string;
   rationale: string;
   deliverable: string;
+  // Enhanced fields for mentor-style guidance
+  whyItMatters?: string;
+  whatToBuild?: string;
+  mentorTip?: string;
 }
 
 interface PrepRoadmapResponseAI {
@@ -59,6 +66,42 @@ interface RationaleResponseAI {
   unlock: string;
 }
 
+interface CoreValueDriversResponseAI {
+  coreValueDrivers: Array<{
+    driver: string;
+    analysis: string;
+    buildVsBuy: string;
+  }>;
+  synthesizedSummary: string;
+}
+
+interface MarketContextResponseAI {
+  marketContext: string;
+  consolidationDrivers: string[];
+  timingSignal: string;
+}
+
+interface DealStructureCoachingResponseAI {
+  likelyStructure: {
+    cashEquitySplit: string;
+    earnoutLikelihood: "high" | "medium" | "low";
+    retentionExpectation: string;
+    rationale: string;
+  };
+  tensionsWithPreferences: Array<{
+    founderPreference: string;
+    realityCheck: string;
+    alternativeApproach: string;
+    severity: "high" | "medium" | "low";
+  }>;
+  negotiationLeverage: {
+    strengths: string[];
+    weaknesses: string[];
+    tacticalAdvice: string;
+  };
+  mentorAdvice: string;
+}
+
 // =============================================================================
 // MAIN AI CALL FUNCTION
 // =============================================================================
@@ -71,7 +114,7 @@ async function callAnthropicAPI(
   const apiKey = process.env.ANTHROPIC_API_KEY;
 
   if (!apiKey) {
-    console.warn("ANTHROPIC_API_KEY not set, skipping AI generation");
+    console.error("[AI Service] CRITICAL: ANTHROPIC_API_KEY not set - all AI generation will fail and use template fallbacks!");
     return null;
   }
 
@@ -238,12 +281,20 @@ export function transformAIPrepRoadmapToDB(
   priority: "high" | "medium" | "low";
   timeline: string;
   rationale: string;
+  whyItMatters?: string;
+  whatToBuild?: string;
+  mentorTip?: string;
 }> {
   return aiRoadmap.prepRoadmap.map((item) => ({
     action: item.action,
     priority: item.priority,
     timeline: item.timeline,
+    // Combine rationale with deliverable for backwards compatibility
     rationale: `${item.rationale} Deliverable: ${item.deliverable}`,
+    // Include enhanced fields if available
+    whyItMatters: item.whyItMatters,
+    whatToBuild: item.whatToBuild,
+    mentorTip: item.mentorTip,
   }));
 }
 
@@ -261,6 +312,66 @@ export async function generateRationaleWithAI(
   if (!response) return null;
 
   return parseAIResponse<RationaleResponseAI>(response);
+}
+
+// =============================================================================
+// CORE VALUE DRIVERS GENERATION
+// =============================================================================
+
+export async function generateCoreValueDriversWithAI(
+  companyName: string,
+  ctx: Record<string, string>
+): Promise<CoreValueDriversResponseAI | null> {
+  const prompt = buildCoreValueDriversPrompt(companyName, ctx);
+  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+
+  if (!response) return null;
+
+  return parseAIResponse<CoreValueDriversResponseAI>(response);
+}
+
+// =============================================================================
+// MARKET CONTEXT GENERATION
+// =============================================================================
+
+export async function generateMarketContextWithAI(
+  companyName: string,
+  ctx: Record<string, string>
+): Promise<MarketContextResponseAI | null> {
+  const prompt = buildMarketContextPrompt(companyName, ctx);
+  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+
+  if (!response) return null;
+
+  return parseAIResponse<MarketContextResponseAI>(response);
+}
+
+// =============================================================================
+// DEAL STRUCTURE COACHING GENERATION
+// =============================================================================
+
+export async function generateDealStructureCoachingWithAI(
+  companyName: string,
+  buyerCategoryName: string,
+  ctx: Record<string, string>,
+  founderContext: {
+    energyLevel?: string | null;
+    timeHorizon?: string | null;
+    dealBreakers?: string | null;
+    dealPreferences?: string | null;
+  }
+): Promise<DealStructureCoachingResponseAI | null> {
+  const prompt = buildDealStructureCoachingPrompt(
+    companyName,
+    buyerCategoryName,
+    ctx,
+    founderContext
+  );
+  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+
+  if (!response) return null;
+
+  return parseAIResponse<DealStructureCoachingResponseAI>(response);
 }
 
 // =============================================================================

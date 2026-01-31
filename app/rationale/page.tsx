@@ -138,7 +138,7 @@ export default function RationalePage() {
         <div className="max-w-3xl mx-auto space-y-6">
           {/* Page Title */}
           <div className="text-center mb-8">
-            <h2 className="text-2xl font-bold">
+            <h2 className="text-2xl font-semibold">
               {rationale?.companyName || "Your Company"}
             </h2>
             <p className="text-muted-foreground mt-2">
@@ -211,9 +211,9 @@ export default function RationalePage() {
 
               {/* Section 2: Highlights */}
               {validHighlights.length > 0 && (
-                <Card className="border-green-500/30">
+                <Card>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-lg text-green-700 dark:text-green-300">
+                    <CardTitle className="text-lg">
                       Why It Matters
                     </CardTitle>
                     <CardDescription>
@@ -224,7 +224,7 @@ export default function RationalePage() {
                     <ul className="space-y-2">
                       {validHighlights.map((point, i) => (
                         <li key={i} className="flex items-start gap-3">
-                          <span className="flex-shrink-0 text-green-600 mt-0.5">+</span>
+                          <span className="flex-shrink-0 text-muted-foreground mt-0.5">+</span>
                           <MarkdownRenderer content={point} className="flex-1" />
                         </li>
                       ))}
@@ -235,9 +235,9 @@ export default function RationalePage() {
 
               {/* Section 3: The Blocker */}
               {structured?.blocker && (
-                <Card className="border-amber-500/30">
+                <Card>
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-lg text-amber-700 dark:text-amber-300">
+                    <CardTitle className="text-lg">
                       The Constraint
                     </CardTitle>
                     <CardDescription>
@@ -288,7 +288,7 @@ export default function RationalePage() {
             <CardContent className="pt-6">
               <div className="flex justify-between items-center">
                 <div>
-                  <p className="text-sm font-medium">Does this look right?</p>
+                  <p className="text-sm font-semibold">Does this look right?</p>
                   <p className="text-xs text-muted-foreground mt-1">
                     Next: See which buyer types would be interested
                   </p>

@@ -73,17 +73,39 @@ export async function GET() {
     try {
       structured = JSON.parse(rationaleText);
     } catch {
-      // Old format - convert to structured format for backwards compatibility
+      // Old format - parse markdown-style rationale instead of using generic placeholders
       const paragraphs = rationaleText.split('\n\n');
+
+      // Extract sections from markdown-style text
+      let description = "";
+      let highlights: string[] = [];
+      let blocker = "";
+      let unlock = "";
+
+      for (let i = 0; i < paragraphs.length; i++) {
+        const para = paragraphs[i].trim();
+        const paraLower = para.toLowerCase();
+
+        if (paraLower.includes("what we do") || i === 0) {
+          // First paragraph or "What We Do" section
+          description = para.replace(/\*\*what we do\*\*/gi, '').replace(/\*\*/g, '').trim();
+        } else if (paraLower.includes("why it matters") || para.startsWith("- ") || para.startsWith("* ")) {
+          // Highlights section
+          const lines = para.split('\n').filter(l => l.trim().startsWith('-') || l.trim().startsWith('*'));
+          highlights = lines.map(l => l.replace(/^[-*]\s*/, '').trim()).filter(h => h.length > 5);
+        } else if (paraLower.includes("constraint") || paraLower.includes("blocker") || paraLower.includes("challenge")) {
+          blocker = para.replace(/\*\*[^*]+\*\*/gi, '').trim();
+        } else if (paraLower.includes("opportunity") || paraLower.includes("unlock")) {
+          unlock = para.replace(/\*\*[^*]+\*\*/gi, '').trim();
+        }
+      }
+
+      // Fallback: use raw text if parsing fails, not generic placeholders
       structured = {
-        description: paragraphs[0]?.replace(/\*\*/g, '') || "Company description will be generated from intake.",
-        highlights: [
-          "Review your traction metrics",
-          "Confirm your competitive position",
-          "Identify your target customers"
-        ],
-        blocker: "Complete your intake to identify constraints.",
-        unlock: "Complete your intake to generate a personalized company summary.",
+        description: description || paragraphs[0]?.replace(/\*\*/g, '').substring(0, 500) || "",
+        highlights: highlights.length > 0 ? highlights : [],
+        blocker: blocker || "",
+        unlock: unlock || "",
         fullText: rationaleText,
       };
     }
@@ -99,9 +121,9 @@ export async function GET() {
       },
     });
   } catch (error) {
-    
+    console.error("[Rationale] Error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch rationale" },
+      { error: "Failed to fetch rationale", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }

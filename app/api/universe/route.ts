@@ -104,9 +104,9 @@ export async function GET() {
       },
     });
   } catch (error) {
-    
+    console.error("[Universe] Error:", error);
     return NextResponse.json(
-      { error: "Failed to fetch buyer universe" },
+      { error: "Failed to fetch buyer universe", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }

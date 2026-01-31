@@ -9,6 +9,9 @@
     },
     "app/api/intake/process/route.ts": {
       "maxDuration": 60
+    },
+    "app/api/memo/generate/route.ts": {
+      "maxDuration": 60
     }
   }
 }

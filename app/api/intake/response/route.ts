@@ -117,9 +117,9 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    
+    console.error("[Intake Response] Error saving response:", error);
     return NextResponse.json(
-      { error: "Failed to save response" },
+      { error: "Failed to save response", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }

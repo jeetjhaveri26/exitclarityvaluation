@@ -3,10 +3,10 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { generateRationaleWithAI, shouldUseAI } from "@/lib/ai-service";
 
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
-const useMockAI = process.env.USE_MOCK_AI === "true";
 
 export async function POST(req: Request) {
   try {
@@ -89,10 +89,41 @@ export async function POST(req: Request) {
     });
 
     // Generate contextual acquisition rationale
-    const rationaleText = generateContextualRationale(companyName, intakeContext);
+    // Try AI first if available, fall back to template
+    let rationaleText: string;
+    let valueDrivers: Array<{ driver: string; evidence: string; strength: string }>;
 
-    // Extract value drivers from the actual intake
-    const valueDrivers = extractValueDrivers(intakeContext);
+    if (shouldUseAI()) {
+      console.log("[Intake Process] Using AI for rationale generation...");
+      try {
+        const aiRationale = await generateRationaleWithAI(companyName, intakeContext);
+        if (aiRationale) {
+          // AI returns structured format, convert to JSON string for storage
+          rationaleText = JSON.stringify({
+            description: aiRationale.description,
+            highlights: aiRationale.highlights,
+            blocker: aiRationale.blocker,
+            unlock: aiRationale.unlock,
+            fullText: `**What We Do**\n${aiRationale.description}\n\n**Why It Matters**\n${aiRationale.highlights.map(h => `- ${h}`).join('\n')}\n\n**The Constraint**\n${aiRationale.blocker}\n\n**The Opportunity**\n${aiRationale.unlock}`,
+          });
+          // Extract value drivers from the actual intake (AI doesn't return these)
+          valueDrivers = extractValueDrivers(intakeContext);
+          console.log("[Intake Process] AI rationale generated successfully");
+        } else {
+          console.log("[Intake Process] AI returned null, falling back to template");
+          rationaleText = generateContextualRationale(companyName, intakeContext);
+          valueDrivers = extractValueDrivers(intakeContext);
+        }
+      } catch (error) {
+        console.error("[Intake Process] AI generation failed, falling back to template:", error);
+        rationaleText = generateContextualRationale(companyName, intakeContext);
+        valueDrivers = extractValueDrivers(intakeContext);
+      }
+    } else {
+      console.log("[Intake Process] AI not available, using template generation");
+      rationaleText = generateContextualRationale(companyName, intakeContext);
+      valueDrivers = extractValueDrivers(intakeContext);
+    }
 
     // Upsert acquisition rationale
     await prisma.acquisitionRationale.upsert({

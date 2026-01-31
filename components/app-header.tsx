@@ -83,7 +83,7 @@ export function AppHeader({
                   </svg>
                 </Button>
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-background border rounded-md shadow-lg z-50">
+                  <div className="absolute right-0 mt-2 w-48 bg-background border rounded-md z-50">
                     <div className="py-1">
                       <button
                         className="w-full px-4 py-2 text-left text-sm hover:bg-muted"

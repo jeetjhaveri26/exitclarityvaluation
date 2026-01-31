@@ -6,6 +6,20 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
 import { MarkdownRenderer } from "@/components/markdown-renderer";
+import { Badge } from "@/components/ui/badge";
+import {
+  AlertTriangle,
+  TrendingUp,
+  TrendingDown,
+  DollarSign,
+  Clock,
+  Lightbulb,
+  Target,
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  Sparkles,
+} from "lucide-react";
 
 interface DealStructure {
   cashEquitySplit: string;
@@ -13,11 +27,33 @@ interface DealStructure {
   employmentTerms: string;
 }
 
+interface TensionWithPreference {
+  founderPreference: string;
+  realityCheck: string;
+  alternativeApproach: string;
+  severity: "high" | "medium" | "low";
+}
+
+interface NegotiationLeverage {
+  strengths: string[];
+  weaknesses: string[];
+  tacticalAdvice: string;
+}
+
+interface DealCoaching {
+  tensionsWithPreferences: TensionWithPreference[];
+  negotiationLeverage: NegotiationLeverage;
+  mentorAdvice: string;
+}
+
 interface PrepAction {
   action: string;
   priority: "high" | "medium" | "low";
   timeline: string;
   rationale: string;
+  whyItMatters?: string;
+  whatToBuild?: string;
+  mentorTip?: string;
 }
 
 interface RecentDeal {
@@ -34,10 +70,17 @@ interface DeepDiveData {
   fitScore: number;
   buyerThesis: string;
   dealStructure: DealStructure;
+  dealCoaching?: DealCoaching | null;
   prepRoadmap: PrepAction[];
   recentDeals: RecentDeal[];
   strengths: string[];
   gaps: string[];
+}
+
+function getFitScoreLabel(score: number): string {
+  if (score >= 80) return "Strong Fit";
+  if (score >= 60) return "Good Fit";
+  return "Exploratory";
 }
 
 export default function CategoryDeepDivePage() {
@@ -48,6 +91,7 @@ export default function CategoryDeepDivePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DeepDiveData | null>(null);
+  const [expandedPrepItem, setExpandedPrepItem] = useState<number | null>(null);
 
   useEffect(() => {
     if (categoryId) {
@@ -62,6 +106,9 @@ export default function CategoryDeepDivePage() {
 
       if (response.ok && result.data) {
         setData(result.data);
+      } else if (response.status === 401) {
+        // Session expired - redirect to sign in
+        router.push("/auth/signin");
       } else if (response.status === 404) {
         router.push("/universe");
       } else {
@@ -71,15 +118,6 @@ export default function CategoryDeepDivePage() {
       setError("Network error. Please try again.");
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case "high": return "bg-red-500 text-white";
-      case "medium": return "bg-amber-500 text-white";
-      case "low": return "bg-green-500 text-white";
-      default: return "bg-gray-500 text-white";
     }
   };
 
@@ -94,6 +132,8 @@ export default function CategoryDeepDivePage() {
     );
   }
 
+  const hasTensions = data?.dealCoaching?.tensionsWithPreferences && data.dealCoaching.tensionsWithPreferences.length > 0;
+
   return (
     <div className="min-h-screen bg-background">
       <AppHeader
@@ -103,22 +143,25 @@ export default function CategoryDeepDivePage() {
       />
 
       <main className="container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto space-y-8">
+        <div className="max-w-4xl mx-auto space-y-6">
           {/* Header */}
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              <span className="px-2 py-1 text-xs font-medium bg-primary/10 text-primary rounded">
-                Deep Dive
-              </span>
-              <span className="text-2xl font-bold">
-                {data?.fitScore || 0}
-              </span>
-              <span className="text-muted-foreground text-sm">Fit Score</span>
+          <div className="flex items-start justify-between">
+            <div>
+              <div className="flex items-center gap-3 mb-2">
+                <Badge variant="outline" className="text-xs">Deep Dive</Badge>
+                <div className="flex items-center gap-2">
+                  <span className="text-2xl font-semibold">{data?.fitScore || 0}</span>
+                  <span className="text-sm text-muted-foreground">{getFitScoreLabel(data?.fitScore || 0)}</span>
+                </div>
+              </div>
+              <h2 className="text-2xl font-semibold">{data?.categoryName}</h2>
+              <p className="text-muted-foreground mt-1">
+                Analysis for {data?.companyName}
+              </p>
             </div>
-            <h2 className="text-2xl font-bold">{data?.categoryName}</h2>
-            <p className="text-muted-foreground mt-1">
-              Detailed analysis for {data?.companyName}
-            </p>
+            <Button size="sm" onClick={() => router.push("/memo")}>
+              Generate Memo
+            </Button>
           </div>
 
           {/* Error display */}
@@ -130,54 +173,173 @@ export default function CategoryDeepDivePage() {
 
           {/* Buyer Thesis */}
           <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Why This Buyer Type Would Acquire You</CardTitle>
-              <CardDescription>
-                The strategic rationale from the buyer's perspective
-              </CardDescription>
+            <CardHeader className="pb-3">
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Target className="h-5 w-5 text-muted-foreground" />
+                Why This Buyer Type Would Acquire You
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <MarkdownRenderer content={data?.buyerThesis || ""} />
             </CardContent>
           </Card>
 
-          {/* Deal Structure Expectations */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Typical Deal Structure</CardTitle>
-              <CardDescription>
-                What to expect in negotiations with this buyer type
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid gap-4">
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <div className="text-sm font-medium mb-1">Cash vs. Equity Split</div>
-                  <p className="text-sm text-muted-foreground">
+          {/* Deal Structure Coaching Section */}
+          <div className="space-y-4">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <DollarSign className="h-5 w-5 text-muted-foreground" />
+              What This Deal Might Look Like
+            </h3>
+
+            {/* Tensions with Preferences Alert */}
+            {hasTensions && (
+              <Card className="border-2">
+                <CardHeader className="pb-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <AlertTriangle className="h-5 w-5 text-muted-foreground" />
+                    Heads Up: Potential Tensions with Your Preferences
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-3">
+                    {data?.dealCoaching?.tensionsWithPreferences.map((tension, i) => (
+                      <div
+                        key={i}
+                        className="p-4 rounded-lg border bg-muted/30"
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5">
+                            <AlertCircle className="h-4 w-4 text-muted-foreground" />
+                          </div>
+                          <div className="flex-1 space-y-2">
+                            <div>
+                              <span className="font-semibold">You said:</span>
+                              <span className="ml-2">"{tension.founderPreference}"</span>
+                            </div>
+                            <div>
+                              <span className="font-semibold">Reality check:</span>
+                              <span className="ml-2 text-sm text-muted-foreground">{tension.realityCheck}</span>
+                            </div>
+                            <div className="pt-1 border-t">
+                              <span className="font-semibold">Alternative approach:</span>
+                              <span className="ml-2 text-sm text-muted-foreground">{tension.alternativeApproach}</span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Deal Structure Cards */}
+            <div className="grid gap-4 md:grid-cols-3">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold text-muted-foreground">
+                    Cash vs. Equity
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm">
                     {data?.dealStructure?.cashEquitySplit || "Varies by deal"}
                   </p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <div className="text-sm font-medium mb-1">Earnout Norms</div>
-                  <p className="text-sm text-muted-foreground">
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold text-muted-foreground">
+                    Earnout Expectations
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm">
                     {data?.dealStructure?.earnoutNorms || "Depends on risk allocation"}
                   </p>
-                </div>
-                <div className="p-4 bg-muted/50 rounded-lg">
-                  <div className="text-sm font-medium mb-1">Employment & Transition</div>
-                  <p className="text-sm text-muted-foreground">
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold text-muted-foreground">
+                    Retention & Transition
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm">
                     {data?.dealStructure?.employmentTerms || "Negotiated case-by-case"}
                   </p>
-                </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Mentor Advice */}
+            {data?.dealCoaching?.mentorAdvice && (
+              <Card className="bg-muted/30">
+                <CardContent className="pt-4">
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div>
+                      <div className="font-semibold text-sm mb-1">Mentor Advice</div>
+                      <p className="text-sm text-muted-foreground">{data.dealCoaching.mentorAdvice}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
+            {/* Negotiation Leverage */}
+            {data?.dealCoaching?.negotiationLeverage && (
+              <div className="grid md:grid-cols-2 gap-4">
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-sm">
+                      <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                      Your Leverage
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="space-y-1">
+                      {data.dealCoaching.negotiationLeverage.strengths.map((s, i) => (
+                        <li key={i} className="text-sm flex items-start gap-2">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-muted-foreground mt-0.5" />
+                          {s}
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center gap-2 text-sm">
+                      <TrendingDown className="h-4 w-4 text-muted-foreground" />
+                      Watch Out For
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <ul className="space-y-1">
+                      {data.dealCoaching.negotiationLeverage.weaknesses.map((w, i) => (
+                        <li key={i} className="text-sm flex items-start gap-2">
+                          <AlertCircle className="h-3.5 w-3.5 text-muted-foreground mt-0.5" />
+                          {w}
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
               </div>
-            </CardContent>
-          </Card>
+            )}
+          </div>
 
           {/* Strengths & Gaps */}
           <div className="grid md:grid-cols-2 gap-4">
-            <Card className="border-green-500/30">
+            <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base text-green-700 dark:text-green-300">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <TrendingUp className="h-4 w-4 text-muted-foreground" />
                   Your Strengths for This Path
                 </CardTitle>
               </CardHeader>
@@ -185,7 +347,7 @@ export default function CategoryDeepDivePage() {
                 <ul className="space-y-2">
                   {data?.strengths?.map((strength, i) => (
                     <li key={i} className="text-sm flex items-start gap-2">
-                      <span className="text-green-500 mt-1">+</span>
+                      <span className="text-muted-foreground mt-1">+</span>
                       {strength}
                     </li>
                   ))}
@@ -193,9 +355,10 @@ export default function CategoryDeepDivePage() {
               </CardContent>
             </Card>
 
-            <Card className="border-amber-500/30">
+            <Card>
               <CardHeader className="pb-3">
-                <CardTitle className="text-base text-amber-700 dark:text-amber-300">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <TrendingDown className="h-4 w-4 text-muted-foreground" />
                   Gaps to Address
                 </CardTitle>
               </CardHeader>
@@ -203,7 +366,7 @@ export default function CategoryDeepDivePage() {
                 <ul className="space-y-2">
                   {data?.gaps?.map((gap, i) => (
                     <li key={i} className="text-sm flex items-start gap-2">
-                      <span className="text-amber-500 mt-1">-</span>
+                      <span className="text-muted-foreground mt-1">−</span>
                       {gap}
                     </li>
                   ))}
@@ -213,46 +376,101 @@ export default function CategoryDeepDivePage() {
           </div>
 
           {/* Preparation Roadmap */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Preparation Roadmap</CardTitle>
-              <CardDescription>
-                Actions to strengthen your position with this buyer type
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {data?.prepRoadmap?.map((action, i) => (
-                  <div
+          <div className="space-y-4">
+            <h3 className="text-lg font-semibold flex items-center gap-2">
+              <Clock className="h-5 w-5 text-muted-foreground" />
+              Preparation Roadmap
+            </h3>
+
+            <div className="space-y-3">
+              {data?.prepRoadmap?.map((action, i) => {
+                const isExpanded = expandedPrepItem === i;
+                const hasEnhancedContent = action.whyItMatters || action.whatToBuild || action.mentorTip;
+
+                return (
+                  <Card
                     key={i}
-                    className="p-4 border rounded-lg"
+                    className={`transition-all ${hasEnhancedContent ? "cursor-pointer hover:border-primary/50" : ""}`}
+                    onClick={() => hasEnhancedContent && setExpandedPrepItem(isExpanded ? null : i)}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className={`px-2 py-0.5 text-xs font-medium rounded ${getPriorityColor(action.priority)}`}>
-                            {action.priority.toUpperCase()}
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {action.timeline}
-                          </span>
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="flex-1">
+                          {/* Header row */}
+                          <div className="flex items-center gap-2 mb-2">
+                            <Badge variant="outline" className="text-xs">
+                              {action.priority.toUpperCase()}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {action.timeline}
+                            </span>
+                          </div>
+
+                          {/* Action title */}
+                          <div className="font-semibold text-sm">{action.action}</div>
+
+                          {/* Collapsed view: show rationale */}
+                          {!isExpanded && (
+                            <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
+                              {action.rationale}
+                            </p>
+                          )}
+
+                          {/* Expanded view: show enhanced content */}
+                          {isExpanded && hasEnhancedContent && (
+                            <div className="mt-4 space-y-4">
+                              {action.whyItMatters && (
+                                <div className="p-3 bg-muted/50 rounded-lg">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <Lightbulb className="h-4 w-4 text-muted-foreground" />
+                                    <span className="text-sm font-semibold">Why This Matters</span>
+                                  </div>
+                                  <p className="text-sm text-muted-foreground">{action.whyItMatters}</p>
+                                </div>
+                              )}
+
+                              {action.whatToBuild && (
+                                <div className="p-3 bg-muted/30 rounded-lg">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <Target className="h-4 w-4 text-muted-foreground" />
+                                    <span className="text-sm font-semibold">What to Build</span>
+                                  </div>
+                                  <p className="text-sm text-muted-foreground">{action.whatToBuild}</p>
+                                </div>
+                              )}
+
+                              {action.mentorTip && (
+                                <div className="p-3 bg-muted/50 rounded-lg border">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <Sparkles className="h-4 w-4 text-muted-foreground" />
+                                    <span className="text-sm font-semibold">Mentor Tip</span>
+                                  </div>
+                                  <p className="text-sm text-muted-foreground">{action.mentorTip}</p>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                        <div className="font-medium text-sm">{action.action}</div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {action.rationale}
-                        </p>
+
+                        {/* Expand indicator */}
+                        {hasEnhancedContent && (
+                          <div className="text-xs text-muted-foreground">
+                            {isExpanded ? "Click to collapse" : "Click for details"}
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Recent Comparable Deals */}
           {data?.recentDeals && data.recentDeals.length > 0 && (
             <Card>
-              <CardHeader>
+              <CardHeader className="pb-3">
                 <CardTitle className="text-lg">Recent Comparable Deals</CardTitle>
                 <CardDescription>
                   M&A activity in this buyer category
@@ -266,7 +484,7 @@ export default function CategoryDeepDivePage() {
                       className="p-3 bg-muted/30 rounded-lg"
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="font-medium text-sm">
+                        <span className="font-semibold text-sm">
                           {deal.acquirer} → {deal.target}
                         </span>
                         <span className="text-xs text-muted-foreground">
@@ -284,11 +502,11 @@ export default function CategoryDeepDivePage() {
           )}
 
           {/* Navigation */}
-          <Card className="border-2 border-primary/20 bg-gradient-to-b from-background to-muted/20">
+          <Card className="border-2 border-muted">
             <CardContent className="pt-6">
               <div className="flex justify-between items-center">
                 <div>
-                  <p className="text-sm font-medium">Ready to generate your memo?</p>
+                  <p className="text-sm font-semibold">Ready to generate your memo?</p>
                   <p className="text-xs text-muted-foreground mt-1">
                     Include this buyer path in your M&A narrative document
                   </p>
@@ -296,11 +514,12 @@ export default function CategoryDeepDivePage() {
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
+                    size="sm"
                     onClick={() => router.push("/universe")}
                   >
                     Back to Universe
                   </Button>
-                  <Button onClick={() => router.push("/memo")}>
+                  <Button size="sm" onClick={() => router.push("/memo")}>
                     Generate Memo
                   </Button>
                 </div>

@@ -3,18 +3,14 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ArrowRight, FileText } from "lucide-react";
 
 export default function Onboarding() {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [companyName, setCompanyName] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleStart = async () => {
     setIsLoading(true);
     setError(null);
 
@@ -25,7 +21,7 @@ export default function Onboarding() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: companyName.trim() || "My Company", // Default name if not provided
+          name: "My Company",
         }),
       });
 
@@ -33,7 +29,7 @@ export default function Onboarding() {
         router.push("/intake");
       } else {
         const data = await response.json();
-        setError(data.error || "Failed to create company");
+        setError(data.error || "Failed to start");
       }
     } catch (err) {
       setError("Network error. Please try again.");
@@ -42,56 +38,131 @@ export default function Onboarding() {
     }
   };
 
-  return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <Card className="w-full max-w-xl">
-        <CardHeader className="text-center">
-          <CardTitle className="text-2xl">Welcome to ExitClarity</CardTitle>
-          <CardDescription className="text-base">
-            Build your M&A narrative and understand your buyer universe
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-4 text-sm text-muted-foreground">
-            <p>
-              In the next few minutes, you'll answer questions about your company,
-              your situation as a founder, and your market. We'll use this to:
-            </p>
-            <ul className="list-disc list-inside space-y-1 ml-2">
-              <li>Articulate why a buyer would acquire you</li>
-              <li>Identify the buyer categories most relevant to your company</li>
-              <li>Generate preparation guidance for each path</li>
-            </ul>
-          </div>
+  const steps = [
+    { num: 1, label: "Tell Story" },
+    { num: 2, label: "See Thesis" },
+    { num: 3, label: "Explore Buyers" },
+    { num: 4, label: "Get Memo" },
+  ];
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Company Name (optional)</Label>
-              <Input
-                id="name"
-                type="text"
-                placeholder="e.g., Acme Inc."
-                value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Header */}
+      <header className="border-b">
+        <div className="container mx-auto px-4 py-4">
+          <h1 className="text-xl font-bold">ExitClarity</h1>
+        </div>
+      </header>
+
+      {/* Main Content - Centered */}
+      <main className="flex-1 flex items-center justify-center px-4 py-8">
+        <div className="w-full max-w-4xl">
+          <div className="flex flex-col md:flex-row items-center gap-12 md:gap-20">
+            {/* Left: Content */}
+            <div className="flex-1 text-center md:text-left">
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-3">
+                Build Your M&A Narrative
+              </h2>
+              <p className="text-lg text-slate-600 mb-8">
+                15 minutes to a complete acquisition thesis and buyer analysis
+              </p>
+
+              {/* Simple Flow - Numbers on top, labels below */}
+              <div className="flex items-start justify-center md:justify-start gap-5 mb-10">
+                {steps.map((step, index) => (
+                  <div key={step.num} className="flex items-center">
+                    <div className="flex flex-col items-center">
+                      <span className="w-10 h-10 rounded-full bg-slate-900 text-white text-base font-semibold flex items-center justify-center mb-2">
+                        {step.num}
+                      </span>
+                      <span className="text-sm text-slate-600 font-medium whitespace-nowrap">
+                        {step.label}
+                      </span>
+                    </div>
+                    {index < steps.length - 1 && (
+                      <ArrowRight className="w-5 h-5 text-slate-300 mx-4 mt-0" />
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* CTA */}
+              {error && (
+                <div className="mb-4 p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg">
+                  {error}
+                </div>
+              )}
+
+              <Button
+                onClick={handleStart}
+                size="lg"
+                className="px-10 py-6 text-base"
                 disabled={isLoading}
-              />
-              <p className="text-xs text-muted-foreground">
-                You can change this later or we'll extract it from your intake responses
+              >
+                {isLoading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2" />
+                    Starting...
+                  </>
+                ) : (
+                  <>
+                    Start Your Intake
+                    <ArrowRight className="w-4 h-4 ml-2" />
+                  </>
+                )}
+              </Button>
+
+              <p className="text-sm text-slate-500 mt-4">
+                Free · Private · No account required
               </p>
             </div>
 
-            {error && (
-              <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md">
-                {error}
+            {/* Right: Visual Preview of Deliverable */}
+            <div className="flex-shrink-0">
+              <div className="relative">
+                {/* Mock Document */}
+                <div className="w-64 bg-slate-900 rounded-xl p-5 text-white shadow-2xl">
+                  <div className="flex items-center gap-2 mb-4">
+                    <FileText className="w-4 h-4 text-slate-400" />
+                    <span className="text-sm text-slate-300 font-medium">Your M&A Memo</span>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <div className="text-[11px] text-slate-500 uppercase tracking-wide mb-1">Acquisition Thesis</div>
+                      <div className="h-2.5 bg-slate-700 rounded w-full"></div>
+                      <div className="h-2.5 bg-slate-700 rounded w-4/5 mt-1.5"></div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-500 uppercase tracking-wide mb-1">Buyer Universe</div>
+                      <div className="flex gap-1.5">
+                        <div className="h-8 bg-slate-800 rounded flex-1 flex items-center justify-center">
+                          <span className="text-xs text-emerald-400 font-semibold">92</span>
+                        </div>
+                        <div className="h-8 bg-slate-800 rounded flex-1 flex items-center justify-center">
+                          <span className="text-xs text-blue-400 font-semibold">87</span>
+                        </div>
+                        <div className="h-8 bg-slate-800 rounded flex-1 flex items-center justify-center">
+                          <span className="text-xs text-slate-400 font-semibold">74</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-500 uppercase tracking-wide mb-1">Deal Structure</div>
+                      <div className="h-2.5 bg-slate-700 rounded w-full"></div>
+                      <div className="h-2.5 bg-slate-700 rounded w-3/5 mt-1.5"></div>
+                    </div>
+                  </div>
+                  <div className="mt-5 pt-4 border-t border-slate-700">
+                    <div className="text-xs text-slate-500">PDF-ready · Shareable</div>
+                  </div>
+                </div>
+                {/* Decorative shadow/glow */}
+                <div className="absolute -inset-4 bg-slate-900/10 rounded-2xl -z-10 blur-xl"></div>
               </div>
-            )}
-
-            <Button type="submit" className="w-full" size="lg" disabled={isLoading}>
-              {isLoading ? "Starting..." : "Start Intake"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+            </div>
+          </div>
+        </div>
+      </main>
     </div>
   );
 }
