@@ -68,11 +68,12 @@ export function AppHeader({
               <div className="relative" ref={menuRef}>
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className="text-sm"
+                  size="default"
+                  className="text-sm h-9 sm:h-9 px-2 sm:px-3"
                   onClick={() => setMenuOpen(!menuOpen)}
                 >
-                  {session.user.email}
+                  <span className="hidden sm:inline">{session.user.email}</span>
+                  <span className="sm:hidden">Menu</span>
                   <svg
                     className={`ml-1 h-4 w-4 transition-transform ${menuOpen ? "rotate-180" : ""}`}
                     fill="none"
@@ -83,10 +84,13 @@ export function AppHeader({
                   </svg>
                 </Button>
                 {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 bg-background border rounded-md z-50">
+                  <div className="absolute right-0 mt-2 w-48 max-w-[calc(100vw-2rem)] bg-background border rounded-md z-50 shadow-lg">
                     <div className="py-1">
+                      <div className="px-4 py-2 text-xs text-muted-foreground border-b sm:hidden truncate">
+                        {session.user.email}
+                      </div>
                       <button
-                        className="w-full px-4 py-2 text-left text-sm hover:bg-muted"
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
                         onClick={() => {
                           router.push("/dashboard");
                           setMenuOpen(false);
@@ -95,7 +99,7 @@ export function AppHeader({
                         Dashboard
                       </button>
                       <button
-                        className="w-full px-4 py-2 text-left text-sm hover:bg-muted"
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
                         onClick={() => {
                           router.push("/intake");
                           setMenuOpen(false);
@@ -105,7 +109,7 @@ export function AppHeader({
                       </button>
                       <div className="border-t my-1" />
                       <button
-                        className="w-full px-4 py-2 text-left text-sm hover:bg-muted text-red-600"
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted text-red-600"
                         onClick={handleSignOut}
                       >
                         Sign Out

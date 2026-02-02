@@ -145,21 +145,21 @@ export default function CategoryDeepDivePage() {
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-4xl mx-auto space-y-6">
           {/* Header */}
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <div className="flex items-center gap-3 mb-2">
+              <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-2">
                 <Badge variant="outline" className="text-xs">Deep Dive</Badge>
                 <div className="flex items-center gap-2">
-                  <span className="text-2xl font-semibold">{data?.fitScore || 0}</span>
-                  <span className="text-sm text-muted-foreground">{getFitScoreLabel(data?.fitScore || 0)}</span>
+                  <span className="text-xl sm:text-2xl font-semibold">{data?.fitScore || 0}</span>
+                  <span className="text-xs sm:text-sm text-muted-foreground">{getFitScoreLabel(data?.fitScore || 0)}</span>
                 </div>
               </div>
-              <h2 className="text-2xl font-semibold">{data?.categoryName}</h2>
-              <p className="text-muted-foreground mt-1">
+              <h2 className="text-xl sm:text-2xl font-semibold">{data?.categoryName}</h2>
+              <p className="text-sm sm:text-base text-muted-foreground mt-1">
                 Analysis for {data?.companyName}
               </p>
             </div>
-            <Button size="sm" onClick={() => router.push("/memo")}>
+            <Button size="default" className="w-full sm:w-auto sm:h-9" onClick={() => router.push("/memo")}>
               Generate Memo
             </Button>
           </div>
@@ -234,7 +234,7 @@ export default function CategoryDeepDivePage() {
             )}
 
             {/* Deal Structure Cards */}
-            <div className="grid gap-4 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
               <Card>
                 <CardHeader className="pb-2">
                   <CardTitle className="text-sm font-semibold text-muted-foreground">
@@ -292,7 +292,7 @@ export default function CategoryDeepDivePage() {
 
             {/* Negotiation Leverage */}
             {data?.dealCoaching?.negotiationLeverage && (
-              <div className="grid md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
                 <Card>
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center gap-2 text-sm">
@@ -335,7 +335,7 @@ export default function CategoryDeepDivePage() {
           </div>
 
           {/* Strengths & Gaps */}
-          <div className="grid md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -393,11 +393,11 @@ export default function CategoryDeepDivePage() {
                     className={`transition-all ${hasEnhancedContent ? "cursor-pointer hover:border-primary/50" : ""}`}
                     onClick={() => hasEnhancedContent && setExpandedPrepItem(isExpanded ? null : i)}
                   >
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between gap-4">
+                    <CardContent className="p-3 sm:p-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-4">
                         <div className="flex-1">
                           {/* Header row */}
-                          <div className="flex items-center gap-2 mb-2">
+                          <div className="flex flex-wrap items-center gap-2 mb-2">
                             <Badge variant="outline" className="text-xs">
                               {action.priority.toUpperCase()}
                             </Badge>
@@ -419,34 +419,34 @@ export default function CategoryDeepDivePage() {
 
                           {/* Expanded view: show enhanced content */}
                           {isExpanded && hasEnhancedContent && (
-                            <div className="mt-4 space-y-4">
+                            <div className="mt-4 space-y-3 sm:space-y-4">
                               {action.whyItMatters && (
-                                <div className="p-3 bg-muted/50 rounded-lg">
+                                <div className="p-2 sm:p-3 bg-muted/50 rounded-lg">
                                   <div className="flex items-center gap-2 mb-1">
                                     <Lightbulb className="h-4 w-4 text-muted-foreground" />
                                     <span className="text-sm font-semibold">Why This Matters</span>
                                   </div>
-                                  <p className="text-sm text-muted-foreground">{action.whyItMatters}</p>
+                                  <p className="text-xs sm:text-sm text-muted-foreground">{action.whyItMatters}</p>
                                 </div>
                               )}
 
                               {action.whatToBuild && (
-                                <div className="p-3 bg-muted/30 rounded-lg">
+                                <div className="p-2 sm:p-3 bg-muted/30 rounded-lg">
                                   <div className="flex items-center gap-2 mb-1">
                                     <Target className="h-4 w-4 text-muted-foreground" />
                                     <span className="text-sm font-semibold">What to Build</span>
                                   </div>
-                                  <p className="text-sm text-muted-foreground">{action.whatToBuild}</p>
+                                  <p className="text-xs sm:text-sm text-muted-foreground">{action.whatToBuild}</p>
                                 </div>
                               )}
 
                               {action.mentorTip && (
-                                <div className="p-3 bg-muted/50 rounded-lg border">
+                                <div className="p-2 sm:p-3 bg-muted/50 rounded-lg border">
                                   <div className="flex items-center gap-2 mb-1">
                                     <Sparkles className="h-4 w-4 text-muted-foreground" />
                                     <span className="text-sm font-semibold">Mentor Tip</span>
                                   </div>
-                                  <p className="text-sm text-muted-foreground">{action.mentorTip}</p>
+                                  <p className="text-xs sm:text-sm text-muted-foreground">{action.mentorTip}</p>
                                 </div>
                               )}
                             </div>
@@ -455,8 +455,8 @@ export default function CategoryDeepDivePage() {
 
                         {/* Expand indicator */}
                         {hasEnhancedContent && (
-                          <div className="text-xs text-muted-foreground">
-                            {isExpanded ? "Click to collapse" : "Click for details"}
+                          <div className="text-xs text-muted-foreground text-right sm:text-left">
+                            {isExpanded ? "Tap to collapse" : "Tap for details"}
                           </div>
                         )}
                       </div>
@@ -503,8 +503,8 @@ export default function CategoryDeepDivePage() {
 
           {/* Navigation */}
           <Card className="border-2 border-muted">
-            <CardContent className="pt-6">
-              <div className="flex justify-between items-center">
+            <CardContent className="p-4 sm:pt-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
                 <div>
                   <p className="text-sm font-semibold">Ready to generate your memo?</p>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -514,12 +514,13 @@ export default function CategoryDeepDivePage() {
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="default"
+                    className="flex-1 sm:flex-none sm:h-9"
                     onClick={() => router.push("/universe")}
                   >
                     Back to Universe
                   </Button>
-                  <Button size="sm" onClick={() => router.push("/memo")}>
+                  <Button size="default" className="flex-1 sm:flex-none sm:h-9" onClick={() => router.push("/memo")}>
                     Generate Memo
                   </Button>
                 </div>

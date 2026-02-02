@@ -55,32 +55,32 @@ export default function Onboarding() {
       </header>
 
       {/* Main Content - Centered */}
-      <main className="flex-1 flex items-center justify-center px-4 py-8">
+      <main className="flex-1 flex items-center justify-center px-4 py-6 sm:py-8">
         <div className="w-full max-w-4xl">
-          <div className="flex flex-col md:flex-row items-center gap-12 md:gap-20">
+          <div className="flex flex-col md:flex-row items-center gap-8 sm:gap-12 md:gap-20">
             {/* Left: Content */}
             <div className="flex-1 text-center md:text-left">
-              <h2 className="text-3xl md:text-4xl font-bold text-slate-900 mb-3">
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-900 mb-3">
                 Build Your M&A Narrative
               </h2>
-              <p className="text-lg text-slate-600 mb-8">
+              <p className="text-base sm:text-lg text-slate-600 mb-6 sm:mb-8">
                 15 minutes to a complete acquisition thesis and buyer analysis
               </p>
 
               {/* Simple Flow - Numbers on top, labels below */}
-              <div className="flex items-start justify-center md:justify-start gap-5 mb-10">
+              <div className="flex items-start justify-center md:justify-start gap-3 sm:gap-5 mb-8 sm:mb-10">
                 {steps.map((step, index) => (
                   <div key={step.num} className="flex items-center">
                     <div className="flex flex-col items-center">
-                      <span className="w-10 h-10 rounded-full bg-slate-900 text-white text-base font-semibold flex items-center justify-center mb-2">
+                      <span className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-slate-900 text-white text-sm sm:text-base font-semibold flex items-center justify-center mb-1.5 sm:mb-2">
                         {step.num}
                       </span>
-                      <span className="text-sm text-slate-600 font-medium whitespace-nowrap">
+                      <span className="text-xs sm:text-sm text-slate-600 font-medium whitespace-nowrap">
                         {step.label}
                       </span>
                     </div>
                     {index < steps.length - 1 && (
-                      <ArrowRight className="w-5 h-5 text-slate-300 mx-4 mt-0" />
+                      <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-300 mx-2 sm:mx-4 mt-0" />
                     )}
                   </div>
                 ))}
@@ -96,7 +96,7 @@ export default function Onboarding() {
               <Button
                 onClick={handleStart}
                 size="lg"
-                className="px-10 py-6 text-base"
+                className="w-full sm:w-auto px-8 sm:px-10 py-5 sm:py-6 text-base"
                 disabled={isLoading}
               >
                 {isLoading ? (
@@ -117,11 +117,11 @@ export default function Onboarding() {
               </p>
             </div>
 
-            {/* Right: Visual Preview of Deliverable */}
-            <div className="flex-shrink-0">
+            {/* Right: Visual Preview of Deliverable - Hidden on mobile */}
+            <div className="hidden sm:block flex-shrink-0">
               <div className="relative">
                 {/* Mock Document */}
-                <div className="w-64 bg-slate-900 rounded-xl p-5 text-white shadow-2xl">
+                <div className="w-56 sm:w-64 bg-slate-900 rounded-xl p-4 sm:p-5 text-white shadow-2xl">
                   <div className="flex items-center gap-2 mb-4">
                     <FileText className="w-4 h-4 text-slate-400" />
                     <span className="text-sm text-slate-300 font-medium">Your M&A Memo</span>

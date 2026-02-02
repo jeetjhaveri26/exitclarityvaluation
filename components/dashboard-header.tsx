@@ -32,15 +32,16 @@ export function DashboardHeader({ email }: DashboardHeaderProps) {
   return (
     <header className="border-b">
       <div className="container mx-auto px-4 py-4 flex justify-between items-center">
-        <h1 className="text-2xl font-bold">ExitClarity</h1>
+        <h1 className="text-xl sm:text-2xl font-bold">ExitClarity</h1>
         <div className="relative" ref={menuRef}>
           <Button
             variant="ghost"
-            size="sm"
-            className="text-sm"
+            size="default"
+            className="text-sm h-9 px-2 sm:px-3"
             onClick={() => setMenuOpen(!menuOpen)}
           >
-            {email}
+            <span className="hidden sm:inline">{email}</span>
+            <span className="sm:hidden">Menu</span>
             <svg
               className={`ml-1 h-4 w-4 transition-transform ${menuOpen ? "rotate-180" : ""}`}
               fill="none"
@@ -51,10 +52,13 @@ export function DashboardHeader({ email }: DashboardHeaderProps) {
             </svg>
           </Button>
           {menuOpen && (
-            <div className="absolute right-0 mt-2 w-48 bg-background border rounded-md z-50">
+            <div className="absolute right-0 mt-2 w-48 max-w-[calc(100vw-2rem)] bg-background border rounded-md z-50 shadow-lg">
               <div className="py-1">
+                <div className="px-4 py-2 text-xs text-muted-foreground border-b sm:hidden truncate">
+                  {email}
+                </div>
                 <button
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-muted"
+                  className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
                   onClick={() => {
                     router.push("/intake");
                     setMenuOpen(false);
@@ -64,7 +68,7 @@ export function DashboardHeader({ email }: DashboardHeaderProps) {
                 </button>
                 <div className="border-t my-1" />
                 <button
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-muted text-red-600"
+                  className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted text-red-600"
                   onClick={handleSignOut}
                 >
                   Sign Out

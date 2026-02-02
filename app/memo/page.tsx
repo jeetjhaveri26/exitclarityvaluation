@@ -300,18 +300,18 @@ export default function MemoPage() {
       {/* Action bar - web only */}
       <div className="no-print border-b bg-muted/30">
         <div className="container mx-auto px-4 py-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <FileText className="h-4 w-4" />
               <span>M&A Narrative Memo</span>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={handleRegenerate}>
+              <Button variant="outline" size="default" className="flex-1 sm:flex-none sm:h-9" onClick={handleRegenerate}>
                 Regenerate
               </Button>
-              <Button size="sm" onClick={handleDownloadPDF}>
+              <Button size="default" className="flex-1 sm:flex-none sm:h-9" onClick={handleDownloadPDF}>
                 <Download className="h-4 w-4 mr-2" />
-                Download PDF
+                <span className="hidden sm:inline">Download </span>PDF
               </Button>
             </div>
           </div>

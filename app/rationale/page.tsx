@@ -137,11 +137,11 @@ export default function RationalePage() {
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-3xl mx-auto space-y-6">
           {/* Page Title */}
-          <div className="text-center mb-8">
-            <h2 className="text-2xl font-semibold">
+          <div className="text-center mb-6 sm:mb-8">
+            <h2 className="text-xl sm:text-2xl font-semibold">
               {rationale?.companyName || "Your Company"}
             </h2>
-            <p className="text-muted-foreground mt-2">
+            <p className="text-sm sm:text-base text-muted-foreground mt-2">
               Review your company summary before we identify potential buyers
             </p>
           </div>
@@ -166,12 +166,13 @@ export default function RationalePage() {
                 <Textarea
                   value={editedRationale}
                   onChange={(e) => setEditedRationale(e.target.value)}
-                  className="min-h-[400px] text-sm font-mono"
+                  className="min-h-[250px] sm:min-h-[400px] text-sm font-mono"
                   placeholder="Edit your company summary..."
                 />
-                <div className="flex gap-2">
+                <div className="flex flex-col sm:flex-row gap-2">
                   <Button
                     variant="outline"
+                    className="w-full sm:w-auto"
                     onClick={() => {
                       setIsEditing(false);
                       setEditedRationale(rationale?.structured?.fullText || "");
@@ -179,7 +180,7 @@ export default function RationalePage() {
                   >
                     Cancel
                   </Button>
-                  <Button onClick={handleSaveEdits} disabled={isProcessing}>
+                  <Button className="w-full sm:w-auto" onClick={handleSaveEdits} disabled={isProcessing}>
                     {isProcessing ? "Saving..." : "Save Changes"}
                   </Button>
                 </div>
@@ -285,8 +286,8 @@ export default function RationalePage() {
 
           {/* Actions */}
           <Card className="border-2 border-primary/20 bg-gradient-to-b from-background to-muted/20">
-            <CardContent className="pt-6">
-              <div className="flex justify-between items-center">
+            <CardContent className="p-4 sm:pt-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
                 <div>
                   <p className="text-sm font-semibold">Does this look right?</p>
                   <p className="text-xs text-muted-foreground mt-1">
@@ -296,12 +297,14 @@ export default function RationalePage() {
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
+                    className="flex-1 sm:flex-none"
                     onClick={() => router.push("/intake")}
                   >
                     Back to Intake
                   </Button>
                   <Button
                     size="lg"
+                    className="flex-1 sm:flex-none"
                     onClick={handleConfirm}
                     disabled={isProcessing || isEditing}
                   >

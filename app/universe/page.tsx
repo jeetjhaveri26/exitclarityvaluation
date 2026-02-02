@@ -94,21 +94,22 @@ export default function UniversePage() {
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-5xl mx-auto space-y-6">
           {/* Header */}
-          <div className="flex items-start justify-between">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <Users className="h-6 w-6 text-muted-foreground" />
-                <h2 className="text-2xl font-semibold">
+                <Users className="h-5 w-5 sm:h-6 sm:w-6 text-muted-foreground" />
+                <h2 className="text-xl sm:text-2xl font-semibold">
                   Buyer Universe
                 </h2>
               </div>
-              <p className="text-muted-foreground mt-1">
+              <p className="text-sm sm:text-base text-muted-foreground mt-1">
                 {categories.length} buyer categories identified for {data?.companyName}
               </p>
             </div>
             <Button
               variant="outline"
-              size="sm"
+              size="default"
+              className="w-full sm:w-auto sm:h-9"
               onClick={() => router.push("/memo")}
             >
               Skip to Memo
@@ -123,29 +124,29 @@ export default function UniversePage() {
           )}
 
           {/* Quick Stats - Monochrome */}
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-3 gap-2 sm:gap-4">
             <Card>
-              <CardContent className="pt-4 pb-3">
-                <div className="text-2xl font-semibold">
+              <CardContent className="p-3 sm:pt-4 sm:pb-3">
+                <div className="text-xl sm:text-2xl font-semibold">
                   {categories.filter(c => c.fitScore >= 80).length}
                 </div>
-                <div className="text-xs text-muted-foreground">Strong Fit (80+)</div>
+                <div className="text-[10px] sm:text-xs text-muted-foreground">Strong Fit (80+)</div>
               </CardContent>
             </Card>
             <Card className="bg-muted/30">
-              <CardContent className="pt-4 pb-3">
-                <div className="text-2xl font-semibold">
+              <CardContent className="p-3 sm:pt-4 sm:pb-3">
+                <div className="text-xl sm:text-2xl font-semibold">
                   {categories.filter(c => c.fitScore >= 60 && c.fitScore < 80).length}
                 </div>
-                <div className="text-xs text-muted-foreground">Good Fit (60-79)</div>
+                <div className="text-[10px] sm:text-xs text-muted-foreground">Good Fit (60-79)</div>
               </CardContent>
             </Card>
             <Card className="bg-muted/50">
-              <CardContent className="pt-4 pb-3">
-                <div className="text-2xl font-semibold text-muted-foreground">
+              <CardContent className="p-3 sm:pt-4 sm:pb-3">
+                <div className="text-xl sm:text-2xl font-semibold text-muted-foreground">
                   {categories.filter(c => c.fitScore < 60).length}
                 </div>
-                <div className="text-xs text-muted-foreground">Exploratory (&lt;60)</div>
+                <div className="text-[10px] sm:text-xs text-muted-foreground">Exploratory (&lt;60)</div>
               </CardContent>
             </Card>
           </div>
@@ -160,56 +161,56 @@ export default function UniversePage() {
                 }`}
                 onClick={() => router.push(`/universe/${category.id}`)}
               >
-                <CardContent className="p-4">
-                  <div className="flex items-start gap-4">
+                <CardContent className="p-3 sm:p-4">
+                  <div className="flex items-start gap-2 sm:gap-4">
                     {/* Rank Badge */}
-                    <div className="flex-shrink-0 w-8 h-8 rounded-full bg-muted flex items-center justify-center text-sm font-mono text-muted-foreground">
+                    <div className="flex-shrink-0 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-muted flex items-center justify-center text-xs sm:text-sm font-mono text-muted-foreground">
                       {index + 1}
                     </div>
 
                     {/* Main Content */}
                     <div className="flex-1 min-w-0">
                       {/* Header Row */}
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-start justify-between gap-2 sm:gap-4">
                         <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-base group-hover:text-primary transition-colors">
+                          <h3 className="font-semibold text-sm sm:text-base group-hover:text-primary transition-colors">
                             {category.name}
                           </h3>
-                          <p className="text-sm text-muted-foreground mt-1">
+                          <p className="text-xs sm:text-sm text-muted-foreground mt-1 line-clamp-2 sm:line-clamp-none">
                             {category.description}
                           </p>
                         </div>
 
                         {/* Fit Score - Plain number with border */}
                         <div className="flex-shrink-0 text-right">
-                          <div className="w-12 h-12 rounded-full border-2 border-muted flex items-center justify-center">
-                            <span className="text-lg font-semibold">{category.fitScore}</span>
+                          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-muted flex items-center justify-center">
+                            <span className="text-base sm:text-lg font-semibold">{category.fitScore}</span>
                           </div>
-                          <div className="text-xs text-muted-foreground mt-1">
+                          <div className="text-[10px] sm:text-xs text-muted-foreground mt-1">
                             {getFitScoreLabel(category.fitScore)}
                           </div>
                         </div>
                       </div>
 
                       {/* Strengths & Gaps - Full text display */}
-                      <div className="mt-3 space-y-1.5">
+                      <div className="mt-2 sm:mt-3 space-y-1 sm:space-y-1.5">
                         {/* Top Strength */}
-                        <div className="flex items-start gap-2 text-sm">
-                          <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                          <span className="text-muted-foreground">{category.strengths[0]}</span>
+                        <div className="flex items-start gap-2 text-xs sm:text-sm">
+                          <TrendingUp className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                          <span className="text-muted-foreground line-clamp-1 sm:line-clamp-none">{category.strengths[0]}</span>
                         </div>
 
                         {/* Top Gap */}
                         {category.gaps[0] && (
-                          <div className="flex items-start gap-2 text-sm">
-                            <TrendingDown className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                            <span className="text-muted-foreground">{category.gaps[0]}</span>
+                          <div className="flex items-start gap-2 text-xs sm:text-sm">
+                            <TrendingDown className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
+                            <span className="text-muted-foreground line-clamp-1 sm:line-clamp-none">{category.gaps[0]}</span>
                           </div>
                         )}
                       </div>
 
                       {/* Example Buyers Preview */}
-                      <div className="flex items-center gap-2 mt-3 text-xs text-muted-foreground">
+                      <div className="hidden sm:flex items-center gap-2 mt-3 text-xs text-muted-foreground">
                         <Building2 className="h-3.5 w-3.5" />
                         <span>
                           Examples: {category.exampleBuyers.slice(0, 3).map(b => b.name).join(', ')}
@@ -218,7 +219,7 @@ export default function UniversePage() {
                     </div>
 
                     {/* Arrow */}
-                    <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0 mt-2" />
+                    <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0 mt-1 sm:mt-2" />
                   </div>
                 </CardContent>
               </Card>
@@ -227,24 +228,26 @@ export default function UniversePage() {
 
           {/* Navigation Footer */}
           <Card className="border-2 border-muted">
-            <CardContent className="pt-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm text-muted-foreground">
+            <CardContent className="p-4 sm:pt-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start sm:items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5 sm:mt-0" />
+                  <span className="text-xs sm:text-sm text-muted-foreground">
                     Click any category above to explore deal structure, preparation roadmap, and buyer-specific coaching.
                   </span>
                 </div>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
-                    size="sm"
+                    size="default"
+                    className="flex-1 sm:flex-none sm:h-9"
                     onClick={() => router.push("/rationale")}
                   >
                     Back
                   </Button>
                   <Button
-                    size="sm"
+                    size="default"
+                    className="flex-1 sm:flex-none sm:h-9"
                     onClick={() => router.push("/memo")}
                   >
                     Generate Memo

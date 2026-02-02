@@ -5,22 +5,35 @@ import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
-  intakeQuestions,
-  questionCategories,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  step1Fields,
+  step2Fields,
+  allFields,
   getDevTestResponses,
   getDevTestCompanyName,
+  IntakeField,
 } from "@/lib/intake-questions";
-import { useDebounce } from "@/hooks/use-debounce";
 
 const isDev = process.env.NODE_ENV === "development";
+
+// Total steps: 1 (quick facts) + 5 (individual story questions) = 6 steps
+const TOTAL_STEPS = 1 + step2Fields.length;
 
 export default function IntakePage() {
   const router = useRouter();
 
-  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
-  const [responses, setResponses] = useState<{ [questionId: string]: string }>({});
+  // Step 1 = quick facts, Steps 2-6 = individual story questions
+  const [currentStep, setCurrentStep] = useState(1);
+  const [responses, setResponses] = useState<{ [fieldId: string]: string }>({});
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -47,15 +60,6 @@ export default function IntakePage() {
     loadExistingResponses();
   }, []);
 
-  const currentQuestion = intakeQuestions[currentQuestionIndex];
-  const currentResponse = responses[currentQuestion?.id] || "";
-  const debouncedResponse = useDebounce(currentResponse, 1000);
-
-  // Get current category info
-  const currentCategory = questionCategories.find(
-    (cat) => cat.questions.some((q) => q.id === currentQuestion?.id)
-  );
-
   // Prefill with test data in dev mode
   const handlePrefillTestData = useCallback(() => {
     const testResponses = getDevTestResponses();
@@ -64,39 +68,19 @@ export default function IntakePage() {
     setTestCompanyName(companyName);
   }, []);
 
-  // Auto-save when response changes
-  useEffect(() => {
-    if (debouncedResponse && currentQuestion) {
-      saveResponse(currentQuestion.id, debouncedResponse);
-    }
-  }, [debouncedResponse, currentQuestion?.id]);
-
-  // Keyboard shortcut: Cmd+Enter to advance
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-        e.preventDefault();
-        if (!isProcessing) {
-          handleNext();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [currentQuestionIndex, isProcessing, responses]);
-
-  const saveResponse = async (questionId: string, text: string) => {
-    if (!text.trim()) return;
+  // Save a single response
+  const saveResponse = async (fieldId: string, value: string) => {
+    if (!value.trim()) return;
 
     try {
+      const field = allFields.find(f => f.id === fieldId);
       await fetch("/api/intake/response", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          questionId,
-          questionText: currentQuestion?.question,
-          responseText: text,
+          questionId: fieldId,
+          questionText: field?.label || fieldId,
+          responseText: value,
         }),
       });
     } catch {
@@ -104,21 +88,62 @@ export default function IntakePage() {
     }
   };
 
+  // Handle field value change
+  const handleFieldChange = (fieldId: string, value: string) => {
+    setResponses(prev => ({ ...prev, [fieldId]: value }));
+    // Debounced save
+    const timeoutId = setTimeout(() => saveResponse(fieldId, value), 1000);
+    return () => clearTimeout(timeoutId);
+  };
+
+  // Check if Step 1 (quick facts) is complete
+  const isStep1Complete = () => {
+    return step1Fields.every(field => {
+      if (!field.isRequired) return true;
+      const value = responses[field.id];
+      return value && value.trim() !== "";
+    });
+  };
+
+  // Get current story question (for steps 2-6)
+  const getCurrentStoryField = (): IntakeField | null => {
+    if (currentStep === 1) return null;
+    return step2Fields[currentStep - 2] || null;
+  };
+
+  // Check if current step is complete
+  const isCurrentStepComplete = () => {
+    if (currentStep === 1) {
+      return isStep1Complete();
+    }
+    const field = getCurrentStoryField();
+    if (!field) return false;
+    const value = responses[field.id];
+    return value && value.trim() !== "";
+  };
+
+  // Handle next step
   const handleNext = () => {
-    if (currentQuestionIndex < intakeQuestions.length - 1) {
-      setCurrentQuestionIndex(currentQuestionIndex + 1);
-    } else {
-      handleComplete();
+    if (!isCurrentStepComplete()) return;
+
+    if (currentStep < TOTAL_STEPS) {
+      setCurrentStep(currentStep + 1);
+      window.scrollTo(0, 0);
     }
   };
 
+  // Handle previous step
   const handleBack = () => {
-    if (currentQuestionIndex > 0) {
-      setCurrentQuestionIndex(currentQuestionIndex - 1);
+    if (currentStep > 1) {
+      setCurrentStep(currentStep - 1);
+      window.scrollTo(0, 0);
     }
   };
 
+  // Handle form completion
   const handleComplete = async () => {
+    if (!isCurrentStepComplete()) return;
+
     setIsProcessing(true);
     setError(null);
 
@@ -134,34 +159,118 @@ export default function IntakePage() {
       } else {
         setError(data.error || "Failed to process intake. Please try again.");
       }
-    } catch (error) {
+    } catch {
       setError("Network error. Please check your connection and try again.");
     } finally {
       setIsProcessing(false);
     }
   };
 
-  // Calculate progress
-  const progress = ((currentQuestionIndex + 1) / intakeQuestions.length) * 100;
-  const requiredCount = intakeQuestions.filter((q) => q.isRequired).length;
-  const requiredAnswered = intakeQuestions
-    .filter((q) => q.isRequired)
-    .filter((q) => responses[q.id]?.trim()).length;
+  // Render a single field based on type
+  const renderField = (field: IntakeField, isFullPage: boolean = false) => {
+    const value = responses[field.id] || "";
+
+    switch (field.type) {
+      case "text-short":
+        return (
+          <Input
+            value={value}
+            onChange={(e) => handleFieldChange(field.id, e.target.value)}
+            placeholder={field.placeholder}
+            className="h-11"
+          />
+        );
+
+      case "text-paragraph":
+        return (
+          <Textarea
+            value={value}
+            onChange={(e) => handleFieldChange(field.id, e.target.value)}
+            placeholder={field.placeholder}
+            className="min-h-[100px] resize-none"
+          />
+        );
+
+      case "text-long":
+        return (
+          <Textarea
+            value={value}
+            onChange={(e) => handleFieldChange(field.id, e.target.value)}
+            placeholder={field.placeholder}
+            className={isFullPage ? "min-h-[250px] text-sm leading-relaxed" : "min-h-[180px] text-sm leading-relaxed"}
+          />
+        );
+
+      case "currency":
+        return (
+          <div className="relative">
+            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+              $
+            </span>
+            <Input
+              type="text"
+              inputMode="numeric"
+              value={value}
+              onChange={(e) => {
+                // Only allow numbers and commas
+                const cleanValue = e.target.value.replace(/[^0-9,]/g, "");
+                handleFieldChange(field.id, cleanValue);
+              }}
+              placeholder={field.placeholder}
+              className="h-11 pl-7"
+            />
+          </div>
+        );
+
+      case "dropdown":
+        return (
+          <Select
+            value={value}
+            onValueChange={(val) => handleFieldChange(field.id, val)}
+          >
+            <SelectTrigger className="h-11">
+              <SelectValue placeholder="Select..." />
+            </SelectTrigger>
+            <SelectContent>
+              {field.options?.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        );
+
+      default:
+        return null;
+    }
+  };
+
+  // Calculate progress - only count filled fields
+  const calculateProgress = () => {
+    const totalFields = allFields.length;
+    const filledFields = allFields.filter(f => responses[f.id]?.trim()).length;
+    return filledFields / totalFields;
+  };
+
+  const progress = calculateProgress();
+  const isLastStep = currentStep === TOTAL_STEPS;
+  const currentStoryField = getCurrentStoryField();
 
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b">
-        <div className="container mx-auto px-4 py-4">
-          <div className="flex justify-between items-center">
+        <div className="container mx-auto px-4 py-3 sm:py-4">
+          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-4">
             <h1
-              className="text-xl font-medium cursor-pointer hover:text-primary transition-colors"
+              className="text-lg sm:text-xl font-medium cursor-pointer hover:text-primary transition-colors"
               onClick={() => router.push("/dashboard")}
             >
               ExitClarity
             </h1>
-            <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
               {isDev && (
-                <div className="flex items-center gap-2">
+                <div className="hidden sm:flex items-center gap-2">
                   {testCompanyName && (
                     <span className="text-xs text-muted-foreground">
                       Testing: <strong>{testCompanyName}</strong>
@@ -179,16 +288,17 @@ export default function IntakePage() {
               )}
               <Button
                 variant="outline"
-                size="sm"
+                size="default"
+                className="h-9 text-sm"
                 onClick={() => router.push("/dashboard")}
               >
-                Back to Dashboard
+                Save & Exit
               </Button>
               <Button
                 variant="ghost"
-                size="sm"
+                size="default"
                 onClick={() => signOut({ callbackUrl: "/auth/signin" })}
-                className="text-muted-foreground hover:text-foreground"
+                className="h-9 text-sm text-muted-foreground hover:text-foreground"
               >
                 Sign Out
               </Button>
@@ -196,19 +306,19 @@ export default function IntakePage() {
           </div>
 
           {/* Progress bar */}
-          <div className="mt-4">
-            <div className="h-2 bg-secondary rounded-full overflow-hidden">
+          <div className="mt-3 sm:mt-4">
+            <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
               <div
                 className="h-full bg-primary transition-all duration-300"
-                style={{ width: `${progress}%` }}
+                style={{ width: `${progress * 100}%` }}
               />
             </div>
             <div className="flex justify-between mt-2">
               <p className="text-xs text-muted-foreground">
-                Question {currentQuestionIndex + 1} of {intakeQuestions.length}
+                {currentStep === 1 ? "Quick Facts" : `Question ${currentStep - 1} of ${step2Fields.length}`}
               </p>
               <p className="text-xs text-muted-foreground">
-                {requiredAnswered}/{requiredCount} required answered
+                {Math.round(progress * 100)}% complete
               </p>
             </div>
           </div>
@@ -221,103 +331,105 @@ export default function IntakePage() {
             <p className="text-muted-foreground">Loading your responses...</p>
           </div>
         ) : (
-        <div className="max-w-3xl mx-auto space-y-6">
-          {/* Category indicator */}
-          {currentCategory && (
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-1 text-xs font-medium bg-primary/10 text-primary rounded">
-                {currentCategory.title}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {currentCategory.description}
-              </span>
-            </div>
-          )}
-
-          <Card>
-            <CardHeader>
-              <div className="flex items-start justify-between">
+          <div className="max-w-2xl mx-auto">
+            {/* Step 1: Quick Facts (all 4 fields on one page) */}
+            {currentStep === 1 && (
+              <div className="space-y-5 sm:space-y-6">
                 <div>
-                  <CardTitle className="text-xl">
-                    {currentQuestion?.question}
-                    {currentQuestion?.isRequired && (
-                      <span className="text-destructive ml-1">*</span>
-                    )}
-                  </CardTitle>
-                  <CardDescription className="mt-2">
-                    {currentQuestion?.prompt}
-                  </CardDescription>
+                  <h2 className="text-xl sm:text-2xl font-semibold mb-1">Quick Facts</h2>
+                  <p className="text-sm sm:text-base text-muted-foreground">
+                    Just the basics — takes 30 seconds
+                  </p>
+                </div>
+
+                <div className="space-y-4 sm:space-y-5">
+                  {step1Fields.map((field) => (
+                    <div key={field.id} className="space-y-2">
+                      <Label htmlFor={field.id} className="text-sm sm:text-base">
+                        {field.label}
+                        {field.isRequired && <span className="text-destructive ml-1">*</span>}
+                      </Label>
+                      {field.helperText && (
+                        <p className="text-xs text-muted-foreground">{field.helperText}</p>
+                      )}
+                      {renderField(field)}
+                    </div>
+                  ))}
+                </div>
+
+                {error && (
+                  <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded">
+                    {error}
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-4">
+                  <Button
+                    onClick={handleNext}
+                    disabled={!isStep1Complete()}
+                    size="lg"
+                    className="w-full sm:w-auto"
+                  >
+                    Continue →
+                  </Button>
                 </div>
               </div>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Textarea
-                value={currentResponse}
-                onChange={(e) =>
-                  setResponses({
-                    ...responses,
-                    [currentQuestion.id]: e.target.value,
-                  })
-                }
-                placeholder={currentQuestion?.placeholder}
-                className="min-h-[250px] text-base"
-              />
-              <p className="text-xs text-muted-foreground text-right">
-                Press{" "}
-                <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">
-                  Cmd
-                </kbd>{" "}
-                +{" "}
-                <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">
-                  Enter
-                </kbd>{" "}
-                to continue
-              </p>
+            )}
 
-              {error && (
-                <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md">
-                  {error}
+            {/* Steps 2-6: Individual story questions (one per page) */}
+            {currentStep > 1 && currentStoryField && (
+              <div className="space-y-5 sm:space-y-6">
+                <div>
+                  <p className="text-xs sm:text-sm text-muted-foreground mb-2">
+                    Question {currentStep - 1} of {step2Fields.length}
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-semibold mb-2">
+                    {currentStoryField.label}
+                  </h2>
+                  {currentStoryField.helperText && (
+                    <p className="text-sm sm:text-base text-muted-foreground">
+                      {currentStoryField.helperText}
+                    </p>
+                  )}
                 </div>
-              )}
 
-              <div className="flex justify-between pt-4">
-                <Button
-                  variant="outline"
-                  onClick={handleBack}
-                  disabled={currentQuestionIndex === 0 || isProcessing}
-                >
-                  Back
-                </Button>
-                <Button onClick={handleNext} disabled={isProcessing}>
-                  {isProcessing
-                    ? "Processing..."
-                    : currentQuestionIndex === intakeQuestions.length - 1
-                    ? "Continue to Analysis"
-                    : "Next"}
-                </Button>
+                <div className="space-y-2">
+                  {renderField(currentStoryField, true)}
+                </div>
+
+                {error && (
+                  <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded">
+                    {error}
+                  </div>
+                )}
+
+                <div className="flex flex-col-reverse sm:flex-row sm:justify-between gap-3 pt-4">
+                  <Button variant="outline" onClick={handleBack} className="w-full sm:w-auto">
+                    ← Back
+                  </Button>
+                  {isLastStep ? (
+                    <Button
+                      onClick={handleComplete}
+                      disabled={isProcessing || !isCurrentStepComplete()}
+                      size="lg"
+                      className="w-full sm:w-auto"
+                    >
+                      {isProcessing ? "Generating..." : "Generate Analysis →"}
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={handleNext}
+                      disabled={!isCurrentStepComplete()}
+                      size="lg"
+                      className="w-full sm:w-auto"
+                    >
+                      Continue →
+                    </Button>
+                  )}
+                </div>
               </div>
-            </CardContent>
-          </Card>
-
-          {/* Coming up next preview */}
-          {currentQuestionIndex < intakeQuestions.length - 1 && (
-            <div className="mt-8 flex items-start gap-3 text-muted-foreground">
-              <span className="text-xs text-muted-foreground mt-0.5">Next</span>
-              <span className="text-sm">
-                {intakeQuestions[currentQuestionIndex + 1]?.question}
-              </span>
-            </div>
-          )}
-
-          {currentQuestionIndex === intakeQuestions.length - 1 && (
-            <div className="mt-8 flex items-start gap-3 text-muted-foreground">
-              <span className="text-xs text-muted-foreground mt-0.5">Then</span>
-              <span className="text-sm">
-                We'll analyze your responses and generate your M&A narrative
-              </span>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
         )}
       </main>
     </div>

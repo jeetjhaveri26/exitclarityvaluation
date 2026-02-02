@@ -116,8 +116,8 @@ export default async function Dashboard() {
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-3xl mx-auto space-y-8">
           <div className="mb-8">
-            <h2 className="text-3xl font-bold mb-2">{company.name}</h2>
-            <div className="flex gap-4 text-sm text-muted-foreground">
+            <h2 className="text-2xl sm:text-3xl font-bold mb-2">{company.name}</h2>
+            <div className="flex flex-col sm:flex-row gap-1 sm:gap-4 text-sm text-muted-foreground">
               {company.sector && <span>Sector: {company.sector}</span>}
               {company.stage && <span>Stage: {company.stage}</span>}
             </div>
@@ -142,7 +142,7 @@ export default async function Dashboard() {
                 </div>
 
                 {/* Steps */}
-                <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                <div className="grid grid-cols-4 gap-1 sm:gap-2 text-center text-[10px] sm:text-xs">
                   {[
                     { step: "intake", label: "Intake" },
                     { step: "rationale", label: "Rationale" },
@@ -155,7 +155,7 @@ export default async function Dashboard() {
                     return (
                       <div
                         key={step}
-                        className={`py-2 rounded ${
+                        className={`py-1.5 sm:py-2 rounded ${
                           isActive
                             ? "bg-primary/10 text-primary font-medium"
                             : isComplete
@@ -183,15 +183,15 @@ export default async function Dashboard() {
                   : "Continue building your acquisition story"}
               </CardDescription>
             </CardHeader>
-            <CardContent className="flex justify-between items-center">
+            <CardContent className="flex flex-col sm:flex-row gap-4 sm:justify-between sm:items-center">
               <div className="text-sm text-muted-foreground">
                 {company.currentStep === "intake" && "Tell us about your company and situation"}
                 {company.currentStep === "rationale" && "Confirm why buyers would acquire you"}
                 {company.currentStep === "universe" && "Explore buyer categories and fit analysis"}
                 {company.currentStep === "complete" && "Review your complete M&A narrative memo"}
               </div>
-              <Link href={getStepUrl(company.currentStep)}>
-                <Button size="lg">
+              <Link href={getStepUrl(company.currentStep)} className="w-full sm:w-auto">
+                <Button size="lg" className="w-full sm:w-auto">
                   {getStepLabel(company.currentStep)}
                 </Button>
               </Link>
@@ -205,23 +205,23 @@ export default async function Dashboard() {
                 <CardTitle className="text-base">Quick Links</CardTitle>
               </CardHeader>
               <CardContent>
-                <div className="flex flex-wrap gap-2">
-                  <Link href="/intake">
-                    <Button variant="outline" size="sm">Edit Intake</Button>
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+                  <Link href="/intake" className="w-full sm:w-auto">
+                    <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Edit Intake</Button>
                   </Link>
                   {stepProgress >= 2 && (
-                    <Link href="/rationale">
-                      <Button variant="outline" size="sm">View Rationale</Button>
+                    <Link href="/rationale" className="w-full sm:w-auto">
+                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">View Rationale</Button>
                     </Link>
                   )}
                   {stepProgress >= 3 && (
-                    <Link href="/universe">
-                      <Button variant="outline" size="sm">Buyer Universe</Button>
+                    <Link href="/universe" className="w-full sm:w-auto">
+                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Buyer Universe</Button>
                     </Link>
                   )}
                   {stepProgress >= 4 && (
-                    <Link href="/memo">
-                      <Button variant="outline" size="sm">View Memo</Button>
+                    <Link href="/memo" className="w-full sm:w-auto">
+                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">View Memo</Button>
                     </Link>
                   )}
                 </div>
