@@ -502,8 +502,6 @@ function buildBottomLine(
     parts.push(`**Next step:** Start with the top-ranked buyer category. Identify 2-3 specific companies, research their recent M&A activity, and find a warm introduction path.`);
   }
 
-  parts.push(`This memo should inform—not replace—conversations with advisors who know your specific situation.`);
-
   return parts.join('\n\n');
 }
 

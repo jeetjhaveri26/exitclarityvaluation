@@ -1,10 +1,9 @@
 "use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
+import { ArrowRight } from "lucide-react";
 
 function AuthErrorContent() {
   const searchParams = useSearchParams();
@@ -20,35 +19,53 @@ function AuthErrorContent() {
   const errorMessage = errorMessages[error || ""] || errorMessages.Default;
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader>
-          <CardTitle>Authentication Error</CardTitle>
-          <CardDescription>
-            There was a problem signing you in.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
+    <div className="min-h-screen bg-white flex flex-col">
+      {/* Header */}
+      <header className="border-b border-neutral-200">
+        <div className="max-w-6xl mx-auto px-6 py-4">
+          <Link href="/" className="text-lg font-bold tracking-tight text-neutral-900">
+            ExitClarity
+          </Link>
+        </div>
+      </header>
+
+      {/* Content */}
+      <main className="flex-1 flex items-center justify-center px-6">
+        <div className="w-full max-w-md">
+          <p className="text-sm font-medium text-neutral-500 uppercase tracking-wider mb-4">
+            Authentication Error
+          </p>
+          <h1 className="text-3xl font-bold tracking-tight text-neutral-900 mb-4">
+            Something went wrong.
+          </h1>
+          <p className="text-neutral-600 mb-6">
             {errorMessage}
           </p>
           {error && (
-            <p className="text-xs text-muted-foreground font-mono">
-              Error code: {error}
+            <p className="text-sm font-mono text-neutral-400 mb-8">
+              Error: {error}
             </p>
           )}
-          <Link href="/auth/signin">
-            <Button className="w-full">Try Again</Button>
+          <Link
+            href="/auth/signin"
+            className="inline-flex items-center gap-2 bg-neutral-900 text-white font-medium px-6 py-3 hover:bg-neutral-800 transition-colors"
+          >
+            Try again
+            <ArrowRight className="w-4 h-4" />
           </Link>
-        </CardContent>
-      </Card>
+        </div>
+      </main>
     </div>
   );
 }
 
 export default function AuthError() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense fallback={
+      <div className="min-h-screen bg-white flex items-center justify-center">
+        <div className="text-neutral-500">Loading...</div>
+      </div>
+    }>
       <AuthErrorContent />
     </Suspense>
   );

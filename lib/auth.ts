@@ -32,18 +32,56 @@ async function sendVerificationRequest({
       from: from || "noreply@exitvelocity.me",
       to: email,
       subject: "Sign in to ExitClarity",
-      html: `
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-          <h2>Sign in to ExitClarity</h2>
-          <p>Click the button below to sign in to your account:</p>
-          <a href="${url}" style="display: inline-block; background-color: #000; color: #fff; padding: 12px 24px; text-decoration: none; border-radius: 6px; margin: 16px 0;">
-            Sign In
-          </a>
-          <p style="color: #666; font-size: 14px;">If you didn't request this email, you can safely ignore it.</p>
-          <p style="color: #666; font-size: 14px;">This link expires in 24 hours.</p>
-        </div>
-      `,
-      text: `Sign in to ExitClarity: ${url}`,
+      html: `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; background-color: #ffffff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #ffffff;">
+    <tr>
+      <td align="center" style="padding: 48px 24px;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 480px;">
+          <!-- Header -->
+          <tr>
+            <td style="padding-bottom: 32px; border-bottom: 1px solid #e5e5e5;">
+              <span style="font-size: 18px; font-weight: 700; color: #171717; letter-spacing: -0.02em;">ExitClarity</span>
+            </td>
+          </tr>
+          <!-- Content -->
+          <tr>
+            <td style="padding: 32px 0;">
+              <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 600; color: #737373; text-transform: uppercase; letter-spacing: 0.1em;">
+                Sign In
+              </p>
+              <h1 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 700; color: #171717; letter-spacing: -0.02em;">
+                Your magic link is ready.
+              </h1>
+              <p style="margin: 0 0 24px 0; font-size: 16px; line-height: 1.6; color: #525252;">
+                Click the button below to sign in to ExitClarity. This link expires in 24 hours.
+              </p>
+              <!-- Button -->
+              <a href="${url}" style="display: inline-block; background-color: #171717; color: #ffffff; font-size: 14px; font-weight: 500; text-decoration: none; padding: 12px 24px;">
+                Sign in to ExitClarity &rarr;
+              </a>
+            </td>
+          </tr>
+          <!-- Footer -->
+          <tr>
+            <td style="padding-top: 32px; border-top: 1px solid #e5e5e5;">
+              <p style="margin: 0; font-size: 13px; line-height: 1.6; color: #737373;">
+                If you didn't request this email, you can safely ignore it.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`,
+      text: `Sign in to ExitClarity\n\nClick this link to sign in: ${url}\n\nThis link expires in 24 hours.\n\nIf you didn't request this email, you can safely ignore it.`,
     }),
   });
 
@@ -126,9 +164,10 @@ export const authOptions: NextAuthOptions = {
     error: "/auth/error",
   },
   session: {
-    // Use database sessions when adapter is present (required for email verification)
-    // Use JWT only in dev mode without database
-    strategy: (!isDev || process.env.USE_DATABASE === "true") ? "database" : "jwt",
+    // Use JWT in dev mode for easier local development with CredentialsProvider
+    // Use database sessions in production for email verification
+    strategy: isDev ? "jwt" : "database",
+    maxAge: 30 * 24 * 60 * 60, // 30 days
   },
   callbacks: {
     async jwt({ token, user }) {

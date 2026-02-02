@@ -44,8 +44,9 @@ function parseNarrativeIntoSections(narrativeText: string): {
 } {
   const sections: Record<string, string> = {};
 
-  // Split by ## headers
-  const parts = narrativeText.split(/^## /gm);
+  // Normalize line endings and split by ## headers
+  const normalizedText = narrativeText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const parts = normalizedText.split(/^##\s+/gm);
 
   for (const part of parts) {
     if (!part.trim()) continue;
@@ -98,6 +99,20 @@ function parseNarrativeIntoSections(narrativeText: string): {
       sections.buyerAnalysis = content;
     } else if (header.includes('bottom line')) {
       sections.bottomLine = content;
+    } else if (header.includes('process consideration')) {
+      // Legacy format - map to bottom line if no bottom line exists
+      if (!sections.bottomLine) {
+        sections.bottomLine = content;
+      }
+    }
+
+    // Debug: log unmatched headers in development
+    if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
+      const knownHeaders = ['executive summary', 'acquisition thesis', 'why acquirers', 'buyer universe', 'bottom line', 'process consideration'];
+      const isKnown = knownHeaders.some(h => header.includes(h));
+      if (!isKnown && content) {
+        console.log('[Memo Parser] Unmatched header:', header);
+      }
     }
   }
 
@@ -203,9 +218,56 @@ export default function MemoPage() {
     setIsLoading(false);
   };
 
-  const handleDownloadPDF = () => {
-    // Use the browser's print dialog which allows saving as PDF
-    window.print();
+  const handleDownloadPDF = async () => {
+    const html2pdfLib = (await import('html2pdf.js')).default;
+
+    const pages = document.querySelectorAll('.pdf-page');
+    if (pages.length === 0) return;
+
+    // Apply export styles
+    pages.forEach(page => page.classList.add('pdf-export-page'));
+    await new Promise(resolve => setTimeout(resolve, 50));
+
+    // Get jsPDF instance from html2pdf
+    const opt = {
+      margin: 0,
+      image: { type: 'jpeg', quality: 0.95 },
+      html2canvas: { scale: 2, useCORS: true, logging: false },
+      jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' as const }
+    };
+
+    // Create PDF by rendering each page
+    let pdfInstance: any = null;
+
+    for (let i = 0; i < pages.length; i++) {
+      const page = pages[i] as HTMLElement;
+
+      if (i === 0) {
+        // First page - create the PDF
+        pdfInstance = await html2pdfLib()
+          .set(opt)
+          .from(page)
+          .toPdf()
+          .get('pdf');
+      } else {
+        // Subsequent pages - add page and render
+        pdfInstance.addPage();
+        const canvas = await html2pdfLib()
+          .set(opt)
+          .from(page)
+          .toCanvas()
+          .get('canvas');
+
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        pdfInstance.addImage(imgData, 'JPEG', 0, 0, 8.5, 11);
+      }
+    }
+
+    // Save
+    pdfInstance.save(`${memo?.companyName || 'ExitClarity'}_MA_Memo.pdf`);
+
+    // Cleanup
+    pages.forEach(page => page.classList.remove('pdf-export-page'));
   };
 
   if (isLoading || isGenerating) {
@@ -282,13 +344,13 @@ export default function MemoPage() {
               {memo?.companyName}
             </div>
           </div>
-          <div className="pdf-cover-footer">
+          <div className="pdf-cover-summary-section">
             <div className="pdf-cover-section-label">SUMMARY</div>
             <p className="pdf-cover-summary">
               {sections?.executiveSummary || "This document outlines the strategic acquisition narrative, buyer universe analysis, and positioning guidance for M&A conversations."}
             </p>
           </div>
-          <div className="pdf-page-footer">
+          <div className="pdf-page-footer pdf-cover-page-footer">
             <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
             <span>M&A Narrative Memo</span>
             <span>Page 1</span>
@@ -296,7 +358,7 @@ export default function MemoPage() {
         </div>
 
         {/* PAGE 2: Acquisition Thesis */}
-        <div className="pdf-page">
+        <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
             <h2>The Acquisition Thesis</h2>
             <p className="pdf-subtitle">Why {memo?.companyName} is positioned for strategic acquisition</p>
@@ -360,7 +422,7 @@ export default function MemoPage() {
         </div>
 
         {/* PAGE 3: Value Drivers */}
-        <div className="pdf-page">
+        <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
             <h2>Why Acquirers Would Pay a Premium</h2>
             <p className="pdf-subtitle">Core value drivers and market context</p>
@@ -406,7 +468,7 @@ export default function MemoPage() {
         </div>
 
         {/* PAGE 4: Buyer Universe */}
-        <div className="pdf-page">
+        <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
             <h2>Buyer Universe Analysis</h2>
             <p className="pdf-subtitle">{memo?.buyerSummary?.length || 0} potential buyer categories identified</p>
@@ -447,7 +509,7 @@ export default function MemoPage() {
         </div>
 
         {/* PAGE 5: The Bottom Line */}
-        <div className="pdf-page">
+        <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
             <h2>The Bottom Line</h2>
             <p className="pdf-subtitle">Key insights and recommended next steps</p>
@@ -457,7 +519,9 @@ export default function MemoPage() {
             {/* Bottom Line Content */}
             {sections?.bottomLine && (
               <div className="pdf-bottom-line">
-                {sections.bottomLine.split('\n\n').map((para, i) => {
+                {sections.bottomLine.split('\n\n')
+                  .filter(para => !para.toLowerCase().includes('this memo should inform'))
+                  .map((para, i) => {
                   // Handle bold headers like **Highest-probability path:**
                   const boldMatch = para.match(/^\*\*([^*]+)\*\*\s*([\s\S]*)/);
                   if (boldMatch) {
@@ -473,15 +537,12 @@ export default function MemoPage() {
               </div>
             )}
 
-            {/* Conclusion */}
-            <div className="pdf-conclusion">
+            {/* Conclusion Callout */}
+            <div className="pdf-conclusion-callout">
               <div className="pdf-conclusion-icon">
-                <CheckCircle2 className="h-6 w-6" />
+                <CheckCircle2 className="h-5 w-5" />
               </div>
-              <div className="pdf-conclusion-content">
-                <h4>Your M&A narrative is ready</h4>
-                <p>Review this document with your advisors before engaging buyers.</p>
-              </div>
+              <p>This memo should inform—not replace—conversations with advisors who know your specific situation.</p>
             </div>
           </div>
 
@@ -537,15 +598,32 @@ export default function MemoPage() {
           border-radius: 8px;
           margin-bottom: 2rem;
           padding: 3rem;
-          min-height: 1056px; /* 11" at 96dpi */
           position: relative;
           display: flex;
           flex-direction: column;
         }
 
+        /* PDF export mode - applied to individual pages during canvas render */
+        .pdf-export-page {
+          width: 8.5in !important;
+          height: 11in !important;
+          min-height: 11in !important;
+          max-height: 11in !important;
+          margin: 0 !important;
+          padding: 0.6in !important;
+          border: none !important;
+          border-radius: 0 !important;
+          box-sizing: border-box !important;
+          overflow: hidden !important;
+        }
+
+        .pdf-export-page.pdf-cover-page {
+          padding: 0.6in !important;
+        }
+
         /* Cover Page */
         .pdf-cover-page {
-          background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+          background: #171717;
           color: white;
         }
 
@@ -582,11 +660,10 @@ export default function MemoPage() {
           font-weight: 600;
         }
 
-        .pdf-cover-footer {
-          background: rgba(255, 255, 255, 0.1);
-          margin: 0 -3rem -3rem -3rem;
-          padding: 1.5rem 3rem;
-          border-radius: 0 0 8px 8px;
+        .pdf-cover-summary-section {
+          background: rgba(255, 255, 255, 0.08);
+          padding: 1.5rem;
+          margin-top: auto;
         }
 
         .pdf-cover-section-label {
@@ -595,12 +672,23 @@ export default function MemoPage() {
           letter-spacing: 0.1em;
           color: rgba(255, 255, 255, 0.6);
           margin-bottom: 0.75rem;
+          text-transform: uppercase;
         }
 
         .pdf-cover-summary {
-          font-size: 1rem;
+          font-size: 0.9375rem;
           line-height: 1.6;
           color: rgba(255, 255, 255, 0.9);
+        }
+
+        .pdf-cover-page-footer {
+          border-top-color: rgba(255, 255, 255, 0.15);
+          color: rgba(255, 255, 255, 0.6);
+          margin-top: 1.5rem;
+        }
+
+        .pdf-cover-page-footer .pdf-brand-small {
+          color: rgba(255, 255, 255, 0.8);
         }
 
         /* Page Header */
@@ -847,31 +935,28 @@ export default function MemoPage() {
           color: #374151;
         }
 
-        /* Conclusion Box */
-        .pdf-conclusion {
+        /* Conclusion Callout */
+        .pdf-conclusion-callout {
           display: flex;
-          gap: 1rem;
-          padding: 1.5rem;
+          align-items: flex-start;
+          gap: 0.75rem;
+          padding: 1.25rem 1.5rem;
           background: #f1f5f9;
           border-radius: 8px;
           margin-top: 2rem;
         }
 
-        .pdf-conclusion-icon {
-          color: #1e293b;
+        .pdf-conclusion-callout .pdf-conclusion-icon {
+          color: #64748b;
+          flex-shrink: 0;
+          margin-top: 0.125rem;
         }
 
-        .pdf-conclusion-content h4 {
-          font-size: 1rem;
-          font-weight: 600;
-          color: #1e293b;
-          margin-bottom: 0.25rem;
-        }
-
-        .pdf-conclusion-content p {
+        .pdf-conclusion-callout p {
           font-size: 0.875rem;
           color: #64748b;
-          line-height: 1.5;
+          line-height: 1.6;
+          margin: 0;
         }
 
         /* Page Footer */
@@ -891,21 +976,12 @@ export default function MemoPage() {
           color: #64748b;
         }
 
-        .pdf-cover-page .pdf-page-footer {
-          border-top-color: rgba(255, 255, 255, 0.2);
-          color: rgba(255, 255, 255, 0.6);
-        }
-
-        .pdf-cover-page .pdf-brand-small {
-          color: rgba(255, 255, 255, 0.8);
-        }
 
         /* ============================================ */
         /* PRINT STYLES */
         /* ============================================ */
 
         @media print {
-          /* Hide non-print elements */
           .no-print {
             display: none !important;
           }
@@ -923,44 +999,35 @@ export default function MemoPage() {
           }
 
           .pdf-page {
+            width: 8.5in;
+            height: 11in;
             border: none;
             border-radius: 0;
             margin: 0;
-            padding: 0.75in;
-            min-height: auto;
+            padding: 0.6in;
+            box-sizing: border-box;
             page-break-after: always;
-            page-break-inside: avoid;
           }
 
           .pdf-page:last-child {
-            page-break-after: auto;
+            page-break-after: avoid;
           }
 
           .pdf-cover-page {
-            background: #1e293b !important;
+            background: #171717 !important;
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
           }
 
-          .pdf-cover-footer {
-            margin: 0 -0.75in -0.75in -0.75in;
-            padding: 1.5rem 0.75in;
-          }
-
-          .pdf-buyer-card {
-            page-break-inside: avoid;
-          }
-
-          .pdf-section {
-            page-break-inside: avoid;
-          }
-
-          .pdf-two-column {
+          .pdf-buyer-card,
+          .pdf-section,
+          .pdf-two-column,
+          .pdf-insight-card {
             page-break-inside: avoid;
           }
 
           @page {
-            margin: 0;
+            margin: 0.5in;
             size: letter;
           }
         }
