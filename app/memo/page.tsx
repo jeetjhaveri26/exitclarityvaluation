@@ -256,7 +256,7 @@ export default function MemoPage() {
           .set(opt)
           .from(page)
           .toCanvas()
-          .get('canvas');
+          .get('canvas') as HTMLCanvasElement;
 
         const imgData = canvas.toDataURL('image/jpeg', 0.95);
         pdfInstance.addImage(imgData, 'JPEG', 0, 0, 8.5, 11);

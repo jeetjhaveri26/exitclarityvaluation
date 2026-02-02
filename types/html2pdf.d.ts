@@ -27,6 +27,7 @@ declare module 'html2pdf.js' {
     from(element: Element | null): Html2PdfInstance;
     save(): Promise<void>;
     toPdf(): Html2PdfInstance;
+    toCanvas(): Html2PdfInstance;
     get(type: string): Promise<unknown>;
     output(type: string): Promise<unknown>;
   }
