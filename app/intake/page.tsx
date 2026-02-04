@@ -171,6 +171,27 @@ export default function IntakePage() {
     setError(null);
 
     try {
+      // CRITICAL: Save all responses before processing to avoid race condition
+      // The debounced auto-save may not have completed yet
+      const savePromises = Object.entries(responses).map(async ([fieldId, value]) => {
+        if (value && value.trim()) {
+          const field = allFields.find(f => f.id === fieldId);
+          return fetch("/api/intake/response", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              questionId: fieldId,
+              questionText: field?.label || fieldId,
+              responseText: value,
+            }),
+          });
+        }
+      });
+
+      // Wait for all saves to complete
+      await Promise.all(savePromises);
+      console.log("[Intake] All responses saved before processing");
+
       const response = await fetch("/api/intake/process", {
         method: "POST",
       });
