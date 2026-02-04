@@ -228,4 +228,69 @@ Onboarding → Intake (6 questions) → Rationale Review → Buyer Universe → 
 
 ---
 
+## Frontend Design System
+
+### Decision: Refined Luxury Editorial Aesthetic (Anthropic Skill Adoption)
+**Date:** 2026-02-01
+**Rationale:**
+- Adopted Anthropic's Frontend Design Skill from the official skills library
+- Generic "AI slop" aesthetics (default shadcn, system fonts) don't match premium M&A consulting positioning
+- Founders trust tools that look like they're from a high-end strategy firm
+
+**Aesthetic Direction:**
+- **Tone**: Refined Luxury Editorial (McKinsey meets Monocle magazine)
+- **Typography**: Playfair Display (serif) for headlines, Inter for body, JetBrains Mono for data
+- **Colors**: Dark slate palette with warm amber accent
+- **Motion**: Subtle staggered fade-ins, purposeful hover states
+
+**Implementation:**
+- Updated `app/globals.css` with custom design system, component classes, animations
+- Updated `tailwind.config.ts` with font families, brand colors, keyframes
+- Redesigned landing page with bold dark aesthetic, gradient orbs, editorial typography
+- Created `/context/SKILL_FRONTEND_DESIGN.md` documenting the skill and direction
+
+**Key Design Tokens:**
+```css
+--ec-slate-950: 222 47% 5%;    /* Deepest background */
+--ec-slate-900: 222 47% 11%;   /* Primary dark surface */
+--ec-amber-500: 38 92% 50%;    /* Primary accent (CTA) */
+```
+
+**Anti-patterns Avoided:**
+- Inter/Roboto everywhere
+- Purple gradients on white
+- Predictable hero → features → footer layout
+- Cookie-cutter components without character
+
+---
+
+### Decision: Design Direction Pivot to Minimalist/Authoritative
+**Date:** 2026-02-01
+**Rationale:**
+- Initial "Refined Luxury Editorial" (dark slate, Playfair Display serif, amber accents) felt too decorative
+- User feedback: "minimalist and authoritative and edgy, not dark and cool"
+- M&A consulting positioning benefits from sharp, confident simplicity over luxury aesthetics
+
+**New Direction:**
+- **Tone**: Minimalist, Authoritative, Edgy
+- **Reference**: Bloomberg Terminal meets The Economist
+- **Typography**: Inter only (removed Playfair Display serif)
+- **Colors**: Pure neutrals (white background, near-black text, gray hierarchy)
+- **Shapes**: No rounded corners (--radius: 0rem)
+- **Decoration**: None (no gradients, no shadows, no noise texture)
+
+**Implementation Changes:**
+- Updated `app/globals.css` with simplified neutral palette
+- Updated `tailwind.config.ts` to remove display font family
+- Redesigned `app/page.tsx` with white background, numbered sections, sharp black buttons
+- Updated `context/SKILL_FRONTEND_DESIGN.md` with new aesthetic guidelines
+
+**Key Visual Elements:**
+- Numbered sections (01, 02, 03) for systematic feel
+- Simple 1px dividers
+- Black buttons without rounded corners
+- Generous whitespace for authority
+
+---
+
 *Append new decisions below with date headers*

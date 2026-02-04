@@ -11,6 +11,11 @@ import {
   buildMarketContextPrompt,
   buildDealStructureCoachingPrompt,
 } from "./ai-prompts";
+import {
+  getBuyerMAProfile,
+  isCrunchbaseEnabled,
+  type BuyerMAProfile,
+} from "./crunchbase";
 
 // Types
 interface BuyerCategoryAI {
@@ -234,7 +239,7 @@ export function transformAICategoriesToDB(
   fitReasoning: string;
   strengths: string[];
   gaps: string[];
-  exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>;
+  exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string; verified?: boolean }>;
   archetypeId: string;
   qualifierIds: string[];
 }> {
@@ -253,6 +258,137 @@ export function transformAICategoriesToDB(
     archetypeId: cat.archetypeId || "capability-unlock",
     qualifierIds: [],
   }));
+}
+
+// =============================================================================
+// CRUNCHBASE ENRICHMENT
+// =============================================================================
+
+interface EnrichedBuyer {
+  name: string;
+  rationale: string;
+  maActivity?: string;
+  verified: boolean;
+  crunchbaseData?: {
+    acquisitionCount: number;
+    activeAcquirer: boolean;
+    recentDeals: Array<{ target: string; date: string; price?: string }>;
+  };
+}
+
+/**
+ * Enrich AI-generated buyer categories with Crunchbase M&A verification.
+ * This runs AFTER AI generation to validate and enhance the data.
+ */
+export async function enrichCategoriesWithCrunchbase(
+  categories: Array<{
+    name: string;
+    description: string;
+    fitScore: number;
+    fitReasoning: string;
+    strengths: string[];
+    gaps: string[];
+    exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>;
+    archetypeId: string;
+    qualifierIds: string[];
+  }>
+): Promise<typeof categories> {
+  if (!isCrunchbaseEnabled()) {
+    console.log("[AI Service] Crunchbase not configured, skipping enrichment");
+    return categories;
+  }
+
+  console.log("[AI Service] Enriching buyer categories with Crunchbase data...");
+  const startTime = Date.now();
+
+  // Collect all unique buyer names across categories
+  const allBuyerNames = new Set<string>();
+  categories.forEach((cat) => {
+    cat.exampleBuyers.forEach((buyer) => {
+      allBuyerNames.add(buyer.name);
+    });
+  });
+
+  console.log(`[AI Service] Verifying ${allBuyerNames.size} unique buyers...`);
+
+  // Fetch Crunchbase profiles for all buyers (with rate limiting built in)
+  const buyerProfiles = new Map<string, BuyerMAProfile>();
+
+  // Process in batches of 3 to respect rate limits
+  const buyerArray = Array.from(allBuyerNames);
+  const batchSize = 3;
+
+  for (let i = 0; i < buyerArray.length; i += batchSize) {
+    const batch = buyerArray.slice(i, i + batchSize);
+    const profiles = await Promise.all(
+      batch.map((name) => getBuyerMAProfile(name))
+    );
+
+    batch.forEach((name, idx) => {
+      buyerProfiles.set(name, profiles[idx]);
+    });
+
+    // Small delay between batches
+    if (i + batchSize < buyerArray.length) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+
+  // Enrich categories with Crunchbase data
+  const enrichedCategories = categories.map((cat) => {
+    const enrichedBuyers = cat.exampleBuyers.map((buyer) => {
+      const profile = buyerProfiles.get(buyer.name);
+
+      if (!profile || !profile.verified) {
+        // Buyer not found in Crunchbase - mark as unverified
+        return {
+          ...buyer,
+          maActivity: buyer.maActivity
+            ? `${buyer.maActivity} [⚠️ Not verified via Crunchbase]`
+            : "[⚠️ M&A activity not verified]",
+        };
+      }
+
+      // Format enriched M&A activity
+      let maActivity: string;
+
+      if (profile.activeAcquirer && profile.recentAcquisitions.length > 0) {
+        // Active acquirer with recent deals
+        const recentDeal = profile.recentAcquisitions[0];
+        maActivity = `✓ VERIFIED: ${profile.acquisitionCount} acquisitions total. Recent: ${recentDeal.target} (${recentDeal.date})${recentDeal.price ? ` - ${recentDeal.price}` : ""}`;
+      } else if (profile.acquisitionCount > 0) {
+        // Has acquisitions but not recently active
+        maActivity = `✓ VERIFIED: ${profile.acquisitionCount} past acquisitions (not active in last 2 years)`;
+      } else {
+        // No acquisition history
+        maActivity = `✓ VERIFIED: No public acquisition history found`;
+      }
+
+      return {
+        ...buyer,
+        maActivity,
+      };
+    });
+
+    return {
+      ...cat,
+      exampleBuyers: enrichedBuyers,
+    };
+  });
+
+  const duration = Date.now() - startTime;
+  console.log(`[AI Service] Crunchbase enrichment completed in ${duration}ms`);
+
+  // Log summary
+  let verified = 0;
+  let activeAcquirers = 0;
+  buyerProfiles.forEach((profile) => {
+    if (profile.verified) verified++;
+    if (profile.activeAcquirer) activeAcquirers++;
+  });
+  console.log(`[AI Service] Verified: ${verified}/${allBuyerNames.size}, Active Acquirers: ${activeAcquirers}`);
+
+  return enrichedCategories;
 }
 
 // =============================================================================
@@ -306,7 +442,14 @@ export async function generateRationaleWithAI(
   companyName: string,
   ctx: Record<string, string>
 ): Promise<RationaleResponseAI | null> {
+  // Debug: Log the intake context being sent to AI
+  console.log("[AI Service] Rationale generation - Company:", companyName);
+  console.log("[AI Service] Rationale generation - Intake context keys:", Object.keys(ctx));
+  console.log("[AI Service] Rationale generation - Intake context values:", JSON.stringify(ctx, null, 2));
+
   const prompt = buildRationalePrompt(companyName, ctx);
+  console.log("[AI Service] Rationale prompt preview (first 1000 chars):", prompt.substring(0, 1000));
+
   const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
 
   if (!response) return null;

@@ -18,8 +18,7 @@ import {
   step1Fields,
   step2Fields,
   allFields,
-  getDevTestResponses,
-  getDevTestCompanyName,
+  testCompanyProfiles,
   IntakeField,
 } from "@/lib/intake-questions";
 
@@ -60,12 +59,36 @@ export default function IntakePage() {
     loadExistingResponses();
   }, []);
 
-  // Prefill with test data in dev mode
-  const handlePrefillTestData = useCallback(() => {
-    const testResponses = getDevTestResponses();
-    const companyName = getDevTestCompanyName();
-    setResponses(testResponses);
-    setTestCompanyName(companyName);
+  // Prefill with test data in dev mode - also saves to database
+  const handlePrefillTestData = useCallback(async (companyName?: string) => {
+    // If no company specified, use the first one
+    const profile = companyName
+      ? testCompanyProfiles.find(p => p.name === companyName) || testCompanyProfiles[0]
+      : testCompanyProfiles[0];
+
+    setResponses(profile.responses);
+    setTestCompanyName(profile.name);
+
+    // Save all responses to database
+    for (const [fieldId, value] of Object.entries(profile.responses)) {
+      if (value && value.trim()) {
+        const field = allFields.find(f => f.id === fieldId);
+        try {
+          await fetch("/api/intake/response", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              questionId: fieldId,
+              questionText: field?.label || fieldId,
+              responseText: value,
+            }),
+          });
+        } catch {
+          // Silent fail
+        }
+      }
+    }
+    console.log(`[Dev] Loaded and saved ${profile.name} test data`);
   }, []);
 
   // Save a single response
@@ -271,19 +294,21 @@ export default function IntakePage() {
             <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
               {isDev && (
                 <div className="hidden sm:flex items-center gap-2">
-                  {testCompanyName && (
-                    <span className="text-xs text-muted-foreground">
-                      Testing: <strong>{testCompanyName}</strong>
-                    </span>
-                  )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handlePrefillTestData}
-                    className="text-xs"
+                  <Select
+                    value={testCompanyName || ""}
+                    onValueChange={(name) => handlePrefillTestData(name)}
                   >
-                    {testCompanyName ? "Switch Company" : "Prefill Test Data"}
-                  </Button>
+                    <SelectTrigger className="h-8 w-[180px] text-xs">
+                      <SelectValue placeholder="Load test company..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {testCompanyProfiles.map((profile) => (
+                        <SelectItem key={profile.name} value={profile.name}>
+                          {profile.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               )}
               <Button

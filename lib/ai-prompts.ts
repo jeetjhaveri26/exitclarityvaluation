@@ -137,24 +137,410 @@ Never hallucinate specific deal terms, valuations, or acquisition dates. It's be
 // BUYER CATEGORIES PROMPT
 // =============================================================================
 
+// =============================================================================
+// CONTEXT HELPER - Maps new field IDs to prompt variables
+// =============================================================================
+
+function getContextValue(ctx: Record<string, string>, ...keys: string[]): string {
+  for (const key of keys) {
+    if (ctx[key] && ctx[key].trim()) {
+      return ctx[key];
+    }
+  }
+  return "Not provided";
+}
+
+function buildBusinessModelContext(ctx: Record<string, string>): string {
+  // New structure: company-description contains everything (business model, customers, etc.)
+  const description = ctx["company-description"] || "";
+
+  // Legacy fallback
+  const legacyModel = ctx["business-model"] || "";
+
+  if (description) {
+    return description;
+  }
+
+  return legacyModel || "Not provided";
+}
+
+function buildCustomerContext(ctx: Record<string, string>): string {
+  // New structure: top-customers contains customer details
+  // Customer type is now inferred from company-description
+  const topCustomers = ctx["top-customers"] || "";
+
+  // Legacy fallback
+  const legacyCustomers = ctx["target-customers"] || "";
+
+  if (topCustomers) {
+    return topCustomers;
+  }
+
+  return legacyCustomers || "Not provided";
+}
+
+function buildTractionContext(ctx: Record<string, string>): string {
+  // New structure: arr-revenue is a number, growth info is in company-description
+  const revenue = ctx["arr-revenue"] || "";
+  const description = ctx["company-description"] || "";
+
+  // Legacy fallback
+  const legacyTraction = ctx["traction-metrics"] || "";
+
+  if (revenue) {
+    const formattedRevenue = revenue.replace(/,/g, "");
+    const num = parseFloat(formattedRevenue);
+    let revenueStr = revenue;
+    if (!isNaN(num)) {
+      if (num >= 1000000) {
+        revenueStr = `$${(num / 1000000).toFixed(1)}M`;
+      } else if (num >= 1000) {
+        revenueStr = `$${(num / 1000).toFixed(0)}K`;
+      } else {
+        revenueStr = `$${num}`;
+      }
+    }
+
+    // Try to extract growth from description
+    const growthMatch = description.match(/(\d+%?\+?\s*(?:growth|growing|YoY|yoy))|(?:growing\s+)(\d+%)/i);
+    const growthLabel = growthMatch ? `, Growth mentioned in description` : "";
+    return `ARR/Revenue: ${revenueStr}${growthLabel}`;
+  }
+
+  return legacyTraction || "Not provided";
+}
+
+function buildDefensibilityContext(ctx: Record<string, string>): string {
+  // New structure: defensibility (combines IP, patents, moats, switching costs)
+  const defensibility = ctx["defensibility"] || "";
+
+  // Legacy fallbacks
+  const unfairAdvantage = ctx["unfair-advantage"] || "";
+  const ipAssets = ctx["ip-and-assets"] || "";
+  const competitive = ctx["competitive-position"] || "";
+  const uniqueAssets = ctx["unique-assets"] || "";
+
+  if (defensibility) {
+    return defensibility;
+  }
+
+  if (unfairAdvantage) {
+    return unfairAdvantage;
+  }
+
+  if (ipAssets) {
+    return ipAssets;
+  }
+
+  if (competitive || uniqueAssets) {
+    return [competitive, uniqueAssets].filter(Boolean).join("\n\n");
+  }
+
+  return "Not provided";
+}
+
+function buildFounderContext(ctx: Record<string, string>): string {
+  // New structure: why-exit-now (includes constraint, situation, timeline rationale)
+  const whyExitNow = ctx["why-exit-now"] || "";
+
+  // Legacy fallbacks
+  const situation = ctx["founder-situation"] || "";
+  const constraint = ctx["biggest-constraint"] || "";
+
+  if (whyExitNow) {
+    return whyExitNow;
+  }
+
+  if (situation || constraint) {
+    return [situation, constraint].filter(Boolean).join("\n\n");
+  }
+
+  return "Not provided";
+}
+
+function buildBuyerContext(ctx: Record<string, string>): string {
+  // New structure: potential-acquirers (includes ecosystem, warm buyers, inbound)
+  const potentialAcquirers = ctx["potential-acquirers"] || "";
+
+  // Legacy fallbacks
+  const ecosystem = ctx["ecosystem-peers"] || "";
+  const warmBuyers = ctx["warm-buyers"] || "";
+  const inbound = ctx["inbound-interest"] || "";
+
+  if (potentialAcquirers) {
+    return potentialAcquirers;
+  }
+
+  if (ecosystem || warmBuyers || inbound) {
+    const parts = [];
+    if (ecosystem) parts.push(`Ecosystem: ${ecosystem}`);
+    if (warmBuyers) parts.push(`Warm Buyers: ${warmBuyers}`);
+    if (inbound) parts.push(`Inbound Interest: ${inbound}`);
+    return parts.join("\n\n");
+  }
+
+  return "Not provided";
+}
+
+function getExitTimeline(ctx: Record<string, string>): string {
+  const timeline = ctx["exit-timeline"] || "";
+
+  // Map dropdown values to readable labels
+  const timelineLabels: Record<string, string> = {
+    "urgent": "Urgent (under 6 months)",
+    "near-term": "Near-term (6-12 months)",
+    "medium-term": "Medium-term (1-2 years)",
+    "flexible": "Flexible / Opportunistic",
+    "exploring": "Just exploring",
+  };
+
+  return timelineLabels[timeline] || timeline || "Not provided";
+}
+
+function buildFinancialContext(ctx: Record<string, string>): string {
+  const financialProfile = ctx["financial-profile"] || "";
+  const arrRevenue = ctx["arr-revenue"] || "";
+
+  if (financialProfile) {
+    // Format revenue if we have it
+    let revenueStr = "";
+    if (arrRevenue) {
+      const num = parseFloat(arrRevenue.replace(/,/g, ""));
+      if (!isNaN(num)) {
+        if (num >= 1000000) {
+          revenueStr = `ARR: $${(num / 1000000).toFixed(1)}M. `;
+        } else if (num >= 1000) {
+          revenueStr = `ARR: $${(num / 1000).toFixed(0)}K. `;
+        }
+      }
+    }
+    return `${revenueStr}${financialProfile}`;
+  }
+
+  // Legacy fallback
+  return ctx["traction-metrics"] || "Not provided";
+}
+
+function buildGeographyContext(ctx: Record<string, string>): string {
+  const geography = ctx["geography-and-market"] || "";
+  return geography || "Not provided";
+}
+
+function buildIPContext(ctx: Record<string, string>): string {
+  const ipAssets = ctx["ip-and-assets"] || "";
+  const unfairAdvantage = ctx["unfair-advantage"] || "";
+
+  if (ipAssets) {
+    return ipAssets;
+  }
+
+  // Try to extract IP-related info from unfair advantage
+  if (unfairAdvantage) {
+    const ipKeywords = ["patent", "license", "proprietary", "trademark", "data"];
+    const hasIP = ipKeywords.some(kw => unfairAdvantage.toLowerCase().includes(kw));
+    if (hasIP) {
+      return unfairAdvantage;
+    }
+  }
+
+  return "Not provided";
+}
+
+function buildDealConstraintsContext(ctx: Record<string, string>): string {
+  const dealConstraints = ctx["deal-constraints"] || "";
+  const dealBreakers = ctx["deal-breakers"] || "";
+  const dealPreferences = ctx["deal-preferences"] || "";
+
+  if (dealConstraints) {
+    return dealConstraints;
+  }
+
+  // Legacy fallback
+  if (dealBreakers || dealPreferences) {
+    const parts = [];
+    if (dealBreakers) parts.push(`Dealbreakers: ${dealBreakers}`);
+    if (dealPreferences) parts.push(`Preferences: ${dealPreferences}`);
+    return parts.join(". ");
+  }
+
+  return "Not provided";
+}
+
+// =============================================================================
+// BUYER CATEGORIES PROMPT
+// =============================================================================
+
+// Helper to extract and format revenue for prompt context
+function getRevenueContext(ctx: Record<string, string>): { amount: number; formatted: string; tier: string } {
+  const revenue = ctx["arr-revenue"] || "";
+  const num = parseFloat(revenue.replace(/,/g, ""));
+
+  if (isNaN(num) || num === 0) {
+    return { amount: 0, formatted: "Pre-revenue", tier: "pre-revenue" };
+  }
+
+  let formatted: string;
+  let tier: string;
+
+  if (num >= 20000000) {
+    formatted = `$${(num / 1000000).toFixed(1)}M`;
+    tier = "scale"; // $20M+ - large strategics, growth equity, potential IPO-track
+  } else if (num >= 5000000) {
+    formatted = `$${(num / 1000000).toFixed(1)}M`;
+    tier = "growth"; // $5-20M - mid-market strategics, growth PE, platforms
+  } else if (num >= 1000000) {
+    formatted = `$${(num / 1000000).toFixed(1)}M`;
+    tier = "early-growth"; // $1-5M - tuck-ins, regional players, PE bolt-ons
+  } else if (num >= 1000) {
+    formatted = `$${(num / 1000).toFixed(0)}K`;
+    tier = "early"; // <$1M - acqui-hires, angel-backed strategics
+  } else {
+    formatted = `$${num}`;
+    tier = "pre-revenue";
+  }
+
+  return { amount: num, formatted, tier };
+}
+
+// Helper to extract founder energy level from why-exit-now
+function extractFounderEnergy(ctx: Record<string, string>): { level: number | null; description: string } {
+  const whyExit = ctx["why-exit-now"] || "";
+  const lower = whyExit.toLowerCase();
+
+  // Look for explicit energy mentions like "energy: 6/10" or "energy at 5/10"
+  const energyMatch = whyExit.match(/energy[:\s]+(\d+)\/10/i) || whyExit.match(/energy[:\s]+at\s+(\d+)/i);
+  if (energyMatch) {
+    const level = parseInt(energyMatch[1]);
+    let description: string;
+    if (level <= 4) description = "LOW - founder is burned out, wants clean exit";
+    else if (level <= 6) description = "MODERATE - founder can do transition but prefers shorter";
+    else if (level <= 7) description = "GOOD - founder engaged, can handle standard retention";
+    else description = "HIGH - founder energized, open to earnouts and operational roles";
+    return { level, description };
+  }
+
+  // Infer from language
+  if (lower.includes("exhausted") || lower.includes("burned out") || lower.includes("tired")) {
+    return { level: 3, description: "LOW - language suggests burnout, prioritize clean exits" };
+  }
+  if (lower.includes("brutal") || lower.includes("exhausting") || lower.includes("stretched")) {
+    return { level: 5, description: "MODERATE - founder fatigued but functional" };
+  }
+  if (lower.includes("love this") || lower.includes("energized") || lower.includes("not under pressure")) {
+    return { level: 9, description: "HIGH - founder engaged, flexible on structure" };
+  }
+
+  return { level: null, description: "Not explicitly stated" };
+}
+
+// Helper to extract primary constraint from why-exit-now
+function extractPrimaryConstraint(ctx: Record<string, string>): string {
+  const whyExit = ctx["why-exit-now"] || "";
+  const lower = whyExit.toLowerCase();
+
+  if (lower.includes("distribution") || lower.includes("sales capacity") || lower.includes("enterprise sales") || lower.includes("carrier-by-carrier") || lower.includes("bank sales")) {
+    return "DISTRIBUTION - needs acquirer with existing sales channels/relationships";
+  }
+  if (lower.includes("capital") || lower.includes("funding") || lower.includes("runway") || lower.includes("raise again")) {
+    return "CAPITAL - needs resources without dilution, acquirer with deep pockets";
+  }
+  if (lower.includes("talent") || lower.includes("hiring") || lower.includes("team lean")) {
+    return "TALENT - needs access to specialized talent pool";
+  }
+  if (lower.includes("tired") || lower.includes("exhausted") || lower.includes("burned") || lower.includes("energy")) {
+    return "FOUNDER ENERGY - prioritize clean exits over complex structures";
+  }
+
+  return "Not explicitly identified";
+}
+
+// Helper to extract customer logos for buyer intelligence
+function extractCustomerLogos(ctx: Record<string, string>): string[] {
+  const description = ctx["company-description"] || "";
+
+  // Common patterns: "Top customers: X, Y, Z" or "Customers: X ($amount), Y ($amount)"
+  const logos: string[] = [];
+
+  // Look for customer section
+  const customerMatch = description.match(/(?:top\s+)?customers?[:\s]+([^.]+)/i);
+  if (customerMatch) {
+    // Extract company names - look for capitalized words that aren't common words
+    const customerText = customerMatch[1];
+    const potentialLogos = customerText.match(/[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)?/g) || [];
+    const commonWords = ["Top", "Key", "Main", "Primary", "Our", "The", "Revenue", "Pricing", "Growing", "All", "Bank", "Insurance"];
+    logos.push(...potentialLogos.filter(l => !commonWords.includes(l) && l.length > 2));
+  }
+
+  return logos.slice(0, 6); // Return top 6 logos
+}
+
 export function buildBuyerCategoriesPrompt(
   companyName: string,
   ctx: Record<string, string>
 ): string {
+  const revenueContext = getRevenueContext(ctx);
+  const founderEnergy = extractFounderEnergy(ctx);
+  const primaryConstraint = extractPrimaryConstraint(ctx);
+  const customerLogos = extractCustomerLogos(ctx);
+
   return `Analyze this company for M&A positioning. Generate 3-5 buyer categories with real acquirer examples.
 
 === INTAKE DATA ===
 Company Name: ${companyName}
-Business Model: ${ctx["business-model"] || "Not provided"}
-Customers: ${ctx["target-customers"] || "Not provided"}
-Traction: ${ctx["traction-metrics"] || "Not provided"}
-Competitive Position: ${ctx["competitive-position"] || "Not provided"}
-Unique Assets: ${ctx["unique-assets"] || "Not provided"}
-Constraint: ${ctx["biggest-constraint"] || "Not provided"}
-Ecosystem/Partners: ${ctx["ecosystem-peers"] || "Not provided"}
-Warm Buyers (founder-identified): ${ctx["warm-buyers"] || "Not provided"}
-Founder Situation: ${ctx["founder-situation"] || "Not provided"}
-Exit Timeline: ${ctx["exit-timeline"] || "Not provided"}
+Business Model, Customers & Traction: ${buildBusinessModelContext(ctx)}
+Financial Profile: ${buildFinancialContext(ctx)}
+Geography & Market Position: ${buildGeographyContext(ctx)}
+Defensibility (IP, moats, switching costs): ${buildDefensibilityContext(ctx)}
+Why Exit Now: ${buildFounderContext(ctx)}
+Exit Timeline: ${getExitTimeline(ctx)}
+
+=== CRITICAL CONTEXT FOR BUYER SELECTION ===
+
+**REVENUE TIER: ${revenueContext.formatted} (${revenueContext.tier})**
+${revenueContext.tier === "pre-revenue" ? `
+- Focus on: Acqui-hire opportunities, strategic teams building in this space, angel-backed companies
+- Avoid: Large strategics who won't look at pre-revenue, PE firms (no cash flow)
+- Realistic buyers: Companies who want the team + technology, not revenue` : ""}
+${revenueContext.tier === "early" ? `
+- Focus on: Tuck-in acquisitions, PE bolt-ons to existing platforms, regional players, acqui-hire adjacent deals
+- Avoid: Large strategics like Stripe/Salesforce (too small for their radar), mega PE firms
+- Realistic buyers: Companies who've done deals at $5-15M total consideration` : ""}
+${revenueContext.tier === "early-growth" ? `
+- Focus on: Mid-market strategics, PE platform bolt-ons, regional leaders, vertical specialists
+- Include some aspirational buyers but be clear they're "stretch" targets
+- Realistic buyers: Companies who've done deals at $10-50M total consideration` : ""}
+${revenueContext.tier === "growth" ? `
+- Focus on: Mid-market to large strategics, growth PE, platform companies
+- Can include larger buyers who do deals at this size range
+- Realistic buyers: Companies with clear strategic need, not just "could be interesting"` : ""}
+${revenueContext.tier === "scale" ? `
+- Full range of buyers appropriate
+- Can include large strategics and major PE platforms
+- Focus on strategic fit over size limitations` : ""}
+
+**FOUNDER ENERGY: ${founderEnergy.description}**
+${founderEnergy.level !== null && founderEnergy.level <= 5 ? `
+⚠️ LOW ENERGY FLAG: Founder is showing signs of burnout.
+- DEPRIORITIZE: PE rollups requiring 3-4 year operational commitment
+- DEPRIORITIZE: Buyers who always require founders to stay as operators
+- PRIORITIZE: Strategic buyers who do clean acquisitions
+- PRIORITIZE: Buyers who have strong internal teams and just need the capability/IP` : ""}
+${founderEnergy.level !== null && founderEnergy.level >= 8 ? `
+✓ HIGH ENERGY: Founder is engaged and flexible.
+- Can include PE rollups with equity participation
+- Earnout-heavy structures are viable
+- Operational roles post-acquisition are acceptable` : ""}
+
+**PRIMARY CONSTRAINT: ${primaryConstraint}**
+For each buyer category, explicitly address: "How does THIS buyer solve the founder's ${primaryConstraint.split(" - ")[0]} constraint?"
+
+**CUSTOMER LOGOS: ${customerLogos.length > 0 ? customerLogos.join(", ") : "Not extracted"}**
+${customerLogos.length > 0 ? `
+CRITICAL: Use these logos to derive additional buyer intelligence:
+1. Which of these customers have historically acquired their vendors?
+2. Who are these customers' COMPETITORS who might want the same capability?
+3. What platforms/infrastructure providers also serve these customers?
+These often yield the highest-probability buyers.` : ""}
 
 === YOUR ANALYSIS ===
 
@@ -163,6 +549,8 @@ First, reason through:
 2. What's the company's core capability that buyers would want?
 3. Who has the distribution/scale that would make this capability more valuable?
 4. What's the build vs. buy calculus for each potential buyer type?
+5. **NEW: Given the ${revenueContext.formatted} revenue, which buyers have actually done deals at this size?**
+6. **NEW: Given founder energy of ${founderEnergy.level || "unknown"}/10, which deal structures are realistic?**
 
 Then for each buyer category:
 
@@ -208,6 +596,18 @@ For this buyer category specifically, which parts of the company do they value v
 - "The MGA book gets valued at 1.5-2x premium. The B2C app is noise - might even suggest winding it down pre-process."
 - "Platform buyers want the API and customer relationships. The services business is actually negative value (integration complexity)."
 
+=== M&A ACTIVITY HONESTY ===
+
+CRITICAL: Do not fabricate specific deals.
+- Only cite acquisitions you are CONFIDENT actually happened
+- For uncertain deals, use: "[Company] has been active acquiring in [space]" without inventing targets
+- It's better to say "Likely active acquirer - recommend verifying recent deals" than to invent a fake deal
+- Founders WILL verify these claims. One wrong deal destroys all credibility.
+
+For each buyer, include:
+- CONFIRMED: [Deal you're confident about, with approximate year]
+- OR: "Active in this space - verify recent deals via Crunchbase/PitchBook"
+
 === OUTPUT FORMAT ===
 Return valid JSON only, no markdown code blocks:
 {
@@ -218,22 +618,27 @@ Return valid JSON only, no markdown code blocks:
     "fitScoreRationale": "Evidence from intake that supports this score",
     "strengths": ["Specific strength 1", "Specific strength 2", "Specific strength 3"],
     "gaps": ["Specific gap 1", "Specific gap 2"],
+    "solvesFounderConstraint": "How this buyer category specifically solves the founder's stated constraint",
     "exampleBuyers": [{
       "name": "Real Company Name",
       "strategicSituation": "Why they'd care NOW",
-      "recentActivity": "Deals or moves proving they're active",
-      "internalChampion": "Who typically champions these deals"
+      "recentActivity": "CONFIRMED: [specific deal] OR 'Active in space - verify via Crunchbase'",
+      "internalChampion": "Who typically champions these deals",
+      "dealSizeRange": "Typical deal size for this buyer (e.g., '$10-50M acquisitions')",
+      "founderFitNote": "If founder energy is low, note if this buyer requires long retention"
     }],
     "businessLineFocus": {
       "emphasize": ["Business line to highlight"],
       "deEmphasize": ["Business line to downplay"],
       "rationale": "Why this prioritization"
     },
-    "archetypeId": "distribution-play"
+    "archetypeId": "distribution-play",
+    "realisticVsAspirational": "realistic"
   }]
 }
 
-Valid archetypeIds: "distribution-play", "capability-unlock", "merge-to-scale"`;
+Valid archetypeIds: "distribution-play", "capability-unlock", "merge-to-scale"
+Valid realisticVsAspirational: "realistic", "stretch", "aspirational"`;
 }
 
 // =============================================================================
@@ -246,16 +651,28 @@ export function buildPrepRoadmapPrompt(
   ctx: Record<string, string>,
   gaps: string[]
 ): string {
+  const founderEnergy = extractFounderEnergy(ctx);
+  const primaryConstraint = extractPrimaryConstraint(ctx);
+  const revenueContext = getRevenueContext(ctx);
+
   return `Generate a strategic acquisition preparation roadmap for ${companyName} approaching "${categoryName}" buyers. Be the wise mentor who explains WHY each action matters.
 
 === COMPANY CONTEXT ===
 Company: ${companyName}
-Business Model: ${ctx["business-model"] || "Not provided"}
-Traction: ${ctx["traction-metrics"] || "Not provided"}
-Unique Assets: ${ctx["unique-assets"] || "Not provided"}
-Constraint: ${ctx["biggest-constraint"] || "Not provided"}
-Deal Preferences: ${ctx["deal-preferences"] || "Not provided"}
-Deal Breakers: ${ctx["deal-breakers"] || "Not provided"}
+Revenue: ${revenueContext.formatted} (${revenueContext.tier} stage)
+Business Model & Description: ${buildBusinessModelContext(ctx)}
+Traction: ${buildTractionContext(ctx)}
+Defensibility: ${buildDefensibilityContext(ctx)}
+Founder Situation & Constraints: ${buildFounderContext(ctx)}
+
+=== CRITICAL CONTEXT ===
+Founder Energy: ${founderEnergy.description}
+Primary Constraint: ${primaryConstraint}
+${founderEnergy.level !== null && founderEnergy.level <= 5 ? `
+⚠️ ENERGY FLAG: Founder is showing fatigue. Prep actions should:
+- Focus on documentation that can be delegated
+- Minimize founder-intensive activities
+- Prioritize "one-time" documentation over ongoing processes` : ""}
 
 === BUYER CATEGORY CONTEXT ===
 Category: ${categoryName}
@@ -338,14 +755,12 @@ export function buildRationalePrompt(
   return `Write a Paul Graham-style company summary for ${companyName}. This is for internal use to help the founder see their company the way a sophisticated buyer would.
 
 === INTAKE DATA ===
-Business Model: ${ctx["business-model"] || "Not provided"}
-Customers: ${ctx["target-customers"] || "Not provided"}
-Traction: ${ctx["traction-metrics"] || "Not provided"}
-Competitive Position: ${ctx["competitive-position"] || "Not provided"}
-Unique Assets: ${ctx["unique-assets"] || "Not provided"}
-Constraint: ${ctx["biggest-constraint"] || "Not provided"}
-Founder Situation: ${ctx["founder-situation"] || "Not provided"}
-Exit Timeline: ${ctx["exit-timeline"] || "Not provided"}
+Business Model, Customers & Traction: ${buildBusinessModelContext(ctx)}
+Financial Profile: ${buildFinancialContext(ctx)}
+Geography & Market: ${buildGeographyContext(ctx)}
+Defensibility (IP, moats, switching costs): ${buildDefensibilityContext(ctx)}
+Why Exit Now: ${buildFounderContext(ctx)}
+Exit Timeline: ${getExitTimeline(ctx)}
 
 === CRITICAL: CAPTURE THE FULL BUSINESS ===
 
@@ -419,12 +834,10 @@ export function buildCoreValueDriversPrompt(
   return `Analyze ${companyName} and identify 3-4 specific value drivers that would make acquirers pay a premium. Be specific to THIS company, not generic.
 
 === INTAKE DATA ===
-Business Model: ${ctx["business-model"] || "Not provided"}
-Customers: ${ctx["target-customers"] || "Not provided"}
-Traction: ${ctx["traction-metrics"] || "Not provided"}
-Competitive Position: ${ctx["competitive-position"] || "Not provided"}
-Unique Assets: ${ctx["unique-assets"] || "Not provided"}
-Differentiation: ${ctx["differentiation"] || "Not provided"}
+Business Model & Description: ${buildBusinessModelContext(ctx)}
+Customers: ${buildCustomerContext(ctx)}
+Traction: ${buildTractionContext(ctx)}
+Defensibility: ${buildDefensibilityContext(ctx)}
 
 === ANALYSIS FRAMEWORK ===
 
@@ -471,10 +884,9 @@ export function buildMarketContextPrompt(
   return `Analyze the market context for ${companyName} from an M&A perspective. Focus on why NOW is a good time for acquisition in this space.
 
 === INTAKE DATA ===
-Business Model: ${ctx["business-model"] || "Not provided"}
-Market Position: ${ctx["market-position"] || "Not provided"}
-Competitive Position: ${ctx["competitive-position"] || "Not provided"}
-Ecosystem/Peers: ${ctx["ecosystem-peers"] || "Not provided"}
+Business Model & Description: ${buildBusinessModelContext(ctx)}
+Defensibility: ${buildDefensibilityContext(ctx)}
+Potential Acquirers & Ecosystem: ${buildBuyerContext(ctx)}
 
 === ANALYSIS FRAMEWORK ===
 
@@ -502,12 +914,21 @@ DO write specific market context like:
 - "German banking is undergoing digital transformation pressure from neobanks (N26, Trade Republic). Traditional banks need engagement tools but lack internal capability. This creates acquisition appetite—evidenced by Commerzbank's recent fintech acquisitions and DZ Bank's partnership strategy."
 - "Insurance carriers are losing the direct-to-consumer battle and pivoting to embedded distribution. The winners need digital engagement capabilities—hence Progressive's digital investments and Liberty Mutual's startup accelerator activity."
 
+=== M&A ACTIVITY HONESTY ===
+
+CRITICAL: When referencing specific deals or acquisitions:
+- Only cite deals you are CONFIDENT actually happened
+- Frame uncertain claims clearly: "has been active in this space" vs. inventing specific targets
+- For market trends, use general language unless you're certain: "several carriers have acquired engagement tools" vs. "[Specific Carrier] acquired [Specific Target] in 2023"
+- Recommend verification: "Founders should verify recent deal activity via industry sources"
+
 === OUTPUT FORMAT ===
 Return valid JSON only, no markdown code blocks:
 {
   "marketContext": "3-4 sentences of specific, evidence-based market analysis",
   "consolidationDrivers": ["Specific driver 1", "Specific driver 2"],
-  "timingSignal": "Why NOW is the right moment for this acquisition"
+  "timingSignal": "Why NOW is the right moment for this acquisition",
+  "recentActivityNote": "Note any claims that founder should verify independently"
 }`;
 }
 
@@ -526,19 +947,54 @@ export function buildDealStructureCoachingPrompt(
     dealPreferences?: string | null;
   }
 ): string {
+  const extractedEnergy = extractFounderEnergy(ctx);
+  const revenueContext = getRevenueContext(ctx);
+  const primaryConstraint = extractPrimaryConstraint(ctx);
+
+  // Determine effective energy level (use provided or extracted)
+  const effectiveEnergy = founderContext.energyLevel || extractedEnergy.description;
+
   return `Generate deal structure coaching for ${companyName} approaching "${buyerCategoryName}" buyers. Be the wise mentor who tells founders what they need to hear, not just what they want to hear.
 
 === COMPANY CONTEXT ===
-Business Model: ${ctx["business-model"] || "Not provided"}
-Traction: ${ctx["traction-metrics"] || "Not provided"}
-Unique Assets: ${ctx["unique-assets"] || "Not provided"}
-Constraint: ${ctx["biggest-constraint"] || "Not provided"}
+Business Model, Customers & Traction: ${buildBusinessModelContext(ctx)}
+Financial Profile: ${buildFinancialContext(ctx)}
+Geography & Market: ${buildGeographyContext(ctx)}
+Defensibility (IP, moats, switching costs): ${buildDefensibilityContext(ctx)}
+Why Exit Now: ${buildFounderContext(ctx)}
 
-=== FOUNDER CONTEXT ===
-Energy Level: ${founderContext.energyLevel || "Not provided"}
-Timeline: ${founderContext.timeHorizon || "Not provided"}
-Deal Breakers: ${founderContext.dealBreakers || "Not provided"}
-Deal Preferences: ${founderContext.dealPreferences || "Not provided"}
+=== CRITICAL: FOUNDER ENERGY ANALYSIS ===
+Energy Level: ${effectiveEnergy}
+${extractedEnergy.level !== null ? `Extracted Energy Score: ${extractedEnergy.level}/10` : ""}
+Timeline: ${founderContext.timeHorizon || getExitTimeline(ctx)}
+Primary Constraint: ${primaryConstraint}
+
+**FOUNDER ENERGY → DEAL STRUCTURE MAPPING:**
+${extractedEnergy.level !== null && extractedEnergy.level <= 4 ? `
+⚠️ CRITICAL: FOUNDER IS BURNED OUT (${extractedEnergy.level}/10)
+- Recommend: CLEAN EXITS with minimal earnouts (10-15% max, short duration)
+- Recommend: Cash-heavy structures (80%+ cash)
+- Recommend: "Advisor" roles, NOT operational leadership
+- Flag: If ${buyerCategoryName} typically requires 2+ year retention, THIS IS A PROBLEM
+- Flag: PE rollups requiring operational commitment are POOR FIT
+- Alternative: Position for capability acquisition where team can transition out within 12 months` : ""}
+${extractedEnergy.level !== null && extractedEnergy.level >= 5 && extractedEnergy.level <= 6 ? `
+⚡ MODERATE ENERGY (${extractedEnergy.level}/10) - Founder can do transition but prefers shorter
+- Recommend: Standard structures with 18-24 month transition max
+- Recommend: 65-75% cash, earnouts tied to achievable milestones
+- Flag: 3+ year commitments will create tension
+- Negotiate: Clear exit criteria and transition timelines` : ""}
+${extractedEnergy.level !== null && extractedEnergy.level >= 7 && extractedEnergy.level <= 8 ? `
+✓ GOOD ENERGY (${extractedEnergy.level}/10) - Standard structures appropriate
+- Standard deal structures all viable
+- Earnouts acceptable if metrics are founder-controllable
+- 2-3 year retention expectations are fine` : ""}
+${extractedEnergy.level !== null && extractedEnergy.level >= 9 ? `
+🚀 HIGH ENERGY (${extractedEnergy.level}/10) - Founder is engaged, flexible on structure
+- All deal structures viable including PE rollups
+- Equity rollovers attractive (founder sees upside)
+- Operational leadership roles post-acquisition acceptable
+- Can negotiate for growth-tied earnouts` : ""}
 
 === BUYER CATEGORY ===
 Category: ${buyerCategoryName}

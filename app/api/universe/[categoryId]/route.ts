@@ -382,15 +382,19 @@ function generateContextualDeepDive(
   intakeContext: Record<string, string>,
   founderContext: any
 ) {
-  const businessModel = intakeContext["business-model"] || "";
-  const traction = intakeContext["traction-metrics"] || "";
-  const competitive = intakeContext["competitive-position"] || "";
-  const uniqueAssets = intakeContext["unique-assets"] || "";
-  const constraint = intakeContext["biggest-constraint"] || "";
+  // NEW fields FIRST, then legacy fallbacks (order matters for the new intake flow!)
+  const businessModel = intakeContext["company-description"] || intakeContext["business-model"] || "";
+  const financialProfile = intakeContext["financial-profile"] || "";
+  const traction = financialProfile || intakeContext["traction-metrics"] || "";
+  const defensibility = intakeContext["defensibility"] || "";
+  const competitive = defensibility || intakeContext["competitive-position"] || "";
+  const uniqueAssets = defensibility || intakeContext["unique-assets"] || "";
+  const geographyAndMarket = intakeContext["geography-and-market"] || "";
+  const constraint = intakeContext["why-exit-now"] || intakeContext["biggest-constraint"] || "";
   const timeline = intakeContext["exit-timeline"] || "";
   const dealPrefs = intakeContext["deal-preferences"] || "";
   const dealBreakers = intakeContext["deal-breakers"] || "";
-  const ecosystem = intakeContext["ecosystem-peers"] || "";
+  const ecosystem = geographyAndMarket || intakeContext["ecosystem-peers"] || "";
 
   // Detect sector for sector-specific content
   const combined = (businessModel + traction + competitive).toLowerCase();

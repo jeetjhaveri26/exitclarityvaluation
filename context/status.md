@@ -75,6 +75,54 @@ The core ExitClarity flow is implemented and functional:
 
 ---
 
+## Recent Changes (2026-02-01)
+
+### Frontend Design System Overhaul
+
+**Adopted Anthropic Frontend Design Skill:**
+- Initial implementation: "Refined Luxury Editorial" (dark slate, amber accents, Playfair Display)
+- **PIVOTED** to "Minimalist, Authoritative, Edgy" based on user feedback
+- Created `/context/SKILL_FRONTEND_DESIGN.md` documenting the design skill
+
+**Current Design Direction: Minimalist/Authoritative**
+- Reference: Bloomberg Terminal meets The Economist
+- White backgrounds, near-black typography
+- No rounded corners, no gradients, no decoration
+- Sharp, confident simplicity
+
+**Typography:**
+- Inter (sans-serif) for all text - clean, confident, no decoration
+- JetBrains Mono for metrics/data
+- Removed Playfair Display serif
+
+**Color Palette:**
+- Pure white background
+- Near-black (#171717) for text and primary actions
+- Neutral grays for hierarchy
+- Semantic colors only for fit scores (emerald/blue/gray)
+- No accent colors (removed amber)
+
+**Updated Files:**
+- `app/globals.css` - Simplified design system, neutral palette, sharp components
+- `app/page.tsx` - Minimalist landing page with numbered sections, black buttons
+- `tailwind.config.ts` - Simplified font families, removed amber colors, removed display font
+
+**Custom CSS Components:**
+- `.ec-card` - Sharp card style (no rounded corners)
+- `.ec-btn-primary` - Solid black button
+- `.ec-btn-secondary` - Outline button
+- `.ec-badge-strong/good/exploratory` - Fit score badges (minimal)
+- `.ec-section-label` - Uppercase tracking labels
+- `.ec-insight-card` - Left-border accent cards
+- `.ec-divider` - Simple 1px lines
+
+**Animations:**
+- `animate-fade-in` - Basic fade (faster: 0.4s)
+- `animate-fade-in-up` - Fade with upward motion (0.5s)
+- `animate-delay-100` through `500` - Staggered timing
+
+---
+
 ## Dependencies Status
 
 | Package | Version | Status |
@@ -125,4 +173,4 @@ Required env vars:
 
 ---
 
-*Last updated: 2026-01-31*
+*Last updated: 2026-02-01*

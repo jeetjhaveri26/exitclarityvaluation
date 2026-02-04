@@ -6,24 +6,31 @@ import {
   generateBuyerCategoriesWithAI,
   transformAICategoriesToDB,
   shouldUseAI,
+  enrichCategoriesWithCrunchbase,
 } from "@/lib/ai-service";
 
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
 
 export async function POST(req: Request) {
+  console.log("[Rationale Confirm] Starting POST request");
+  const startTime = Date.now();
+
   try {
     const session = await getServerSession(authOptions);
 
     if (!session?.user) {
+      console.log("[Rationale Confirm] Unauthorized - no session");
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await req.json();
     const { confirmed, userEdits } = body;
+    console.log("[Rationale Confirm] Received:", { confirmed, hasUserEdits: !!userEdits });
 
     // In dev mode without database, return mock success
     if (isDev && !useDatabase) {
+      console.log("[Rationale Confirm] Dev mode without DB - returning mock success");
       return NextResponse.json({ success: true });
     }
 
@@ -35,8 +42,10 @@ export async function POST(req: Request) {
         intakeResponses: true,
       },
     });
+    console.log("[Rationale Confirm] Company found:", company?.name || "none");
 
     if (!company || !company.acquisitionRationale) {
+      console.log("[Rationale Confirm] No rationale found");
       return NextResponse.json(
         { error: "No rationale found. Please complete intake first." },
         { status: 404 }
@@ -59,59 +68,81 @@ export async function POST(req: Request) {
         acc[response.questionId] = response.responseText;
         return acc;
       }, {} as Record<string, string>);
+      console.log("[Rationale Confirm] Intake context keys:", Object.keys(intakeContext));
 
       // Try AI generation first, fall back to rule-based
       let categories: BuyerCategoryData[];
 
       if (shouldUseAI()) {
-        console.log("Using AI generation for buyer categories...");
+        console.log("[Rationale Confirm] Using AI generation for buyer categories...");
         const aiCategories = await generateBuyerCategoriesWithAI(
           company.name,
           intakeContext
         );
 
         if (aiCategories && aiCategories.length > 0) {
-          console.log(`AI generated ${aiCategories.length} buyer categories`);
+          console.log(`[Rationale Confirm] AI generated ${aiCategories.length} buyer categories`);
           categories = transformAICategoriesToDB(aiCategories);
+          console.log("[Rationale Confirm] Transformed to DB format, count:", categories.length);
         } else {
-          console.log("AI generation failed, falling back to rule-based");
+          console.log("[Rationale Confirm] AI generation failed or returned 0 categories, falling back to rule-based");
           categories = generateBuyerCategories(
             company.name,
             intakeContext,
             userEdits || company.acquisitionRationale.rationaleText
           );
+          console.log("[Rationale Confirm] Rule-based generated:", categories.length, "categories");
         }
       } else {
-        console.log("AI not enabled, using rule-based generation");
+        console.log("[Rationale Confirm] AI not enabled, using rule-based generation");
         categories = generateBuyerCategories(
           company.name,
           intakeContext,
           userEdits || company.acquisitionRationale.rationaleText
         );
+        console.log("[Rationale Confirm] Rule-based generated:", categories.length, "categories");
       }
 
+      // Sanity check - if still no categories, something is wrong
+      if (categories.length === 0) {
+        console.error("[Rationale Confirm] CRITICAL: No buyer categories generated! This should not happen.");
+      }
+
+      // Enrich with Crunchbase M&A verification (if API key configured)
+      // This validates buyer M&A activity and adds verified/unverified flags
+      console.log("[Rationale Confirm] Enriching buyer categories with Crunchbase data...");
+      categories = await enrichCategoriesWithCrunchbase(categories);
+      console.log("[Rationale Confirm] Enrichment complete, categories:", categories.length);
+
       // Delete existing categories and create new ones
+      console.log("[Rationale Confirm] Deleting existing categories...");
       await prisma.buyerCategory.deleteMany({
         where: { companyId: company.id },
       });
 
+      console.log("[Rationale Confirm] Creating new categories...");
       await prisma.buyerCategory.createMany({
         data: categories.map(cat => ({
           companyId: company.id,
           ...cat,
         })),
       });
+      console.log("[Rationale Confirm] Categories created successfully");
 
       // Update company step
       await prisma.company.update({
         where: { id: company.id },
         data: { currentStep: "universe" },
       });
+      console.log("[Rationale Confirm] Company step updated to universe");
     }
 
+    const duration = Date.now() - startTime;
+    console.log(`[Rationale Confirm] Success in ${duration}ms`);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("[Rationale Confirm] Error:", error);
+    const duration = Date.now() - startTime;
+    console.error(`[Rationale Confirm] Error after ${duration}ms:`, error);
     return NextResponse.json(
       { error: "Failed to confirm rationale", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
@@ -138,17 +169,29 @@ function generateBuyerCategories(
 ): BuyerCategoryData[] {
   const categories: BuyerCategoryData[] = [];
 
-  const businessModel = ctx["business-model"] || "";
-  const customers = ctx["target-customers"] || "";
-  const traction = ctx["traction-metrics"] || "";
-  const competitive = ctx["competitive-position"] || "";
-  const uniqueAssets = ctx["unique-assets"] || "";
-  const constraint = ctx["biggest-constraint"] || "";
-  const ecosystem = ctx["ecosystem-peers"] || "";
-  const warmBuyers = ctx["warm-buyers"] || "";
+  // NEW field IDs (from redesigned intake)
+  const companyDescription = ctx["company-description"] || "";
+  const financialProfile = ctx["financial-profile"] || "";
+  const geographyMarket = ctx["geography-and-market"] || "";
+  const defensibility = ctx["defensibility"] || "";
+  const whyExitNow = ctx["why-exit-now"] || "";
+  const arrRevenue = ctx["arr-revenue"] || "";
+
+  // LEGACY field IDs (for backward compatibility)
+  const businessModel = ctx["business-model"] || companyDescription;
+  const customers = ctx["target-customers"] || companyDescription;
+  const traction = ctx["traction-metrics"] || `${arrRevenue} ${financialProfile}`;
+  const competitive = ctx["competitive-position"] || geographyMarket;
+  const uniqueAssets = ctx["unique-assets"] || defensibility;
+  const constraint = ctx["biggest-constraint"] || whyExitNow;
+  const ecosystem = ctx["ecosystem-peers"] || companyDescription;
+  const warmBuyers = ctx["warm-buyers"] || whyExitNow;
   const inbound = ctx["inbound-interest"] || "";
 
-  const combined = `${businessModel} ${customers} ${traction} ${competitive} ${uniqueAssets} ${constraint} ${ecosystem} ${warmBuyers}`.toLowerCase();
+  // Combine all available context for sector detection
+  const combined = `${companyDescription} ${financialProfile} ${geographyMarket} ${defensibility} ${whyExitNow} ${businessModel} ${customers} ${traction} ${competitive} ${uniqueAssets} ${constraint} ${ecosystem} ${warmBuyers}`.toLowerCase();
+
+  console.log("[generateBuyerCategories] Combined context length:", combined.length);
 
   // Extract key metrics for visceral descriptions
   const metrics = extractMetrics(traction);
@@ -463,13 +506,96 @@ function generateBuyerCategories(
     }
   }
 
-  // Ensure at least 3 categories - but only add if we have meaningful data
-  // Don't add generic placeholder categories
+  // Ensure we have at least some categories
+  // If we have 0 categories, we need to add generic ones as a fallback
+  if (categories.length === 0) {
+    console.log("[generateBuyerCategories] No sector-specific categories detected, adding generic fallback");
+
+    // Add generic categories based on what we can infer
+    const hasRevenue = combined.includes("arr") || combined.includes("revenue") || combined.includes("$");
+    const isB2B = combined.includes("enterprise") || combined.includes("b2b") || combined.includes("platform") || combined.includes("bank") || combined.includes("company");
+    const isSaaS = combined.includes("saas") || combined.includes("subscription") || combined.includes("software");
+
+    if (isB2B || isSaaS) {
+      categories.push({
+        name: "Platform Vendors",
+        description: `Companies that serve your same customers and could embed your capability into their existing offering.`,
+        fitScore: 70,
+        fitReasoning: `${companyName} could be a feature within a larger platform, instantly accessing their customer base.`,
+        strengths: [
+          "Access to platform's existing customer base",
+          "Technical team and infrastructure",
+          "Go-to-market resources",
+        ],
+        gaps: [
+          "May have specific integration requirements",
+          "Valuation tied to strategic fit",
+          "Longer due diligence process",
+        ],
+        exampleBuyers: [
+          { name: "Industry platform leaders", rationale: "Adding capabilities to expand wallet share" },
+          { name: "Adjacent SaaS vendors", rationale: "Building comprehensive solution" },
+        ],
+        archetypeId: "capability-unlock",
+        qualifierIds: [],
+      });
+    }
+
+    if (hasRevenue) {
+      categories.push({
+        name: "PE-Backed Platforms",
+        description: `Private equity portfolio companies in your space executing buy-and-build strategies.`,
+        fitScore: 65,
+        fitReasoning: `PE platforms are consolidating point solutions. Your revenue adds to their base and creates cross-sell opportunities.`,
+        strengths: [
+          "Revenue contribution to platform",
+          "Customer relationships that expand TAM",
+          "Team can operate within platform structure",
+        ],
+        gaps: [
+          "Valuation based on revenue multiple with adjustments",
+          "Earnouts common to bridge gaps",
+          "Operations may be standardized post-acquisition",
+        ],
+        exampleBuyers: [
+          { name: "Sector-focused PE platform", rationale: "Consolidating your vertical" },
+          { name: "Growth equity platform", rationale: "Scaling through tuck-ins" },
+        ],
+        archetypeId: "merge-to-scale",
+        qualifierIds: [],
+      });
+    }
+
+    // Add at least one generic strategic category
+    categories.push({
+      name: "Strategic Acquirers",
+      description: `Larger companies in adjacent or same market looking to acquire technology, talent, or market position.`,
+      fitScore: 60,
+      fitReasoning: `Strategic buyers acquire to accelerate their roadmap. ${companyName} could fill a gap they'd otherwise need to build.`,
+      strengths: [
+        "Technology or capability that fills a gap",
+        "Customer relationships",
+        "Team expertise",
+      ],
+      gaps: [
+        "Integration complexity",
+        "Cultural fit considerations",
+        "Longer evaluation timeline",
+      ],
+      exampleBuyers: [
+        { name: "Identify through research", rationale: "Map companies with adjacent products or same customers" },
+      ],
+      archetypeId: "capability-unlock",
+      qualifierIds: [],
+    });
+  }
+
+  // Ensure at least 3 categories if we have some but not enough
   if (categories.length < 3 && categories.length > 0) {
     // Only add a supplementary category if we have real insight
     // Check if there's ecosystem data we haven't used
-    const ecosystemData = ctx["ecosystem-peers"] || "";
-    const warmBuyersData = ctx["warm-buyers"] || "";
+    const ecosystemData = ctx["ecosystem-peers"] || companyDescription;
+    const warmBuyersData = ctx["warm-buyers"] || whyExitNow;
 
     if (ecosystemData.length > 50 || warmBuyersData.length > 50) {
       // We have data to work with - create a "Further Research" category

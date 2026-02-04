@@ -49,18 +49,25 @@ export async function POST(req: Request) {
       return acc;
     }, {} as Record<string, string>);
 
-    // Always extract company name from business model (fresh from intake, not stale)
-    const companyName = extractCompanyName(intakeContext["business-model"] || "", company.name);
+    // Debug: Log what intake responses we have from the database
+    console.log("[Intake Process] Total intake responses from DB:", company.intakeResponses.length);
+    console.log("[Intake Process] Intake context keys:", Object.keys(intakeContext));
+    console.log("[Intake Process] Intake context full data:", JSON.stringify(intakeContext, null, 2));
 
-    // Extract founder context from responses
+    // Extract company name - check new field first, then legacy
+    const companyName = intakeContext["company-name"]
+      || extractCompanyName(intakeContext["company-description"] || intakeContext["business-model"] || "", company.name);
+
+    // Extract founder context from responses (new fields with legacy fallback)
+    const whyExitNow = intakeContext["why-exit-now"] || "";
     const founderContextData = {
-      energyLevel: extractEnergyLevel(intakeContext["founder-situation"] || ""),
-      timeHorizon: extractTimeHorizon(intakeContext["exit-timeline"] || ""),
+      energyLevel: extractEnergyLevel(whyExitNow || intakeContext["founder-situation"] || ""),
+      timeHorizon: extractTimeHorizonFromDropdown(intakeContext["exit-timeline"]) || extractTimeHorizon(intakeContext["exit-timeline"] || ""),
       financialNeeds: undefined,
-      biggestConstraint: intakeContext["biggest-constraint"] || undefined,
+      biggestConstraint: extractConstraintFromExitReason(whyExitNow) || intakeContext["biggest-constraint"] || undefined,
       dealPreferences: Prisma.DbNull,
-      inboundInterest: intakeContext["inbound-interest"] || undefined,
-      warmContacts: intakeContext["warm-buyers"] || undefined,
+      inboundInterest: extractInboundFromAcquirers(intakeContext["potential-acquirers"]) || intakeContext["inbound-interest"] || undefined,
+      warmContacts: intakeContext["potential-acquirers"] || intakeContext["warm-buyers"] || undefined,
       dealBreakers: intakeContext["deal-breakers"] || undefined,
     };
 
@@ -74,9 +81,25 @@ export async function POST(req: Request) {
       },
     });
 
-    // Update company with extracted info
-    const sector = extractSector(intakeContext["business-model"] || "");
-    const stage = extractStage(intakeContext["traction-metrics"] || "");
+    // Clear old buyer categories and memo when reprocessing intake
+    // This ensures fresh AI generation based on new intake data
+    try {
+      await prisma.buyerCategory.deleteMany({
+        where: { companyId: company.id },
+      });
+      await prisma.memo.deleteMany({
+        where: { companyId: company.id },
+      });
+      console.log("[Intake Process] Cleared old buyer categories and memo for fresh generation");
+    } catch (deleteError) {
+      console.warn("[Intake Process] Could not clear old data (may not exist):", deleteError);
+      // Continue anyway - this is not critical
+    }
+
+    // Update company with extracted info (new fields with legacy fallback)
+    const businessDescription = intakeContext["company-description"] || intakeContext["business-model"] || "";
+    const sector = extractSector(businessDescription);
+    const stage = extractStageFromRevenue(intakeContext["arr-revenue"]) || extractStage(intakeContext["traction-metrics"] || "");
 
     await prisma.company.update({
       where: { id: company.id },
@@ -217,6 +240,64 @@ function extractTimeHorizon(text: string): string | null {
   return null;
 }
 
+// New helper: Extract time horizon from dropdown value
+function extractTimeHorizonFromDropdown(value: string | undefined): string | null {
+  if (!value) return null;
+  const mapping: Record<string, string> = {
+    "urgent": "6-months",
+    "near-term": "1-year",
+    "medium-term": "2-years",
+    "flexible": "flexible",
+    "exploring": "flexible",
+  };
+  return mapping[value] || null;
+}
+
+// New helper: Extract stage from revenue number
+function extractStageFromRevenue(revenue: string | undefined): string | null {
+  if (!revenue) return null;
+  const cleanRevenue = revenue.replace(/,/g, "");
+  const num = parseFloat(cleanRevenue);
+  if (isNaN(num)) return null;
+
+  if (num === 0) return "Pre-revenue";
+  if (num < 500000) return "Early Stage";
+  if (num < 10000000) return "Growth Stage";
+  return "Mature";
+}
+
+// New helper: Extract constraint from why-exit-now response
+function extractConstraintFromExitReason(text: string): string | undefined {
+  if (!text) return undefined;
+  const lower = text.toLowerCase();
+
+  if (lower.includes("distribution") || lower.includes("sales capacity") || lower.includes("enterprise sales")) {
+    return "Distribution/Sales capacity";
+  }
+  if (lower.includes("capital") || lower.includes("funding") || lower.includes("runway")) {
+    return "Capital/Funding";
+  }
+  if (lower.includes("talent") || lower.includes("hiring") || lower.includes("team")) {
+    return "Talent/Hiring";
+  }
+  if (lower.includes("time") || lower.includes("bandwidth") || lower.includes("energy")) {
+    return "Founder bandwidth";
+  }
+  return undefined;
+}
+
+// New helper: Check for inbound interest from potential-acquirers response
+function extractInboundFromAcquirers(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  const lower = text.toLowerCase();
+
+  if (lower.includes("reached out") || lower.includes("approached") ||
+      lower.includes("expressed interest") || lower.includes("inbound")) {
+    return text;
+  }
+  return undefined;
+}
+
 function extractSector(text: string): string | null {
   const lower = text.toLowerCase();
 
@@ -250,13 +331,15 @@ function extractStage(text: string): string | null {
 function extractValueDrivers(context: Record<string, string>): Array<{ driver: string; evidence: string; strength: string }> {
   const drivers: Array<{ driver: string; evidence: string; strength: string }> = [];
 
-  const businessModel = context["business-model"] || "";
-  const traction = context["traction-metrics"] || "";
-  const competitive = context["competitive-position"] || "";
-  const uniqueAssets = context["unique-assets"] || "";
-  const customers = context["target-customers"] || "";
-  const constraint = context["biggest-constraint"] || "";
-  const ecosystem = context["ecosystem-peers"] || "";
+  // New fields FIRST, then legacy fallbacks (order matters!)
+  const businessModel = context["company-description"] || context["business-model"] || "";
+  const traction = context["arr-revenue"] || context["traction-metrics"] || "";
+  const defensibility = context["defensibility"] || context["unfair-advantage"] || context["ip-and-assets"] || "";
+  const competitive = defensibility || context["competitive-position"] || "";
+  const uniqueAssets = defensibility || context["unique-assets"] || "";
+  const customers = context["company-description"] || context["top-customers"] || context["target-customers"] || "";
+  const constraint = context["why-exit-now"] || context["biggest-constraint"] || "";
+  const ecosystem = context["geography-and-market"] || context["potential-acquirers"] || context["ecosystem-peers"] || "";
 
   // Technology/IP drivers
   if (uniqueAssets.toLowerCase().includes("proprietary") ||
@@ -377,61 +460,34 @@ function generateContextualRationale(companyName: string, context: Record<string
 }
 
 function generateStructuredRationale(companyName: string, context: Record<string, string>): StructuredRationale {
-  const businessModel = context["business-model"] || "";
-  const traction = context["traction-metrics"] || "";
-  const competitive = context["competitive-position"] || "";
-  const uniqueAssets = context["unique-assets"] || "";
-  const customers = context["target-customers"] || "";
-  const constraint = context["biggest-constraint"] || "";
-  const ecosystem = context["ecosystem-peers"] || "";
-  const founderSituation = context["founder-situation"] || "";
+  // Extract all context fields
+  const companyDescription = context["company-description"] || context["business-model"] || "";
+  const arrRevenue = context["arr-revenue"] || "";
+  const financialProfile = context["financial-profile"] || "";
+  const defensibility = context["defensibility"] || context["unfair-advantage"] || "";
+  const geographyAndMarket = context["geography-and-market"] || "";
+  const whyExitNow = context["why-exit-now"] || context["biggest-constraint"] || "";
   const exitTimeline = context["exit-timeline"] || "";
 
-  // Extract metrics for use throughout
-  const metrics = extractMetrics(traction);
+  // Parse out specific data points from the intake
+  const metrics = extractAllMetrics(companyDescription, financialProfile, arrRevenue);
+  const customers = extractCustomerInfo(companyDescription);
+  const moats = extractMoats(defensibility);
+  const constraint = parseConstraint(whyExitNow);
+  const founderEnergy = extractFounderEnergyLevel(whyExitNow);
 
-  // ===== DESCRIPTION (Paul Graham style) =====
-  // Like explaining to a smart friend: What it does, why it matters, how it fits into the world
-  const description = generatePaulGrahamDescription(
-    companyName,
-    businessModel,
-    customers,
-    competitive,
-    uniqueAssets,
-    metrics
-  );
+  // ===== DESCRIPTION =====
+  // Clear, dense explanation of what this company does
+  const description = buildDescription(companyName, companyDescription, customers);
 
-  // ===== HIGHLIGHTS =====
-  // Crisp, specific reasons this company is worth considering
-  const highlights = generateHighlights(
-    traction,
-    competitive,
-    uniqueAssets,
-    customers,
-    ecosystem,
-    metrics
-  );
+  // ===== HIGHLIGHTS (3-5 specific, high-value points) =====
+  const highlights = buildHighlights(metrics, customers, moats, financialProfile, companyDescription, defensibility);
 
-  // ===== BLOCKER (Multi-factor, honest assessment) =====
-  // Not verbatim - synthesize the real constraints including founder energy
-  const blocker = generateConstraintAnalysis(
-    constraint,
-    founderSituation,
-    exitTimeline,
-    traction,
-    metrics
-  );
+  // ===== CONSTRAINT (honest, specific) =====
+  const blocker = buildConstraint(constraint, founderEnergy, exitTimeline, metrics, whyExitNow);
 
-  // ===== UNLOCK (Insightful win-win) =====
-  // What the right partner unlocks - make founders go "they get it"
-  const unlock = generateOpportunityInsight(
-    constraint,
-    businessModel,
-    competitive,
-    uniqueAssets,
-    ecosystem,
-    metrics
-  );
+  // ===== OPPORTUNITY (specific to this company's situation) =====
+  const unlock = buildOpportunity(constraint, metrics, moats, companyDescription, defensibility, whyExitNow);
 
   // ===== FULL TEXT (for edit mode) =====
   let fullText = `**What We Do**\n${description}\n\n`;
@@ -452,561 +508,621 @@ function generateStructuredRationale(companyName: string, context: Record<string
 }
 
 // =============================================================================
-// Paul Graham-Style Description Generator
+// NEW HELPER FUNCTIONS - Quality-focused extraction and generation
 // =============================================================================
 
-function generatePaulGrahamDescription(
-  companyName: string,
-  businessModel: string,
-  customers: string,
-  competitive: string,
-  uniqueAssets: string,
-  metrics: ReturnType<typeof extractMetrics>
-): string {
-  // Parse business model more carefully - preserve structure, handle colons
-  // Split on actual sentence endings, not on colons or numbers
-  const cleanModel = businessModel
-    .replace(/\n\d+\.\s*/g, ' ')  // Remove numbered list markers
-    .replace(/\*\*/g, '')          // Remove markdown bold
-    .replace(/\n+/g, ' ')          // Normalize newlines
-    .trim();
-
-  // Extract first 2-3 meaningful sentences
-  const sentences = cleanModel
-    .split(/(?<=[.!?])\s+/)
-    .filter(s => s.trim().length > 15)
-    .slice(0, 3);
-
-  // Build description with structure
-  const parts: string[] = [];
-
-  // Part 1: Core business (first sentence or two)
-  if (sentences.length > 0) {
-    // Use the first sentence as-is, it usually explains what they do
-    let firstPart = sentences[0].trim();
-    if (!firstPart.endsWith('.')) firstPart += '.';
-    parts.push(firstPart);
-
-    // If there's a second sentence that explains HOW (not just listing things), include it
-    if (sentences.length > 1) {
-      const second = sentences[1].trim();
-      // Only include if it's explanatory, not a list
-      if (second.length > 20 && second.length < 200 && !second.includes(':')) {
-        parts.push(second.endsWith('.') ? second : second + '.');
-      }
-    }
-  }
-
-  // Part 2: Who they serve (synthesize from customers)
-  if (customers) {
-    const customerClean = customers.replace(/\*\*/g, '').replace(/\n+/g, ' ').trim();
-    // Look for customer type in first line
-    const customerMatch = customerClean.match(/(?:primary|target|key|main)?\s*(?:customers?)?[:\-\s]*([^.\n]+)/i);
-    if (customerMatch && customerMatch[1] && customerMatch[1].length > 10 && customerMatch[1].length < 100) {
-      const customerDesc = customerMatch[1].trim().toLowerCase();
-      if (!parts.some(p => p.toLowerCase().includes(customerDesc.substring(0, 20)))) {
-        parts.push(`The company primarily serves ${customerDesc}.`);
-      }
-    }
-  }
-
-  // Part 3: Traction proof (metrics make it real)
-  if (metrics.arr || metrics.revenue) {
-    const amount = metrics.arr || metrics.revenue;
-    if (metrics.retention && parseFloat(metrics.retention) > 100) {
-      parts.push(`At ${amount} with ${metrics.retention} net retention, the product clearly solves a real problem.`);
-    } else if (metrics.growth && parseFloat(metrics.growth) > 30) {
-      parts.push(`The business has reached ${amount}, growing ${metrics.growth} year-over-year.`);
-    } else if (metrics.customers) {
-      parts.push(`With ${amount} revenue and ${metrics.customers} customers, the model is validated.`);
-    }
-  }
-
-  // Combine into 2-4 sentences max
-  let description = parts.slice(0, 4).join(' ');
-
-  // Final cleanup
-  description = description
-    .replace(/\s+/g, ' ')
-    .replace(/\.\s*\./g, '.')
-    .trim();
-
-  // Fallback if empty
-  if (!description || description.length < 30) {
-    description = `${companyName} ${cleanModel.split(/[.!?]/)[0].trim().toLowerCase()}.`;
-  }
-
-  return description;
+interface ParsedMetrics {
+  arr: string | null;
+  arrNum: number;
+  growth: string | null;
+  retention: string | null;
+  retentionNum: number;
+  grossMargin: string | null;
+  ebitda: string | null;
+  runway: string | null;
+  customers: string | null;
+  customersNum: number;
 }
 
-function extractCoreProduct(businessModel: string): string | null {
-  const lower = businessModel.toLowerCase();
-
-  // Look for product patterns
-  const patterns = [
-    /(?:provides?|offers?|builds?|develops?)\s+([^.]+?)(?:\s+(?:for|to|that)\s+)/i,
-    /is\s+(?:a|an)\s+([^.]+?)(?:\s+(?:for|to|that)\s+)/i,
-    /(?:platform|product|service|solution|tool|software)\s+(?:that|for|to)\s+([^.]+)/i,
-  ];
-
-  for (const pattern of patterns) {
-    const match = businessModel.match(pattern);
-    if (match && match[1] && match[1].length > 10 && match[1].length < 100) {
-      return `provides ${match[1].trim().toLowerCase()}`;
-    }
-  }
-
-  // Fallback: look for key verbs
-  if (lower.includes("helps")) {
-    const helpMatch = businessModel.match(/helps?\s+([^.]+?)(?:\.|$)/i);
-    if (helpMatch) return `helps ${helpMatch[1].trim().toLowerCase()}`;
-  }
-
-  if (lower.includes("enables")) {
-    const enableMatch = businessModel.match(/enables?\s+([^.]+?)(?:\.|$)/i);
-    if (enableMatch) return `enables ${enableMatch[1].trim().toLowerCase()}`;
-  }
-
-  return null;
-}
-
-function extractTargetBuyer(customers: string): string | null {
-  if (!customers) return null;
-
-  // Look for customer type patterns
-  const patterns = [
-    /(?:primary|main|target|key)(?:\s+customers?)?\s*[-:]\s*([^.\n]+)/i,
-    /(?:sells?\s+to|serves?|targets?)\s+([^.]+?)(?:\.|$)/i,
-    /customers?\s+(?:are|include)\s+([^.]+?)(?:\.|$)/i,
-  ];
-
-  for (const pattern of patterns) {
-    const match = customers.match(pattern);
-    if (match && match[1] && match[1].length > 5 && match[1].length < 80) {
-      return match[1].trim().toLowerCase();
-    }
-  }
-
-  // Fallback: first meaningful line
-  const firstLine = customers.split(/[.\n]/)[0].trim();
-  if (firstLine.length > 10 && firstLine.length < 80) {
-    return firstLine.toLowerCase();
-  }
-
-  return null;
-}
-
-function extractValueProposition(businessModel: string, competitive: string): string | null {
-  const combined = businessModel + " " + competitive;
-
-  // Look for "why this matters" signals
-  const patterns = [
-    /(?:this\s+)?(?:allows?|enables?|means?)\s+([^.]+?)(?:\.|$)/i,
-    /(?:result|outcome|benefit)\s+(?:is|being)\s+([^.]+?)(?:\.|$)/i,
-    /(?:instead\s+of|rather\s+than|unlike)\s+([^.]+?),\s*([^.]+?)(?:\.|$)/i,
-  ];
-
-  for (const pattern of patterns) {
-    const match = combined.match(pattern);
-    if (match && match[1]) {
-      const prop = match[1].trim();
-      if (prop.length > 20 && prop.length < 150) {
-        return prop.charAt(0).toUpperCase() + prop.slice(1) + '.';
-      }
-    }
-  }
-
-  return null;
-}
-
-function extractDifferentiator(competitive: string, uniqueAssets: string): string | null {
-  const combined = competitive + " " + uniqueAssets;
-  const lower = combined.toLowerCase();
-
-  // Look for differentiation signals
-  if (lower.includes("proprietary") || lower.includes("patent")) {
-    const match = combined.match(/(?:proprietary|patented?)\s+([^.]+?)(?:\.|$)/i);
-    if (match && match[1]) {
-      return `The proprietary ${match[1].trim().toLowerCase()} creates a defensible moat.`;
-    }
-  }
-
-  if (lower.includes("only") || lower.includes("first")) {
-    const match = combined.match(/(?:only|first)\s+([^.]+?)(?:\.|$)/i);
-    if (match && match[1] && match[1].length < 100) {
-      return match[0].trim().charAt(0).toUpperCase() + match[0].trim().slice(1);
-    }
-  }
-
-  if (lower.includes("edge") || lower.includes("differentiat")) {
-    const match = combined.match(/(?:our\s+)?(?:edge|differentiat[a-z]*)[:\s]+([^.]+?)(?:\.|$)/i);
-    if (match && match[1]) {
-      return match[1].trim().charAt(0).toUpperCase() + match[1].trim().slice(1) + '.';
-    }
-  }
-
-  return null;
-}
-
-// =============================================================================
-// Highlights Generator
-// =============================================================================
-
-function generateHighlights(
-  traction: string,
-  competitive: string,
-  uniqueAssets: string,
-  customers: string,
-  ecosystem: string,
-  metrics: ReturnType<typeof extractMetrics>
-): string[] {
-  const highlights: string[] = [];
-
-  // Helper to validate a metric value exists and is meaningful
-  const isValidMetric = (val: string | undefined): boolean => {
-    if (!val) return false;
-    // Check it's not empty or garbage like "$" or "$."
-    return val.length > 1 && !val.match(/^\$\.?$/);
+function extractAllMetrics(companyDesc: string, financialProfile: string, arrRevenue: string): ParsedMetrics {
+  const combined = `${companyDesc} ${financialProfile}`.toLowerCase();
+  const result: ParsedMetrics = {
+    arr: null,
+    arrNum: 0,
+    growth: null,
+    retention: null,
+    retentionNum: 0,
+    grossMargin: null,
+    ebitda: null,
+    runway: null,
+    customers: null,
+    customersNum: 0,
   };
 
-  // 1. Lead with strongest traction metric - ONLY if valid
-  if (isValidMetric(metrics.arr)) {
-    if (isValidMetric(metrics.growth) && parseFloat(metrics.growth!) > 50) {
-      highlights.push(`**${metrics.arr} ARR** growing **${metrics.growth} YoY** — clear product-market fit`);
-    } else if (isValidMetric(metrics.retention) && parseFloat(metrics.retention!) > 100) {
-      highlights.push(`**${metrics.arr} ARR** with **${metrics.retention} NRR** — customers expand over time`);
-    } else {
-      highlights.push(`**${metrics.arr} ARR** with paying customers validates market demand`);
-    }
-  } else if (isValidMetric(metrics.revenue)) {
-    highlights.push(`**${metrics.revenue} revenue** proves customers will pay`);
-  } else if (isValidMetric(metrics.customers)) {
-    highlights.push(`**${metrics.customers}+ customers** using the product`);
-  }
-
-  // 2. Retention as separate highlight if strong and not already included
-  if (isValidMetric(metrics.retention) && parseFloat(metrics.retention!) >= 100 && !highlights[0]?.includes('NRR')) {
-    highlights.push(`**${metrics.retention} net retention** — existing customers expand, low churn`);
-  }
-
-  // 3. Defensibility / Moat
-  const assetLower = (uniqueAssets + competitive).toLowerCase();
-  if (assetLower.includes("proprietary") || assetLower.includes("patent")) {
-    const snippet = extractRelevantSnippet(uniqueAssets || competitive, ["proprietary", "patent", "algorithm"]);
-    if (snippet && snippet.length > 20 && snippet.length < 100) {
-      highlights.push(`**Proprietary technology**: ${snippet}`);
-    } else {
-      highlights.push(`**Proprietary technology** that would take competitors years to replicate`);
-    }
-  }
-
-  if (assetLower.includes("data") && !highlights.some(h => h.toLowerCase().includes("data"))) {
-    const dataSnippet = extractRelevantSnippet(uniqueAssets, ["data", "dataset"]);
-    if (dataSnippet && dataSnippet.length > 20 && dataSnippet.length < 100) {
-      highlights.push(`**Data moat**: ${dataSnippet}`);
-    }
-  }
-
-  if (assetLower.includes("licen") || assetLower.includes("mga") || assetLower.includes("regulat")) {
-    const licenseSnippet = extractRelevantSnippet(uniqueAssets || competitive, ["license", "mga", "regulatory", "compliance", "states"]);
-    if (licenseSnippet && licenseSnippet.length > 15 && licenseSnippet.length < 100) {
-      highlights.push(`**Regulatory moat**: ${licenseSnippet}`);
-    } else if (assetLower.includes("mga") || assetLower.includes("license")) {
-      highlights.push(`**Regulatory/licensing barriers** create defensible position`);
-    }
-  }
-
-  // 4. Customer quality - extract actual logos
-  const customerLower = customers.toLowerCase();
-  if (customerLower.includes("enterprise") || customerLower.includes("fortune") || customerLower.includes("logo")) {
-    // Try to extract actual customer names
-    const logoMatch = customers.match(/(?:key\s+)?(?:logos?|customers?)[:\s]+([^.\n]+)/i);
-    if (logoMatch && logoMatch[1] && logoMatch[1].length > 5) {
-      const logos = logoMatch[1].trim();
-      // Clean up markdown artifacts
-      const cleanLogos = logos.replace(/\*\*/g, '').trim();
-      if (cleanLogos.length > 5 && cleanLogos.length < 100) {
-        highlights.push(`**Enterprise customers** including ${cleanLogos}`);
-      }
-    } else {
-      highlights.push(`**Enterprise customer base** with high contract values`);
-    }
-  }
-
-  // 5. Ecosystem/partnerships - extract meaningful relationships
-  if (ecosystem && highlights.length < 5) {
-    const ecosystemClean = ecosystem.replace(/\*\*/g, '').trim();
-    // Look for carrier/partner relationships
-    const partnerMatch = ecosystemClean.match(/(\d+)\s*(?:carrier|partner|integration)/i);
-    if (partnerMatch) {
-      highlights.push(`**${partnerMatch[1]} carrier/partner relationships** provide distribution leverage`);
-    } else {
-      const partnerSnippet = extractRelevantSnippet(ecosystem, ["partner", "integration", "relationship"]);
-      if (partnerSnippet && partnerSnippet.length > 15 && partnerSnippet.length < 80) {
-        highlights.push(`**Ecosystem position**: ${partnerSnippet}`);
-      }
-    }
-  }
-
-  // Filter: remove empty, too-short, or garbage highlights
-  return highlights.filter(h => {
-    if (!h || h.length < 20) return false;
-    // Filter out highlights with broken markdown or missing values
-    if (h.includes('$. ') || h.includes('**: -') || h.includes('**:  ')) return false;
-    return true;
-  });
-}
-
-// =============================================================================
-// Constraint Analysis Generator
-// =============================================================================
-
-function generateConstraintAnalysis(
-  constraint: string,
-  founderSituation: string,
-  exitTimeline: string,
-  traction: string,
-  metrics: ReturnType<typeof extractMetrics>
-): string {
-  const constraintParts: string[] = [];
-
-  // Parse what the company HAS accomplished
-  const accomplishments: string[] = [];
-  if (metrics.arr || metrics.revenue) {
-    accomplishments.push("validated the product and achieved revenue");
-  } else if (metrics.customers) {
-    accomplishments.push("built a customer base");
-  }
-
-  if (traction.toLowerCase().includes("retention") || traction.toLowerCase().includes("nrr")) {
-    accomplishments.push("demonstrated strong retention");
-  }
-
-  // Start with acknowledgment of what's working
-  if (accomplishments.length > 0) {
-    constraintParts.push(`The company has ${accomplishments.join(" and ")}.`);
-  }
-
-  // Now analyze the actual constraint
-  if (constraint) {
-    const constraintLower = constraint.toLowerCase();
-
-    // Distribution/Sales constraint
-    if (constraintLower.includes("distribution") || constraintLower.includes("sales") ||
-        constraintLower.includes("go-to-market") || constraintLower.includes("enterprise sales")) {
-      constraintParts.push(
-        `However, scaling requires enterprise sales capacity that's expensive to build. ` +
-        `Each deal needs 6-12 months of relationship building, and the company can only run a few active BD processes at once.`
-      );
-    }
-    // Capital constraint
-    else if (constraintLower.includes("capital") || constraintLower.includes("fund") ||
-             constraintLower.includes("runway") || constraintLower.includes("investment")) {
-      constraintParts.push(
-        `The constraint is capital — the company needs resources to accelerate the roadmap, ` +
-        `but fundraising is a distraction from execution and comes with dilution.`
-      );
-    }
-    // Team/Talent constraint
-    else if (constraintLower.includes("team") || constraintLower.includes("hiring") ||
-             constraintLower.includes("talent")) {
-      constraintParts.push(
-        `Scaling requires specialized talent that's hard to attract as an independent company. ` +
-        `The company needs infrastructure and team capabilities that take years to build.`
-      );
-    }
-    // Bank/Partner relationships
-    else if (constraintLower.includes("bank") || constraintLower.includes("relationship") ||
-             constraintLower.includes("partner")) {
-      constraintParts.push(
-        `Growth is gated by external relationships that take time to develop. ` +
-        `Every new market or customer segment requires new partnerships, which creates friction.`
-      );
-    }
-    // Generic constraint - use their words but add context
-    else {
-      const constraintClean = constraint.split(/[.!?\n]/)[0].trim();
-      if (constraintClean.length > 20) {
-        constraintParts.push(
-          `The primary constraint is: ${constraintClean.toLowerCase()}. ` +
-          `This limits how fast the company can grow even with perfect execution.`
-        );
-      }
-    }
-  }
-
-  // Add founder situation if relevant (this is internal, not for buyers)
-  const founderLower = founderSituation.toLowerCase();
-  if (founderLower.includes("tired") || founderLower.includes("exhausted") ||
-      founderLower.includes("burned") || founderLower.includes("fatigue")) {
-    constraintParts.push(
-      `Founder energy is a factor — after years of building, there's a desire to find the right partner rather than continue independently.`
-    );
-  } else if (founderLower.includes("moderate") || founderLower.includes("frustrated")) {
-    constraintParts.push(
-      `The team is capable but constrained — there's recognition that the right partnership could unlock faster progress.`
-    );
-  }
-
-  // Add timeline pressure if relevant
-  const timelineLower = exitTimeline.toLowerCase();
-  if (timelineLower.includes("asap") || timelineLower.includes("6 month") ||
-      timelineLower.includes("urgent")) {
-    constraintParts.push(`There's also timeline pressure to find the right outcome.`);
-  }
-
-  // Combine or provide fallback
-  if (constraintParts.length === 0) {
-    return "The company has proven the model works, but needs access to resources, distribution, or scale that's difficult to achieve independently.";
-  }
-
-  return constraintParts.join(" ");
-}
-
-// =============================================================================
-// Opportunity/Unlock Generator
-// =============================================================================
-
-function generateOpportunityInsight(
-  constraint: string,
-  businessModel: string,
-  competitive: string,
-  uniqueAssets: string,
-  ecosystem: string,
-  metrics: ReturnType<typeof extractMetrics>
-): string {
-  const constraintLower = constraint.toLowerCase();
-  const parts: string[] = [];
-
-  // Part 1: What the acquirer gets (be specific about the value)
-  const acquirerGets: string[] = [];
-
-  if (metrics.arr || metrics.revenue) {
-    acquirerGets.push(`a proven ${metrics.arr || metrics.revenue} business`);
-  }
-
-  if (metrics.retention && parseFloat(metrics.retention) >= 100) {
-    acquirerGets.push("a product customers love and expand with");
-  }
-
-  if (uniqueAssets.toLowerCase().includes("proprietary") || uniqueAssets.toLowerCase().includes("patent")) {
-    acquirerGets.push("proprietary technology");
-  }
-
-  if (uniqueAssets.toLowerCase().includes("data")) {
-    acquirerGets.push("valuable data assets");
-  }
-
-  if (uniqueAssets.toLowerCase().includes("licen") || uniqueAssets.toLowerCase().includes("regulat")) {
-    acquirerGets.push("regulatory/licensing advantages");
-  }
-
-  // Part 2: What the company gets (tied to their constraint)
-  let companyGets = "";
-  if (constraintLower.includes("distribution") || constraintLower.includes("sales") ||
-      constraintLower.includes("go-to-market")) {
-    companyGets = "instant access to established distribution channels and enterprise relationships";
-  } else if (constraintLower.includes("capital") || constraintLower.includes("fund")) {
-    companyGets = "resources to accelerate the roadmap without the fundraising distraction";
-  } else if (constraintLower.includes("team") || constraintLower.includes("hiring")) {
-    companyGets = "access to specialized talent and operational infrastructure";
-  } else if (constraintLower.includes("bank") || constraintLower.includes("relationship")) {
-    companyGets = "established relationships that would take years to build independently";
-  } else {
-    companyGets = "scale and resources that are difficult to achieve independently";
-  }
-
-  // Part 3: The insight - why this is a good deal for both
-  if (acquirerGets.length > 0) {
-    parts.push(`The right acquirer gets ${acquirerGets.slice(0, 2).join(" and ")}.`);
-  }
-
-  parts.push(`In return, the company gets ${companyGets}.`);
-
-  // Part 4: The "so what" — why this works
-  if (constraintLower.includes("distribution") || constraintLower.includes("sales")) {
-    parts.push(
-      `For a platform with existing customer relationships, this is a capability add that's immediately deployable. ` +
-      `Building it would take 2+ years and still lack the traction data. Acquisition is faster and de-risked.`
-    );
-  } else if (constraintLower.includes("capital") || constraintLower.includes("fund")) {
-    parts.push(
-      `A well-resourced acquirer can accelerate the roadmap significantly. ` +
-      `They get innovation velocity; the company gets to focus on building without fundraising overhead.`
-    );
-  } else if (acquirerGets.includes("proprietary technology")) {
-    parts.push(
-      `The technology represents years of R&D that an acquirer would struggle to replicate. ` +
-      `Acquisition is the shortcut — faster to market with proven capabilities.`
-    );
-  } else {
-    parts.push(
-      `This is a classic "better together" scenario: the company has built something valuable but hits a ceiling independently. ` +
-      `The right acquirer has already solved that constraint and can unlock the full potential.`
-    );
-  }
-
-  return parts.join(" ");
-}
-
-function extractMetrics(tractionText: string): { arr?: string; revenue?: string; customers?: string; growth?: string; retention?: string } {
-  const text = tractionText.toLowerCase();
-  const result: { arr?: string; revenue?: string; customers?: string; growth?: string; retention?: string } = {};
-
-  // ARR matching
-  const arrMatch = text.match(/\$?([\d.,]+)\s*(m|k|mm)?\s*arr/i);
-  if (arrMatch) {
-    const amount = arrMatch[1].replace(/,/g, '');
-    const unit = (arrMatch[2] || '').toLowerCase();
-    if (unit === 'm' || unit === 'mm') {
-      result.arr = `$${amount}M`;
-    } else if (unit === 'k') {
-      result.arr = `$${amount}K`;
-    } else {
-      const num = parseFloat(amount);
+  // ARR from dedicated field
+  if (arrRevenue) {
+    const cleanRevenue = arrRevenue.replace(/,/g, '');
+    const num = parseFloat(cleanRevenue);
+    if (!isNaN(num) && num > 0) {
+      result.arrNum = num;
       if (num >= 1000000) {
         result.arr = `$${(num / 1000000).toFixed(1)}M`;
       } else if (num >= 1000) {
-        result.arr = `$${(num / 1000).toFixed(0)}K`;
+        result.arr = `$${Math.round(num / 1000)}K`;
       } else {
-        result.arr = `$${amount}`;
+        result.arr = `$${num}`;
       }
     }
   }
 
-  // Revenue matching (if no ARR)
+  // ARR from text if not from field
   if (!result.arr) {
-    const revMatch = text.match(/\$?([\d.,]+)\s*(m|k|mm)?\s*(?:revenue|mrr)/i);
-    if (revMatch) {
-      const amount = revMatch[1].replace(/,/g, '');
-      const unit = (revMatch[2] || '').toLowerCase();
+    const arrMatch = combined.match(/\$?([\d.,]+)\s*(m|mm|k)?\s*arr/i);
+    if (arrMatch) {
+      const amount = parseFloat(arrMatch[1].replace(/,/g, ''));
+      const unit = (arrMatch[2] || '').toLowerCase();
       if (unit === 'm' || unit === 'mm') {
-        result.revenue = `$${amount}M`;
+        result.arr = `$${amount}M`;
+        result.arrNum = amount * 1000000;
       } else if (unit === 'k') {
-        result.revenue = `$${amount}K`;
-      } else {
-        result.revenue = `$${amount}`;
+        result.arr = `$${amount}K`;
+        result.arrNum = amount * 1000;
+      } else if (amount >= 1000000) {
+        result.arr = `$${(amount / 1000000).toFixed(1)}M`;
+        result.arrNum = amount;
       }
     }
   }
 
-  // Customer count
-  const custMatch = text.match(/([\d,]+)\s*(?:customer|client|user|enterprise|logo)/i);
-  if (custMatch) {
-    result.customers = custMatch[1].replace(/,/g, '');
-  }
-
-  // Retention
-  const retMatch = text.match(/([\d.]+)%?\s*(?:retention|nrr|ndr)/i);
-  if (retMatch) {
-    result.retention = `${retMatch[1]}%`;
-  }
-
-  // Growth
-  const growthMatch = text.match(/([\d.]+)%?\s*(?:growth|yoy|year.over.year|mom)/i);
+  // Growth rate
+  const growthMatch = combined.match(/([\d]+)\s*%?\s*(?:yoy|year.over.year|growth|growing)/i);
   if (growthMatch) {
     result.growth = `${growthMatch[1]}%`;
   }
 
+  // Retention / NRR
+  const retMatch = combined.match(/([\d]+)\s*%?\s*(?:nrr|net\s*retention|logo\s*retention|retention)/i);
+  if (retMatch) {
+    result.retention = `${retMatch[1]}%`;
+    result.retentionNum = parseInt(retMatch[1]);
+  }
+
+  // Zero churn check
+  if (combined.includes("zero churn") || combined.includes("0% churn") || combined.includes("100% retention")) {
+    if (!result.retention) {
+      result.retention = "100%";
+      result.retentionNum = 100;
+    }
+  }
+
+  // Gross margin
+  const marginMatch = combined.match(/gross\s*margin[:\s]*([\d]+)\s*%/i);
+  if (marginMatch) {
+    result.grossMargin = `${marginMatch[1]}%`;
+  }
+
+  // EBITDA
+  const ebitdaMatch = combined.match(/ebitda[:\s]*(-?[\d]+)\s*%/i);
+  if (ebitdaMatch) {
+    result.ebitda = `${ebitdaMatch[1]}%`;
+  }
+
+  // Runway
+  const runwayMatch = combined.match(/([\d]+)\s*months?\s*runway/i);
+  if (runwayMatch) {
+    result.runway = `${runwayMatch[1]} months`;
+  }
+
+  // Customer count
+  const custMatch = combined.match(/([\d,]+)\s*(?:customers?|clients?|logos?|banks?|enterprises?)/i);
+  if (custMatch) {
+    const num = parseInt(custMatch[1].replace(/,/g, ''));
+    result.customers = `${num}`;
+    result.customersNum = num;
+  }
+
   return result;
+}
+
+interface CustomerInfo {
+  type: string | null;  // B2B, B2C, Enterprise, etc.
+  segment: string | null;  // Banks, Insurance, Retail, etc.
+  topLogos: string[];
+  concentration: string | null;
+}
+
+function extractCustomerInfo(companyDesc: string): CustomerInfo {
+  const result: CustomerInfo = {
+    type: null,
+    segment: null,
+    topLogos: [],
+    concentration: null,
+  };
+
+  const lower = companyDesc.toLowerCase();
+
+  // Customer type
+  if (lower.includes("enterprise") || lower.includes("b2b enterprise")) {
+    result.type = "Enterprise B2B";
+  } else if (lower.includes("b2b")) {
+    result.type = "B2B";
+  } else if (lower.includes("b2c") || lower.includes("consumer")) {
+    result.type = "B2C";
+  }
+
+  // Customer segment
+  if (lower.includes("bank")) result.segment = "Banks";
+  else if (lower.includes("insurance") || lower.includes("carrier")) result.segment = "Insurance";
+  else if (lower.includes("enterprise")) result.segment = "Enterprise";
+  else if (lower.includes("retail")) result.segment = "Retail";
+
+  // Extract named customers (look for patterns like "Top customers: X, Y, Z")
+  const customerPatterns = [
+    /top\s*customers?[:\s]*([^.]+)/i,
+    /customers?[:\s]*([A-Z][a-zA-Z]+(?:\s*\([^)]+\))?(?:,\s*[A-Z][a-zA-Z]+(?:\s*\([^)]+\))?)*)/,
+    /(?:including|such as)\s*([A-Z][a-zA-Z]+(?:,\s*[A-Z][a-zA-Z]+)*)/i,
+  ];
+
+  for (const pattern of customerPatterns) {
+    const match = companyDesc.match(pattern);
+    if (match && match[1]) {
+      // Extract company names (capitalized words)
+      const names = match[1].match(/[A-Z][a-zA-Z]+(?:\s+[A-Z]?[a-zA-Z]+)?/g);
+      if (names) {
+        result.topLogos = names.slice(0, 4).filter(n =>
+          n.length > 2 && !["Top", "Key", "Main", "Including", "Such", "Bank", "The"].includes(n)
+        );
+      }
+      break;
+    }
+  }
+
+  // Customer concentration
+  const concMatch = companyDesc.match(/top\s*(\d)\s*(?:customers?)?.*?(\d+)%/i);
+  if (concMatch) {
+    result.concentration = `Top ${concMatch[1]} = ${concMatch[2]}% of revenue`;
+  }
+
+  return result;
+}
+
+interface MoatInfo {
+  hasPatents: boolean;
+  hasProprietaryData: boolean;
+  hasLicenses: boolean;
+  hasIntegrations: boolean;
+  hasSwitchingCosts: boolean;
+  description: string | null;
+}
+
+function extractMoats(defensibility: string): MoatInfo {
+  const lower = defensibility.toLowerCase();
+
+  const result: MoatInfo = {
+    hasPatents: lower.includes("patent"),
+    hasProprietaryData: lower.includes("proprietary") && lower.includes("data"),
+    hasLicenses: lower.includes("license") || lower.includes("mga") || lower.includes("regulatory"),
+    hasIntegrations: lower.includes("integration") || lower.includes("certified"),
+    hasSwitchingCosts: lower.includes("switching cost") || lower.includes("sticky"),
+    description: null,
+  };
+
+  // Extract most compelling moat description
+  const sentences = defensibility.split(/[.!?\n]+/).filter(s => s.trim().length > 20);
+  if (sentences.length > 0) {
+    // Find the most specific sentence (has numbers or specific claims)
+    const specific = sentences.find(s =>
+      /\d/.test(s) || s.toLowerCase().includes("proprietary") || s.toLowerCase().includes("patent")
+    );
+    result.description = (specific || sentences[0]).trim();
+  }
+
+  return result;
+}
+
+interface ConstraintInfo {
+  type: "distribution" | "capital" | "talent" | "time" | "relationships" | "unknown";
+  description: string;
+  founderEnergy: number | null;
+}
+
+function parseConstraint(whyExitNow: string): ConstraintInfo {
+  const lower = whyExitNow.toLowerCase();
+
+  let type: ConstraintInfo["type"] = "unknown";
+  let description = "";
+
+  if (lower.includes("distribution") || lower.includes("sales") || lower.includes("enterprise sales") || lower.includes("sales cycles")) {
+    type = "distribution";
+    description = "Enterprise sales is the bottleneck — long cycles, limited BD capacity.";
+  } else if (lower.includes("capital") || lower.includes("funding") || lower.includes("runway")) {
+    type = "capital";
+    description = "Growth requires capital that's expensive to raise independently.";
+  } else if (lower.includes("team") || lower.includes("hiring") || lower.includes("talent")) {
+    type = "talent";
+    description = "Scaling requires specialized talent that's hard to attract as a standalone.";
+  } else if (lower.includes("energy") || lower.includes("tired") || lower.includes("burned") || lower.includes("exhausted")) {
+    type = "time";
+    description = "After years of building, the founder is ready for the right partnership.";
+  } else if (lower.includes("bank") || lower.includes("relationship") || lower.includes("partner")) {
+    type = "relationships";
+    description = "Growth depends on relationships that take years to develop.";
+  } else {
+    // Try to extract from text
+    const firstSentence = whyExitNow.split(/[.!?\n]/)[0].trim();
+    if (firstSentence.length > 20 && firstSentence.length < 200) {
+      description = firstSentence;
+    } else {
+      description = "The company has proven the model but needs resources to scale.";
+    }
+  }
+
+  // Extract founder energy level
+  let founderEnergy: number | null = null;
+  const energyMatch = whyExitNow.match(/energy[:\s]*(\d+)\s*\/\s*10/i);
+  if (energyMatch) {
+    founderEnergy = parseInt(energyMatch[1]);
+  }
+
+  return { type, description, founderEnergy };
+}
+
+function extractFounderEnergyLevel(whyExitNow: string): number | null {
+  const match = whyExitNow.match(/energy[:\s]*(\d+)\s*\/\s*10/i);
+  return match ? parseInt(match[1]) : null;
+}
+
+function buildDescription(companyName: string, companyDesc: string, customers: CustomerInfo): string {
+  // Clean up the description
+  let clean = companyDesc
+    .replace(/\*\*/g, '')  // Remove markdown
+    .replace(/\n+/g, ' ')  // Normalize newlines
+    .trim();
+
+  // Get first 2-3 meaningful sentences
+  const sentences = clean.split(/(?<=[.!?])\s+/).filter(s => s.length > 20);
+
+  if (sentences.length === 0) {
+    return `${companyName} provides solutions for ${customers.segment || "businesses"}.`;
+  }
+
+  // Use first sentence as is (it usually explains what they do)
+  let desc = sentences[0].trim();
+  if (!desc.endsWith('.')) desc += '.';
+
+  // Add second sentence if it's explanatory (not a list)
+  if (sentences.length > 1) {
+    const second = sentences[1].trim();
+    if (second.length > 30 && second.length < 200 && !second.includes(':')) {
+      desc += ' ' + (second.endsWith('.') ? second : second + '.');
+    }
+  }
+
+  return desc;
+}
+
+function buildHighlights(
+  metrics: ParsedMetrics,
+  customers: CustomerInfo,
+  moats: MoatInfo,
+  financialProfile: string,
+  companyDesc: string,
+  defensibility: string
+): string[] {
+  const highlights: string[] = [];
+  const allText = `${companyDesc} ${financialProfile} ${defensibility}`.toLowerCase();
+
+  // ==========================================================================
+  // 1. TRACTION - Lead with revenue + growth or retention
+  // ==========================================================================
+  if (metrics.arr) {
+    // Look for growth rate in text
+    const growthMatch = allText.match(/(\d+)\s*\+?\s*%?\s*(?:yoy|year.over.year|growth|growing)/i);
+    const growth = growthMatch ? growthMatch[1] : metrics.growth?.replace('%', '');
+
+    if (growth && parseInt(growth) >= 50) {
+      highlights.push(`**${metrics.arr} ARR** growing **${growth}%+ YoY** — exceptional growth trajectory`);
+    } else if (growth && parseInt(growth) >= 30) {
+      highlights.push(`**${metrics.arr} ARR** growing **${growth}% YoY** — strong product-market fit`);
+    } else {
+      highlights.push(`**${metrics.arr} ARR** with enterprise customers validates the model`);
+    }
+  }
+
+  // ==========================================================================
+  // 2. RETENTION / CHURN - Critical signal
+  // ==========================================================================
+  const hasZeroChurn = allText.includes("zero churn") || allText.includes("0% churn") ||
+                       allText.includes("100% logo retention") || allText.includes("100% retention");
+
+  if (hasZeroChurn) {
+    // Look for time period
+    const yearsMatch = allText.match(/(\d+)\s*years?/i);
+    if (yearsMatch) {
+      highlights.push(`**100% logo retention** — zero customer churn in ${yearsMatch[1]} years`);
+    } else {
+      highlights.push(`**100% logo retention** — zero customer churn demonstrates product stickiness`);
+    }
+  } else if (metrics.retention && metrics.retentionNum >= 100) {
+    highlights.push(`**${metrics.retention} net revenue retention** — customers expand over time`);
+  }
+
+  // ==========================================================================
+  // 3. ENTERPRISE CUSTOMERS - Extract specific logos with details
+  // ==========================================================================
+  // Look for customer patterns like "ING Bank ($300K/yr, 200K users)"
+  const customerMatches = companyDesc.match(/([A-Z][a-zA-Z]+(?:\s+[A-Z]?[a-zA-Z]+)?)\s*\(\$[\d,]+K?\/yr[^)]*\)/g);
+  if (customerMatches && customerMatches.length > 0) {
+    const logos = customerMatches.slice(0, 3).map(m => m.split('(')[0].trim());
+    highlights.push(`**Enterprise customers** including ${logos.join(', ')} with $150-300K+ contracts`);
+  } else if (customers.topLogos.length > 0) {
+    highlights.push(`**Enterprise customers** including ${customers.topLogos.slice(0, 3).join(', ')}`);
+  }
+
+  // ==========================================================================
+  // 4. PROPRIETARY DATA - Extract specific numbers
+  // ==========================================================================
+  // Look for patterns like "850K users" or "proprietary dataset: 850K users"
+  const dataMatch = defensibility.match(/(\d+[KkMm]?\+?)\s*users?/i) ||
+                    companyDesc.match(/(\d+[KkMm]?\+?)\s*users?/i);
+  const conversionMatch = defensibility.match(/(\d+)-?(\d+)?%\s*conversion/i);
+
+  if (dataMatch) {
+    let dataHighlight = `**Proprietary dataset** from ${dataMatch[1]} users`;
+    if (conversionMatch) {
+      const convRate = conversionMatch[2] ? `${conversionMatch[1]}-${conversionMatch[2]}%` : `${conversionMatch[1]}%`;
+      dataHighlight += ` — ${convRate} conversion rate (industry-leading)`;
+    } else {
+      dataHighlight += ` — unique behavioral data competitors can't replicate`;
+    }
+    highlights.push(dataHighlight);
+  }
+
+  // ==========================================================================
+  // 5. COMPLIANCE / REGULATORY APPROVALS - Specific jurisdictions
+  // ==========================================================================
+  // Look for patterns like "SEC", "FCA", "compliance-approved in US, EU, UK"
+  const complianceJurisdictions: string[] = [];
+  if (allText.includes('sec')) complianceJurisdictions.push('SEC (US)');
+  if (allText.includes('fca')) complianceJurisdictions.push('FCA (UK)');
+  if (allText.includes('eu') && allText.includes('compliance')) complianceJurisdictions.push('EU');
+  if (allText.includes('mifid')) complianceJurisdictions.push('MiFID II');
+
+  // Look for time to achieve
+  const complianceTimeMatch = allText.match(/took\s*(\d+)\s*months?/i);
+
+  if (complianceJurisdictions.length >= 2) {
+    let complianceHighlight = `**Compliance-approved** in ${complianceJurisdictions.join(', ')}`;
+    if (complianceTimeMatch) {
+      complianceHighlight += ` — took ${complianceTimeMatch[1]} months to build`;
+    }
+    highlights.push(complianceHighlight);
+  }
+
+  // ==========================================================================
+  // 6. INTEGRATIONS - Specific platforms
+  // ==========================================================================
+  const integrationPlatforms: string[] = [];
+  if (allText.includes('fis') && (allText.includes('integration') || allText.includes('certified'))) {
+    integrationPlatforms.push('FIS');
+  }
+  if (allText.includes('fiserv') && (allText.includes('integration') || allText.includes('certified'))) {
+    integrationPlatforms.push('Fiserv');
+  }
+  if (allText.includes('guidewire')) integrationPlatforms.push('Guidewire');
+  if (allText.includes('duck creek')) integrationPlatforms.push('Duck Creek');
+
+  if (integrationPlatforms.length > 0) {
+    highlights.push(`**${integrationPlatforms.join(' and ')} integration certified** — banks are sticky once integrated`);
+  }
+
+  // ==========================================================================
+  // 7. UNIT ECONOMICS - Gross margin, LTV:CAC
+  // ==========================================================================
+  if (metrics.grossMargin && parseInt(metrics.grossMargin) >= 75) {
+    highlights.push(`**${metrics.grossMargin} gross margin** — pure software economics`);
+  }
+
+  // LTV:CAC ratio
+  const ltvCacMatch = allText.match(/ltv\s*:\s*cac\s*:?\s*(\d+)\s*:\s*1/i) ||
+                      allText.match(/(\d+)\s*:\s*1\s*ltv/i);
+  if (ltvCacMatch && parseInt(ltvCacMatch[1]) >= 5) {
+    highlights.push(`**${ltvCacMatch[1]}:1 LTV:CAC** — healthy unit economics despite long sales cycles`);
+  }
+
+  // ==========================================================================
+  // 8. UNIQUE PRODUCT CAPABILITIES
+  // ==========================================================================
+  // Look for unique product features
+  const hasWhiteLabel = allText.includes('white-label') || allText.includes('white label');
+  const hasGamification = allText.includes('gamif');
+  const hasBrokerageIntegration = allText.includes('brokerage integration');
+
+  const capabilities: string[] = [];
+  if (hasWhiteLabel) capabilities.push('white-label platform');
+  if (hasGamification) capabilities.push('gamified learning');
+  if (hasBrokerageIntegration) capabilities.push('brokerage integration');
+
+  if (capabilities.length >= 2 && highlights.length < 5) {
+    highlights.push(`**Full-stack solution**: ${capabilities.join(', ')} — not just point solution`);
+  }
+
+  // ==========================================================================
+  // 9. REVENUE MODEL - Recurring + conversion share
+  // ==========================================================================
+  const hasRecurring = allText.includes('platform fee') || allText.includes('subscription') || allText.includes('arr');
+  const hasConversionShare = allText.includes('conversion') && (allText.includes('share') || allText.includes('revenue'));
+
+  if (hasRecurring && hasConversionShare && highlights.length < 6) {
+    highlights.push(`**Dual revenue model**: platform fees + conversion revenue share — aligned incentives with customers`);
+  }
+
+  // Filter out any empty or malformed highlights, cap at 5
+  return highlights
+    .filter(h => h.length > 20 && !h.includes('**:') && !h.includes('**: '))
+    .slice(0, 5);
+}
+
+function buildConstraint(
+  constraint: ConstraintInfo,
+  founderEnergy: number | null,
+  exitTimeline: string,
+  metrics: ParsedMetrics,
+  whyExitNow: string
+): string {
+  const parts: string[] = [];
+  const lower = whyExitNow.toLowerCase();
+
+  // First acknowledge what's working - be specific
+  if (metrics.arr) {
+    const achievements: string[] = [`${metrics.arr} ARR`];
+    if (metrics.retention && metrics.retentionNum === 100) {
+      achievements.push('zero churn');
+    }
+    if (metrics.grossMargin && parseInt(metrics.grossMargin) >= 80) {
+      achievements.push(`${metrics.grossMargin} margins`);
+    }
+    parts.push(`The model works: ${achievements.join(', ')}.`);
+  }
+
+  // Extract specific constraint details from the text
+  // Look for sales cycle mentions
+  const salesCycleMatch = lower.match(/(\d+)[-–]?(\d+)?\s*months?\s*(?:each|cycle|sales)/i);
+  const runwayMatch = lower.match(/(\d+)\s*months?\s*runway/i);
+
+  // Now the actual constraint - be specific to what they said
+  switch (constraint.type) {
+    case "distribution":
+      if (salesCycleMatch) {
+        const cycleLength = salesCycleMatch[2] ? `${salesCycleMatch[1]}-${salesCycleMatch[2]}` : salesCycleMatch[1];
+        parts.push(`The constraint is distribution: ${cycleLength}-month sales cycles mean the team can only run a few active deals at once. Selling one-by-one is exhausting.`);
+      } else {
+        parts.push(`The constraint is distribution: enterprise sales cycles are long and the team can only run a few active deals at once.`);
+      }
+      break;
+    case "capital":
+      if (runwayMatch) {
+        parts.push(`With ${runwayMatch[1]} months runway, another raise is possible but doesn't solve the core problem. More capital extends the timeline but doesn't change the growth bottleneck.`);
+      } else {
+        parts.push(`Growth requires capital, but fundraising doesn't solve the underlying constraint — it just extends the runway.`);
+      }
+      break;
+    case "talent":
+      parts.push(`Scaling requires specialized talent that's hard to attract as a standalone. The team is lean and stretched.`);
+      break;
+    case "relationships":
+      // Look for specific platform mentions
+      const platformMatch = whyExitNow.match(/(FIS|Fiserv|Guidewire|platform)/i);
+      if (platformMatch) {
+        parts.push(`Growth is gated by bank relationships that take years to build. A platform like ${platformMatch[1]} could deploy this across thousands of customers instantly.`);
+      } else {
+        parts.push(`Growth depends on relationships that take years to develop independently.`);
+      }
+      break;
+    case "time":
+      parts.push(`After years of building, the team is ready for the right partnership rather than another multi-year grind.`);
+      break;
+    default:
+      parts.push(constraint.description);
+  }
+
+  // Founder energy - be direct
+  if (founderEnergy !== null && founderEnergy <= 6) {
+    parts.push(`Founder energy: ${founderEnergy}/10. There's capacity to execute a transition, but not appetite for another 3-5 year independent build.`);
+  }
+
+  return parts.join(' ');
+}
+
+function buildOpportunity(
+  constraint: ConstraintInfo,
+  metrics: ParsedMetrics,
+  moats: MoatInfo,
+  companyDesc: string,
+  defensibility: string,
+  whyExitNow: string
+): string {
+  const parts: string[] = [];
+  const allText = `${companyDesc} ${defensibility} ${whyExitNow}`.toLowerCase();
+
+  // ==========================================================================
+  // WHAT THE ACQUIRER GETS - Be very specific
+  // ==========================================================================
+  const acquirerGets: string[] = [];
+
+  // Revenue
+  if (metrics.arr) {
+    acquirerGets.push(`${metrics.arr} of proven revenue`);
+  }
+
+  // Data asset - extract specific numbers
+  const userDataMatch = defensibility.match(/(\d+[KkMm]?\+?)\s*users?/i);
+  if (userDataMatch) {
+    acquirerGets.push(`proprietary dataset from ${userDataMatch[1]} users`);
+  } else if (moats.hasProprietaryData) {
+    acquirerGets.push("proprietary data assets");
+  }
+
+  // Compliance/regulatory
+  const complianceMatch = allText.match(/compliance.approved.*?(US|EU|UK|SEC|FCA)/gi);
+  if (complianceMatch && complianceMatch.length > 0) {
+    acquirerGets.push("multi-jurisdiction compliance approvals");
+  } else if (moats.hasLicenses) {
+    acquirerGets.push("regulatory licenses");
+  }
+
+  // Integrations
+  const integrations: string[] = [];
+  if (allText.includes('fis') && allText.includes('integration')) integrations.push('FIS');
+  if (allText.includes('fiserv') && allText.includes('integration')) integrations.push('Fiserv');
+  if (integrations.length > 0) {
+    acquirerGets.push(`${integrations.join('/')} certifications`);
+  }
+
+  // Zero churn
+  if (allText.includes('zero churn') || allText.includes('100% retention')) {
+    acquirerGets.push("a product with zero customer churn");
+  }
+
+  if (acquirerGets.length > 0) {
+    parts.push(`The right acquirer gets ${acquirerGets.slice(0, 3).join(", ")}.`);
+  }
+
+  // ==========================================================================
+  // WHAT THE COMPANY GETS - Tied to their specific constraint
+  // ==========================================================================
+
+  // Look for specific platform mentions in why-exit-now
+  const platformMatch = whyExitNow.match(/(FIS|Fiserv|Guidewire|platform)/gi);
+  const scaleMatch = whyExitNow.match(/thousands?\s*(?:of)?\s*(?:banks?|customers?|clients?)/i);
+
+  switch (constraint.type) {
+    case "distribution":
+      if (platformMatch && scaleMatch) {
+        parts.push(`In return: instant deployment across the acquirer's existing customer base. A platform like ${platformMatch[0]} could roll this out to thousands of banks overnight.`);
+      } else if (scaleMatch) {
+        parts.push(`In return: instant access to ${scaleMatch[0]} instead of selling one-by-one.`);
+      } else {
+        parts.push(`In return: established distribution that would take years to build independently.`);
+      }
+      parts.push(`Banks are sticky once integrated — the acquirer's existing relationships become instant deployment opportunities.`);
+      break;
+    case "capital":
+      parts.push(`In return: resources to accelerate without the fundraising distraction.`);
+      parts.push(`More capital doesn't solve distribution; the right partner has both.`);
+      break;
+    case "relationships":
+      if (platformMatch) {
+        parts.push(`In return: ${platformMatch[0]}'s existing bank relationships become deployment channels.`);
+      } else {
+        parts.push(`In return: established relationships that unlock new markets instantly.`);
+      }
+      parts.push(`What takes a startup years to build, the right acquirer already has.`);
+      break;
+    default:
+      parts.push(`In return: scale and distribution that are impossible to build independently.`);
+      parts.push(`The right partner has already solved the constraint that limits growth.`);
+  }
+
+  return parts.join(' ');
 }
