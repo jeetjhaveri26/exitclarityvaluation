@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExitClarity AI Flow - Conceptual Overview</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background: #fafafa;
+            color: #1a1a1a;
+            line-height: 1.6;
+        }
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 8px;
+        }
+        .subtitle {
+            color: #666;
+            font-size: 1.1rem;
+            margin-bottom: 40px;
+        }
+        h2 {
+            font-size: 1.5rem;
+            margin-top: 50px;
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        .mermaid {
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+            margin: 30px 0;
+            overflow-x: auto;
+        }
+        .stage-card {
+            background: white;
+            border-radius: 16px;
+            padding: 30px;
+            margin: 30px 0;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+        }
+        .stage-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stage-number {
+            width: 40px;
+            height: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+        .stage-title {
+            font-size: 1.3rem;
+            font-weight: 600;
+            margin: 0;
+        }
+        .stage-purpose {
+            color: #666;
+            font-style: italic;
+            margin-bottom: 20px;
+            padding-left: 55px;
+        }
+        .flow-box {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            flex-wrap: wrap;
+            margin: 20px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 12px;
+        }
+        .input-group, .output-group {
+            flex: 1;
+            min-width: 200px;
+        }
+        .group-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #888;
+            margin-bottom: 8px;
+        }
+        .input-item {
+            background: #e3f2fd;
+            border: 1px solid #90caf9;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin: 4px 0;
+            font-size: 0.9rem;
+        }
+        .output-item {
+            background: #f3e5f5;
+            border: 1px solid #ce93d8;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin: 4px 0;
+            font-size: 0.9rem;
+        }
+        .arrow {
+            font-size: 2rem;
+            color: #667eea;
+        }
+        .process-box {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 10px;
+            text-align: center;
+            min-width: 180px;
+        }
+        .process-name {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+        .process-sub {
+            font-size: 0.8rem;
+            opacity: 0.9;
+        }
+        .key-insight {
+            background: #fff3e0;
+            border-left: 4px solid #ff9800;
+            padding: 15px 20px;
+            margin: 15px 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .key-insight strong {
+            color: #e65100;
+        }
+    </style>
+</head>
+<body>
+    <h1>ExitClarity AI Flow</h1>
+    <p class="subtitle">How user inputs transform into M&A intelligence through each stage</p>
+
+    <h2>The Big Picture</h2>
+    <div class="mermaid">
+flowchart LR
+    subgraph USER["👤 User Input"]
+        A[Intake Form]
+    end
+
+    subgraph STAGE1["Stage 1"]
+        B[Rationale<br/>Generation]
+    end
+
+    subgraph STAGE2["Stage 2"]
+        C[Buyer<br/>Categories]
+    end
+
+    subgraph STAGE3["Stage 3"]
+        D[Category<br/>Deep Dive]
+    end
+
+    subgraph STAGE4["Stage 4"]
+        E[Full<br/>Memo]
+    end
+
+    A -->|"Company story +<br/>metrics + constraints"| B
+    B -->|"Buyer-focused<br/>summary"| C
+    C -->|"Who would buy +<br/>why"| D
+    D -->|"Prep actions +<br/>deal coaching"| E
+
+    style USER fill:#e3f2fd,stroke:#1976d2
+    style STAGE1 fill:#fff3e0,stroke:#f57c00
+    style STAGE2 fill:#fff3e0,stroke:#f57c00
+    style STAGE3 fill:#fff3e0,stroke:#f57c00
+    style STAGE4 fill:#fce4ec,stroke:#c2185b
+    </div>
+
+    <h2>Stage-by-Stage Breakdown</h2>
+
+    <!-- STAGE 1: RATIONALE -->
+    <div class="stage-card">
+        <div class="stage-header">
+            <div class="stage-number">1</div>
+            <h3 class="stage-title">Rationale Generation</h3>
+        </div>
+        <p class="stage-purpose">"Help the founder see their company through a buyer's eyes"</p>
+
+        <div class="flow-box">
+            <div class="input-group">
+                <div class="group-label">User Inputs</div>
+                <div class="input-item">📝 Company description (what they do, customers)</div>
+                <div class="input-item">💰 ARR / Revenue number</div>
+                <div class="input-item">🛡️ Defensibility (moats, IP, switching costs)</div>
+                <div class="input-item">⚡ Why exit now (constraints, energy level)</div>
+                <div class="input-item">📅 Exit timeline</div>
+            </div>
+
+            <div class="arrow">→</div>
+
+            <div class="process-box">
+                <div class="process-name">AI Generation</div>
+                <div class="process-sub">Paul Graham style</div>
+            </div>
+
+            <div class="arrow">→</div>
+
+            <div class="output-group">
+                <div class="group-label">Outputs</div>
+                <div class="output-item">📄 Description (what they do, plainly)</div>
+                <div class="output-item">✨ Highlights (3-5 metrics that matter)</div>
+                <div class="output-item">🚧 The Constraint (what's holding them back)</div>
+                <div class="output-item">🔓 The Opportunity (value exchange)</div>
+            </div>
+        </div>
+
+        <div class="key-insight">
+            <strong>Key AI Instruction:</strong> "Write like Paul Graham explaining a company to a smart friend. Dense but clear. No buzzwords. Be honest about limitations."
+        </div>
+    </div>
+
+    <!-- STAGE 2: BUYER CATEGORIES -->
+    <div class="stage-card">
+        <div class="stage-header">
+            <div class="stage-number">2</div>
+            <h3 class="stage-title">Buyer Categories</h3>
+        </div>
+        <p class="stage-purpose">"Identify WHO would acquire this company and WHY they need to"</p>
+
+        <div class="flow-box">
+            <div class="input-group">
+                <div class="group-label">Inputs (from Intake + Extracted)</div>
+                <div class="input-item">📊 All intake data</div>
+                <div class="input-item">💵 Revenue tier (pre-revenue → scale)</div>
+                <div class="input-item">🔋 Founder energy (1-10 score)</div>
+                <div class="input-item">🎯 Primary constraint type</div>
+                <div class="input-item">🏢 Customer logos (extracted)</div>
+            </div>
+
+            <div class="arrow">→</div>
+
+            <div class="process-box">
+                <div class="process-name">AI Generation</div>
+                <div class="process-sub">3-5 buyer categories</div>
+            </div>
+
+            <div class="arrow">→</div>
+
+            <div class="output-group">
+                <div class="group-label">Outputs (per category)</div>
+                <div class="output-item">🏷️ Category name (specific, not generic)</div>
+                <div class="output-item">🧠 Strategic logic (why they NEED to acquire)</div>
+                <div class="output-item">📈 Fit score (50-90)</div>
+                <div class="output-item">🏢 Example buyers (3-4 real companies)</div>
+                <div class="output-item">💪 Strengths / ⚠️ Gaps</div>
+            </div>
+        </div>
+
+        <div class="key-insight">
+            <strong>Key AI Instruction:</strong> "Be specific. Not 'Strategic Acquirers' but 'Insurance Carriers Under Digital Pressure' or 'TPAs Losing to Tech-Enabled Competitors'."
+        </div>
+    </div>
+
+    <!-- STAGE 3: DEEP DIVE -->
+    <div class="stage-card">
+        <div class="stage-header">
+            <div class="stage-number">3</div>
+            <h3 class="stage-title">Category Deep Dive</h3>
+        </div>
+        <p class="stage-purpose">"Prepare the founder for conversations with this specific buyer type"</p>
+
+        <div class="mermaid">
+flowchart TB
+    subgraph INPUTS["Inputs"]
+        I1[Intake Context]
+        I2[Category Name]
+        I3[Category Gaps]
+        I4[Founder Context<br/>energy, timeline, dealbreakers]
+    end
+
+    subgraph PARALLEL["Two Parallel AI Calls"]
+        direction LR
+        subgraph PREP["Prep Roadmap"]
+            P1["What to prepare<br/>for this buyer type"]
+        end
+        subgraph DEAL["Deal Structure"]
+            P2["What deal terms<br/>to expect"]
+        end
+    end
+
+    subgraph OUTPUTS["Outputs"]
+        O1["5-6 Prep Actions<br/>• Why it matters<br/>• What to build<br/>• Mentor tip"]
+        O2["Deal Coaching<br/>• Likely structure<br/>• Tensions<br/>• Negotiation leverage"]
+    end
+
+    I1 --> PREP
+    I2 --> PREP
+    I3 --> PREP
+
+    I1 --> DEAL
+    I2 --> DEAL
+    I4 --> DEAL
+
+    PREP --> O1
+    DEAL --> O2
+
+    style INPUTS fill:#e3f2fd,stroke:#1976d2
+    style PARALLEL fill:#fff3e0,stroke:#f57c00
+    style OUTPUTS fill:#f3e5f5,stroke:#7b1fa2
+        </div>
+
+        <div class="key-insight">
+            <strong>Key AI Instruction (Prep):</strong> "Be the wise mentor who explains WHY each action matters. Every prep action must answer: 'What will the buyer's diligence team ask for?'"
+        </div>
+        <div class="key-insight">
+            <strong>Key AI Instruction (Deal):</strong> "Tell founders what they need to hear, not what they want to hear. Surface tensions between preferences and reality."
+        </div>
+    </div>
+
+    <!-- STAGE 4: MEMO -->
+    <div class="stage-card">
+        <div class="stage-header">
+            <div class="stage-number">4</div>
+            <h3 class="stage-title">Memo Generation</h3>
+        </div>
+        <p class="stage-purpose">"Create a comprehensive M&A narrative document"</p>
+
+        <div class="mermaid">
+flowchart TB
+    subgraph INPUTS["Inputs"]
+        I1[Intake Context]
+        I2[Rationale]
+        I3[Buyer Categories]
+    end
+
+    subgraph PARALLEL["Two Parallel AI Calls"]
+        direction LR
+        subgraph VALUE["Value Drivers"]
+            V1["What makes this<br/>worth a premium?"]
+        end
+        subgraph MARKET["Market Context"]
+            M1["Why is NOW<br/>the right time?"]
+        end
+    end
+
+    subgraph ASSEMBLY["Memo Assembly"]
+        A1["Executive Summary"]
+        A2["Acquisition Thesis"]
+        A3["Core Value Drivers"]
+        A4["Market Context"]
+        A5["Buyer Universe"]
+        A6["Bottom Line"]
+    end
+
+    I1 --> VALUE
+    I1 --> MARKET
+    I2 --> ASSEMBLY
+    I3 --> ASSEMBLY
+
+    VALUE --> A3
+    MARKET --> A4
+
+    style INPUTS fill:#e3f2fd,stroke:#1976d2
+    style PARALLEL fill:#fff3e0,stroke:#f57c00
+    style ASSEMBLY fill:#fce4ec,stroke:#c2185b
+        </div>
+
+        <div class="key-insight">
+            <strong>Key AI Instruction (Value):</strong> "Don't write 'Strong technology platform.' Write 'The data from 50K+ users creates a training advantage that compounds over time—new entrants can't replicate 3 years of behavioral data.'"
+        </div>
+        <div class="key-insight">
+            <strong>Key AI Instruction (Market):</strong> "Focus on why NOW. What market event or trend creates urgency? Never hallucinate specific M&A deals."
+        </div>
+    </div>
+
+    <h2>The AI Persona (Used by ALL stages)</h2>
+    <div class="stage-card">
+        <div class="stage-header">
+            <div class="stage-number">🤖</div>
+            <h3 class="stage-title">MA_SYSTEM_PROMPT</h3>
+        </div>
+
+        <div class="flow-box" style="display: block;">
+            <p><strong>Background:</strong> Senior M&A strategist with 10 years at Bain (made Partner) → 5 years running deal origination at a $2B PE fund → founded and sold a B2B SaaS company for $40M. Studied under Paul Graham.</p>
+
+            <p><strong>Superpower:</strong> Seeing companies the way buyers see them.</p>
+
+            <p><strong>Core Frameworks:</strong></p>
+            <ul>
+                <li>How enterprises actually buy (procurement, internal politics, CFO decisions)</li>
+                <li>How acquirers evaluate (Strategic vs PE vs Platform buyers)</li>
+                <li>Build vs Buy calculus (Time to build × Opportunity cost > Acquisition price)</li>
+                <li>Who gets overlooked (TPAs, infrastructure players, PE rollups)</li>
+            </ul>
+
+            <p><strong>Writing Style:</strong> "Briefing a founder who's done this before - no hand-holding, no corporate fluff. Dense, specific, actionable."</p>
+
+            <p><strong>Honesty Rules:</strong> Never hallucinate specific deal terms, valuations, or acquisition dates. Frame inferences clearly. Recommend founders validate claims.</p>
+        </div>
+    </div>
+
+    <h2>Data Flow Summary</h2>
+    <div class="mermaid">
+flowchart TB
+    subgraph INTAKE["User Fills Intake Form"]
+        I1["company-description"]
+        I2["arr-revenue"]
+        I3["defensibility"]
+        I4["why-exit-now"]
+        I5["exit-timeline"]
+        I6["potential-acquirers"]
+    end
+
+    subgraph EXTRACTED["System Extracts"]
+        E1["Revenue Tier<br/>(pre-revenue/early/growth/scale)"]
+        E2["Founder Energy<br/>(1-10 from text analysis)"]
+        E3["Primary Constraint<br/>(distribution/capital/talent/time)"]
+        E4["Customer Logos<br/>(company names from description)"]
+    end
+
+    subgraph FLOWS["Flows Into"]
+        F1["Rationale Prompt"]
+        F2["Buyer Categories Prompt"]
+        F3["Prep Roadmap Prompt"]
+        F4["Deal Structure Prompt"]
+        F5["Value Drivers Prompt"]
+        F6["Market Context Prompt"]
+    end
+
+    INTAKE --> EXTRACTED
+    INTAKE --> F1
+    INTAKE --> F2
+    EXTRACTED --> F2
+    INTAKE --> F3
+    INTAKE --> F4
+    INTAKE --> F5
+    INTAKE --> F6
+
+    style INTAKE fill:#e3f2fd,stroke:#1976d2
+    style EXTRACTED fill:#fff9c4,stroke:#f9a825
+    style FLOWS fill:#fff3e0,stroke:#f57c00
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis',
+                padding: 20
+            }
+        });
+    </script>
+</body>
+</html>

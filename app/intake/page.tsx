@@ -199,7 +199,7 @@ export default function IntakePage() {
       const data = await response.json();
 
       if (response.ok && data.success) {
-        router.push("/rationale");
+        router.push("/universe"); // Skip rationale - go directly to buyer universe
       } else {
         setError(data.error || "Failed to process intake. Please try again.");
       }

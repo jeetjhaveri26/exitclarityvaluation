@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ExitClarity AI Processing Flow</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background: #f5f5f5;
+        }
+        h1 {
+            color: #1a1a1a;
+            margin-bottom: 10px;
+        }
+        h2 {
+            color: #333;
+            margin-top: 40px;
+            border-bottom: 2px solid #ddd;
+            padding-bottom: 10px;
+        }
+        h3 {
+            color: #555;
+            margin-top: 30px;
+        }
+        .subtitle {
+            color: #666;
+            margin-bottom: 40px;
+        }
+        .mermaid {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin: 20px 0;
+        }
+        .section {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin: 20px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            text-align: left;
+            padding: 12px 15px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+        th {
+            background: #f8f9fa;
+            font-weight: 600;
+            color: #333;
+        }
+        tr:hover {
+            background: #f8f9fa;
+        }
+        code {
+            background: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .prompt-box {
+            background: #f8f9fa;
+            border-left: 4px solid #007bff;
+            padding: 15px 20px;
+            margin: 15px 0;
+            border-radius: 0 8px 8px 0;
+        }
+        .prompt-box h4 {
+            margin: 0 0 10px 0;
+            color: #007bff;
+        }
+        .prompt-box p {
+            margin: 5px 0;
+            color: #555;
+        }
+        .legend {
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+            margin: 20px 0;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+        }
+        .user-input { background: #e3f2fd; border: 2px solid #1976d2; }
+        .ai-process { background: #fff3e0; border: 2px solid #f57c00; }
+        .db-storage { background: #e8f5e9; border: 2px solid #388e3c; }
+        .output { background: #fce4ec; border: 2px solid #c2185b; }
+    </style>
+</head>
+<body>
+    <h1>ExitClarity AI Processing Flow</h1>
+    <p class="subtitle">Complete visualization of how user inputs flow through AI processing to generate outputs</p>
+
+    <div class="legend">
+        <div class="legend-item"><div class="legend-color user-input"></div> User Input</div>
+        <div class="legend-item"><div class="legend-color ai-process"></div> AI Processing</div>
+        <div class="legend-item"><div class="legend-color db-storage"></div> Database Storage</div>
+        <div class="legend-item"><div class="legend-color output"></div> Final Output</div>
+    </div>
+
+    <h2>1. Complete System Flow</h2>
+    <div class="mermaid">
+flowchart TB
+    subgraph INTAKE["📝 INTAKE FORM"]
+        I1[company-description]
+        I2[arr-revenue]
+        I3[defensibility]
+        I4[why-exit-now]
+        I5[exit-timeline]
+        I6[potential-acquirers]
+    end
+
+    subgraph DB1["💾 DATABASE"]
+        DB_INTAKE[(IntakeResponses)]
+        DB_RATIONALE[(AcquisitionRationale)]
+        DB_BUYERS[(BuyerCategories)]
+        DB_DEEPDIVE[(CategoryDeepDive)]
+        DB_MEMO[(Memo)]
+    end
+
+    subgraph SYSTEM["🤖 SYSTEM PROMPT"]
+        SYS[MA_SYSTEM_PROMPT<br/>Senior M&A Strategist Persona]
+    end
+
+    subgraph PROCESS1["⚙️ PROCESS 1: Rationale Generation"]
+        P1[buildRationalePrompt]
+        AI1[Claude Opus 4<br/>generateRationaleWithAI]
+    end
+
+    subgraph PROCESS2["⚙️ PROCESS 2: Buyer Categories"]
+        P2[buildBuyerCategoriesPrompt]
+        AI2[Claude Opus 4<br/>generateBuyerCategoriesWithAI]
+    end
+
+    subgraph PROCESS3["⚙️ PROCESS 3: Category Deep Dive"]
+        P3A[buildPrepRoadmapPrompt]
+        P3B[buildDealStructureCoachingPrompt]
+        AI3A[generatePrepRoadmapWithAI]
+        AI3B[generateDealStructureCoachingWithAI]
+    end
+
+    subgraph PROCESS4["⚙️ PROCESS 4: Memo Generation"]
+        P4A[buildCoreValueDriversPrompt]
+        P4B[buildMarketContextPrompt]
+        AI4A[generateCoreValueDriversWithAI]
+        AI4B[generateMarketContextWithAI]
+    end
+
+    subgraph OUTPUTS["📊 USER-FACING OUTPUTS"]
+        O1["/rationale page<br/>Company Summary"]
+        O2["/universe page<br/>Buyer Categories Grid"]
+        O3["/universe/[id] page<br/>Category Deep Dive"]
+        O4["/memo page<br/>Full M&A Memo"]
+    end
+
+    %% Flow connections
+    INTAKE --> DB_INTAKE
+
+    DB_INTAKE --> P1
+    SYS --> AI1
+    P1 --> AI1
+    AI1 --> DB_RATIONALE
+    DB_RATIONALE --> O1
+
+    DB_INTAKE --> P2
+    DB_RATIONALE --> P2
+    SYS --> AI2
+    P2 --> AI2
+    AI2 --> DB_BUYERS
+    DB_BUYERS --> O2
+
+    DB_INTAKE --> P3A
+    DB_INTAKE --> P3B
+    DB_BUYERS --> P3A
+    DB_BUYERS --> P3B
+    SYS --> AI3A
+    SYS --> AI3B
+    P3A --> AI3A
+    P3B --> AI3B
+    AI3A --> DB_DEEPDIVE
+    AI3B --> DB_DEEPDIVE
+    DB_DEEPDIVE --> O3
+
+    DB_INTAKE --> P4A
+    DB_INTAKE --> P4B
+    DB_RATIONALE --> P4A
+    DB_RATIONALE --> P4B
+    DB_BUYERS --> P4A
+    DB_BUYERS --> P4B
+    SYS --> AI4A
+    SYS --> AI4B
+    P4A --> AI4A
+    P4B --> AI4B
+    AI4A --> DB_MEMO
+    AI4B --> DB_MEMO
+    DB_MEMO --> O4
+
+    style INTAKE fill:#e3f2fd,stroke:#1976d2
+    style DB1 fill:#e8f5e9,stroke:#388e3c
+    style SYSTEM fill:#fff9c4,stroke:#f9a825
+    style PROCESS1 fill:#fff3e0,stroke:#f57c00
+    style PROCESS2 fill:#fff3e0,stroke:#f57c00
+    style PROCESS3 fill:#fff3e0,stroke:#f57c00
+    style PROCESS4 fill:#fff3e0,stroke:#f57c00
+    style OUTPUTS fill:#fce4ec,stroke:#c2185b
+    </div>
+
+    <h2>2. Detailed Process Flows</h2>
+
+    <h3>Process 1: Intake → Rationale</h3>
+    <div class="mermaid">
+flowchart LR
+    subgraph INPUTS["Inputs"]
+        A1["company-description"]
+        A2["arr-revenue + financial-profile"]
+        A3["geography-and-market"]
+        A4["defensibility"]
+        A5["why-exit-now"]
+        A6["exit-timeline"]
+    end
+
+    subgraph HELPERS["Helper Functions"]
+        H1["buildBusinessModelContext()"]
+        H2["buildFinancialContext()"]
+        H3["buildGeographyContext()"]
+        H4["buildDefensibilityContext()"]
+        H5["buildFounderContext()"]
+        H6["getExitTimeline()"]
+    end
+
+    subgraph PROMPT["Prompt Construction"]
+        P["buildRationalePrompt()<br/>Paul Graham-style summary"]
+    end
+
+    subgraph AI["AI Processing"]
+        SYS["MA_SYSTEM_PROMPT"]
+        CLAUDE["Claude Opus 4"]
+    end
+
+    subgraph OUTPUT["Output JSON"]
+        O1["description: 3-4 sentences"]
+        O2["highlights: 3-5 bullets"]
+        O3["blocker: constraint"]
+        O4["unlock: opportunity"]
+    end
+
+    A1 --> H1
+    A2 --> H2
+    A3 --> H3
+    A4 --> H4
+    A5 --> H5
+    A6 --> H6
+
+    H1 --> P
+    H2 --> P
+    H3 --> P
+    H4 --> P
+    H5 --> P
+    H6 --> P
+
+    P --> CLAUDE
+    SYS --> CLAUDE
+
+    CLAUDE --> O1
+    CLAUDE --> O2
+    CLAUDE --> O3
+    CLAUDE --> O4
+
+    style INPUTS fill:#e3f2fd,stroke:#1976d2
+    style HELPERS fill:#f3e5f5,stroke:#7b1fa2
+    style PROMPT fill:#fff3e0,stroke:#f57c00
+    style AI fill:#fff9c4,stroke:#f9a825
+    style OUTPUT fill:#fce4ec,stroke:#c2185b
+    </div>
+
+    <h3>Process 2: Intake + Rationale → Buyer Categories</h3>
+    <div class="mermaid">
+flowchart LR
+    subgraph INPUTS["Inputs"]
+        A1["All intake context"]
+        A2["Company name"]
+    end
+
+    subgraph EXTRACTED["Extracted Context"]
+        E1["Revenue tier<br/>(pre-revenue/early/growth/scale)"]
+        E2["Founder energy<br/>(1-10 score)"]
+        E3["Primary constraint<br/>(distribution/capital/talent/time)"]
+        E4["Customer logos"]
+    end
+
+    subgraph PROMPT["Prompt Construction"]
+        P["buildBuyerCategoriesPrompt()<br/>3-5 buyer categories with examples"]
+    end
+
+    subgraph AI["AI Processing"]
+        SYS["MA_SYSTEM_PROMPT"]
+        CLAUDE["Claude Opus 4"]
+    end
+
+    subgraph OUTPUT["Output per Category"]
+        O1["name: specific category"]
+        O2["strategicLogic: why they need to acquire"]
+        O3["fitScore: 50-90"]
+        O4["exampleBuyers: 3-4 real companies"]
+        O5["strengths/gaps"]
+    end
+
+    A1 --> E1
+    A1 --> E2
+    A1 --> E3
+    A1 --> E4
+    A2 --> P
+
+    E1 --> P
+    E2 --> P
+    E3 --> P
+    E4 --> P
+
+    P --> CLAUDE
+    SYS --> CLAUDE
+
+    CLAUDE --> O1
+    CLAUDE --> O2
+    CLAUDE --> O3
+    CLAUDE --> O4
+    CLAUDE --> O5
+
+    style INPUTS fill:#e3f2fd,stroke:#1976d2
+    style EXTRACTED fill:#f3e5f5,stroke:#7b1fa2
+    style PROMPT fill:#fff3e0,stroke:#f57c00
+    style AI fill:#fff9c4,stroke:#f9a825
+    style OUTPUT fill:#fce4ec,stroke:#c2185b
+    </div>
+
+    <h3>Process 3: Category Deep Dive (Two Parallel AI Calls)</h3>
+    <div class="mermaid">
+flowchart TB
+    subgraph INPUTS["Inputs"]
+        A1["Intake context"]
+        A2["Buyer category name"]
+        A3["Category gaps"]
+        A4["Founder context"]
+    end
+
+    subgraph PARALLEL["Parallel AI Processing"]
+        direction LR
+        subgraph PREP["Prep Roadmap"]
+            P1["buildPrepRoadmapPrompt()"]
+            AI1["generatePrepRoadmapWithAI()"]
+        end
+        subgraph DEAL["Deal Structure"]
+            P2["buildDealStructureCoachingPrompt()"]
+            AI2["generateDealStructureCoachingWithAI()"]
+        end
+    end
+
+    subgraph OUTPUT1["Prep Roadmap Output"]
+        O1A["5-6 action items"]
+        O1B["whyItMatters"]
+        O1C["whatToBuild"]
+        O1D["mentorTip"]
+    end
+
+    subgraph OUTPUT2["Deal Structure Output"]
+        O2A["likelyStructure"]
+        O2B["tensionsWithPreferences"]
+        O2C["negotiationLeverage"]
+        O2D["mentorAdvice"]
+    end
+
+    A1 --> P1
+    A2 --> P1
+    A3 --> P1
+
+    A1 --> P2
+    A2 --> P2
+    A4 --> P2
+
+    P1 --> AI1
+    P2 --> AI2
+
+    AI1 --> O1A
+    AI1 --> O1B
+    AI1 --> O1C
+    AI1 --> O1D
+
+    AI2 --> O2A
+    AI2 --> O2B
+    AI2 --> O2C
+    AI2 --> O2D
+
+    style INPUTS fill:#e3f2fd,stroke:#1976d2
+    style PARALLEL fill:#fff3e0,stroke:#f57c00
+    style OUTPUT1 fill:#fce4ec,stroke:#c2185b
+    style OUTPUT2 fill:#fce4ec,stroke:#c2185b
+    </div>
+
+    <h3>Process 4: Memo Generation (Two Parallel AI Calls)</h3>
+    <div class="mermaid">
+flowchart TB
+    subgraph INPUTS["Inputs"]
+        A1["Intake context"]
+        A2["Rationale"]
+        A3["Buyer categories"]
+        A4["Founder context"]
+    end
+
+    subgraph PARALLEL["Parallel AI Processing"]
+        direction LR
+        subgraph VALUE["Core Value Drivers"]
+            P1["buildCoreValueDriversPrompt()"]
+            AI1["generateCoreValueDriversWithAI()"]
+        end
+        subgraph MARKET["Market Context"]
+            P2["buildMarketContextPrompt()"]
+            AI2["generateMarketContextWithAI()"]
+        end
+    end
+
+    subgraph ASSEMBLY["Memo Assembly (Non-AI)"]
+        ASM["generateNarrativeText()<br/>generateGuidanceText()"]
+    end
+
+    subgraph OUTPUT["Final Memo"]
+        O1["Executive Summary"]
+        O2["Acquisition Thesis"]
+        O3["Core Value Drivers (AI)"]
+        O4["Market Context (AI)"]
+        O5["Buyer Universe Analysis"]
+        O6["Bottom Line"]
+    end
+
+    A1 --> P1
+    A1 --> P2
+
+    P1 --> AI1
+    P2 --> AI2
+
+    AI1 --> ASM
+    AI2 --> ASM
+    A2 --> ASM
+    A3 --> ASM
+    A4 --> ASM
+
+    ASM --> O1
+    ASM --> O2
+    ASM --> O3
+    ASM --> O4
+    ASM --> O5
+    ASM --> O6
+
+    style INPUTS fill:#e3f2fd,stroke:#1976d2
+    style PARALLEL fill:#fff3e0,stroke:#f57c00
+    style ASSEMBLY fill:#f3e5f5,stroke:#7b1fa2
+    style OUTPUT fill:#fce4ec,stroke:#c2185b
+    </div>
+
+    <h2>3. AI Prompts Reference</h2>
+
+    <div class="section">
+        <h3>System Prompt (Used by ALL AI calls)</h3>
+        <div class="prompt-box">
+            <h4>MA_SYSTEM_PROMPT</h4>
+            <p><strong>Location:</strong> <code>lib/ai-prompts.ts</code> line 7</p>
+            <p><strong>Persona:</strong> Senior M&A strategist with Bain Partner background + PE deal origination + founded/sold B2B SaaS</p>
+            <p><strong>Key Frameworks:</strong></p>
+            <ul>
+                <li>How enterprises actually buy</li>
+                <li>How acquirers evaluate (Strategic vs PE vs Platform)</li>
+                <li>Build vs Buy calculus</li>
+                <li>Sector intelligence methodology</li>
+            </ul>
+        </div>
+
+        <h3>User Prompts by Process</h3>
+
+        <table>
+            <tr>
+                <th>Process</th>
+                <th>Prompt Function</th>
+                <th>Location</th>
+                <th>Primary Inputs</th>
+                <th>Output Structure</th>
+            </tr>
+            <tr>
+                <td>1. Rationale</td>
+                <td><code>buildRationalePrompt()</code></td>
+                <td>line 751</td>
+                <td>company-description, arr-revenue, defensibility, why-exit-now, exit-timeline</td>
+                <td>JSON: description, highlights[], blocker, unlock</td>
+            </tr>
+            <tr>
+                <td>2. Buyer Categories</td>
+                <td><code>buildBuyerCategoriesPrompt()</code></td>
+                <td>line 477</td>
+                <td>All intake + extracted: revenue tier, founder energy, constraint, customer logos</td>
+                <td>JSON: categories[] with name, strategicLogic, fitScore, exampleBuyers[]</td>
+            </tr>
+            <tr>
+                <td>3a. Prep Roadmap</td>
+                <td><code>buildPrepRoadmapPrompt()</code></td>
+                <td>line 648</td>
+                <td>Intake context, category name, gaps[]</td>
+                <td>JSON: prepRoadmap[] with action, whyItMatters, whatToBuild, mentorTip</td>
+            </tr>
+            <tr>
+                <td>3b. Deal Structure</td>
+                <td><code>buildDealStructureCoachingPrompt()</code></td>
+                <td>line 939</td>
+                <td>Intake context, category name, founder context (energy, timeline, dealbreakers)</td>
+                <td>JSON: likelyStructure, tensionsWithPreferences[], negotiationLeverage, mentorAdvice</td>
+            </tr>
+            <tr>
+                <td>4a. Value Drivers</td>
+                <td><code>buildCoreValueDriversPrompt()</code></td>
+                <td>line 830</td>
+                <td>Intake context (business model, customers, traction, defensibility)</td>
+                <td>JSON: coreValueDrivers[] with driver, analysis, buildVsBuy</td>
+            </tr>
+            <tr>
+                <td>4b. Market Context</td>
+                <td><code>buildMarketContextPrompt()</code></td>
+                <td>line 880</td>
+                <td>Intake context (business model, defensibility, potential acquirers)</td>
+                <td>JSON: marketContext, consolidationDrivers[], timingSignal</td>
+            </tr>
+        </table>
+    </div>
+
+    <h2>4. Intake Field Mapping</h2>
+
+    <div class="section">
+        <table>
+            <tr>
+                <th>Intake Field ID</th>
+                <th>Helper Function</th>
+                <th>Used In Prompts</th>
+                <th>Fallback Fields (Legacy)</th>
+            </tr>
+            <tr>
+                <td><code>company-description</code></td>
+                <td><code>buildBusinessModelContext()</code></td>
+                <td>Rationale, Buyer Categories, All</td>
+                <td>business-model</td>
+            </tr>
+            <tr>
+                <td><code>arr-revenue</code></td>
+                <td><code>buildFinancialContext()</code></td>
+                <td>Rationale, Buyer Categories</td>
+                <td>traction-metrics</td>
+            </tr>
+            <tr>
+                <td><code>financial-profile</code></td>
+                <td><code>buildFinancialContext()</code></td>
+                <td>Rationale, Deep Dive</td>
+                <td>traction-metrics</td>
+            </tr>
+            <tr>
+                <td><code>geography-and-market</code></td>
+                <td><code>buildGeographyContext()</code></td>
+                <td>Rationale</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <td><code>defensibility</code></td>
+                <td><code>buildDefensibilityContext()</code></td>
+                <td>Rationale, Value Drivers</td>
+                <td>unfair-advantage, ip-and-assets, competitive-position</td>
+            </tr>
+            <tr>
+                <td><code>why-exit-now</code></td>
+                <td><code>buildFounderContext()</code></td>
+                <td>Rationale, Buyer Categories, Deal Structure</td>
+                <td>founder-situation, biggest-constraint</td>
+            </tr>
+            <tr>
+                <td><code>exit-timeline</code></td>
+                <td><code>getExitTimeline()</code></td>
+                <td>Rationale, Buyer Categories</td>
+                <td>-</td>
+            </tr>
+            <tr>
+                <td><code>potential-acquirers</code></td>
+                <td><code>buildBuyerContext()</code></td>
+                <td>Buyer Categories, Market Context</td>
+                <td>ecosystem-peers, warm-buyers, inbound-interest</td>
+            </tr>
+        </table>
+    </div>
+
+    <h2>5. API Routes Trigger Map</h2>
+
+    <div class="section">
+        <table>
+            <tr>
+                <th>User Action</th>
+                <th>API Route</th>
+                <th>AI Functions Called</th>
+                <th>Output Page</th>
+            </tr>
+            <tr>
+                <td>Complete intake → Click "Generate Analysis"</td>
+                <td><code>POST /api/intake/process</code></td>
+                <td><code>generateRationaleWithAI()</code></td>
+                <td>/rationale</td>
+            </tr>
+            <tr>
+                <td>Confirm rationale</td>
+                <td><code>POST /api/rationale/confirm</code></td>
+                <td><code>generateBuyerCategoriesWithAI()</code></td>
+                <td>/universe</td>
+            </tr>
+            <tr>
+                <td>Click on buyer category card</td>
+                <td><code>GET /api/universe/[categoryId]</code></td>
+                <td><code>generatePrepRoadmapWithAI()</code><br/><code>generateDealStructureCoachingWithAI()</code></td>
+                <td>/universe/[id]</td>
+            </tr>
+            <tr>
+                <td>Generate memo</td>
+                <td><code>POST /api/memo/generate</code></td>
+                <td><code>generateCoreValueDriversWithAI()</code><br/><code>generateMarketContextWithAI()</code></td>
+                <td>/memo</td>
+            </tr>
+        </table>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            }
+        });
+    </script>
+</body>
+</html>

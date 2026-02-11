@@ -3,7 +3,15 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import { generateRationaleWithAI, shouldUseAI } from "@/lib/ai-service";
+import {
+  generateBuyerCategoriesWithAI,
+  transformAICategoriesToDB,
+  shouldUseAI,
+  enrichCategoriesWithCrunchbase,
+} from "@/lib/ai-service";
+// NOTE: Stage 1 (Rationale) has been REMOVED from the architecture.
+// Stage 2 (Buyer Categories) is now the FIRST AI-generated output after intake.
+// The rationale screen has been removed - users go directly to /universe.
 
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
@@ -107,62 +115,63 @@ export async function POST(req: Request) {
         name: companyName,
         sector: sector || company.sector,
         stage: stage || company.stage,
-        currentStep: "rationale",
+        currentStep: "universe", // Skip rationale - go directly to buyer universe
       },
     });
 
-    // Generate contextual acquisition rationale
-    // Try AI first if available, fall back to template
-    let rationaleText: string;
-    let valueDrivers: Array<{ driver: string; evidence: string; strength: string }>;
+    // ==========================================================================
+    // STAGE 2: GENERATE BUYER CATEGORIES
+    // ==========================================================================
+    // Stage 1 (Rationale) has been REMOVED from the architecture.
+    // Stage 2 (Buyer Categories) is now the FIRST AI-generated output after intake.
+    // Users go directly from intake → /universe
+    // ==========================================================================
+
+    console.log("[Intake Process] Generating buyer categories (Stage 2 - first output after intake)");
+
+    let categories: BuyerCategoryData[];
 
     if (shouldUseAI()) {
-      console.log("[Intake Process] Using AI for rationale generation...");
-      try {
-        const aiRationale = await generateRationaleWithAI(companyName, intakeContext);
-        if (aiRationale) {
-          // AI returns structured format, convert to JSON string for storage
-          rationaleText = JSON.stringify({
-            description: aiRationale.description,
-            highlights: aiRationale.highlights,
-            blocker: aiRationale.blocker,
-            unlock: aiRationale.unlock,
-            fullText: `**What We Do**\n${aiRationale.description}\n\n**Why It Matters**\n${aiRationale.highlights.map(h => `- ${h}`).join('\n')}\n\n**The Constraint**\n${aiRationale.blocker}\n\n**The Opportunity**\n${aiRationale.unlock}`,
-          });
-          // Extract value drivers from the actual intake (AI doesn't return these)
-          valueDrivers = extractValueDrivers(intakeContext);
-          console.log("[Intake Process] AI rationale generated successfully");
-        } else {
-          console.log("[Intake Process] AI returned null, falling back to template");
-          rationaleText = generateContextualRationale(companyName, intakeContext);
-          valueDrivers = extractValueDrivers(intakeContext);
-        }
-      } catch (error) {
-        console.error("[Intake Process] AI generation failed, falling back to template:", error);
-        rationaleText = generateContextualRationale(companyName, intakeContext);
-        valueDrivers = extractValueDrivers(intakeContext);
+      console.log("[Intake Process] Using AI generation for buyer categories...");
+      const aiCategories = await generateBuyerCategoriesWithAI(
+        companyName,
+        intakeContext
+      );
+
+      if (aiCategories && aiCategories.length > 0) {
+        console.log(`[Intake Process] AI generated ${aiCategories.length} buyer categories`);
+        categories = transformAICategoriesToDB(aiCategories);
+        console.log("[Intake Process] Transformed to DB format, count:", categories.length);
+      } else {
+        console.log("[Intake Process] AI generation failed or returned 0 categories, falling back to rule-based");
+        categories = generateBuyerCategories(companyName, intakeContext);
+        console.log("[Intake Process] Rule-based generated:", categories.length, "categories");
       }
     } else {
-      console.log("[Intake Process] AI not available, using template generation");
-      rationaleText = generateContextualRationale(companyName, intakeContext);
-      valueDrivers = extractValueDrivers(intakeContext);
+      console.log("[Intake Process] AI not enabled, using rule-based generation");
+      categories = generateBuyerCategories(companyName, intakeContext);
+      console.log("[Intake Process] Rule-based generated:", categories.length, "categories");
     }
 
-    // Upsert acquisition rationale
-    await prisma.acquisitionRationale.upsert({
-      where: { companyId: company.id },
-      update: {
-        rationaleText,
-        valueDrivers,
-        isConfirmed: false,
-      },
-      create: {
+    // Sanity check - if still no categories, something is wrong
+    if (categories.length === 0) {
+      console.error("[Intake Process] CRITICAL: No buyer categories generated! This should not happen.");
+    }
+
+    // Enrich with Crunchbase M&A verification (if API key configured)
+    console.log("[Intake Process] Enriching buyer categories with Crunchbase data...");
+    categories = await enrichCategoriesWithCrunchbase(categories);
+    console.log("[Intake Process] Enrichment complete, categories:", categories.length);
+
+    // Create buyer categories in database
+    console.log("[Intake Process] Creating buyer categories in database...");
+    await prisma.buyerCategory.createMany({
+      data: categories.map(cat => ({
         companyId: company.id,
-        rationaleText,
-        valueDrivers,
-        isConfirmed: false,
-      },
+        ...cat,
+      })),
     });
+    console.log("[Intake Process] Buyer categories created successfully");
 
     return NextResponse.json({ success: true });
   } catch {
@@ -1125,4 +1134,421 @@ function buildOpportunity(
   }
 
   return parts.join(' ');
+}
+
+// =============================================================================
+// BUYER CATEGORY GENERATION (Moved from /api/rationale/confirm)
+// =============================================================================
+
+interface BuyerCategoryData {
+  name: string;
+  description: string;
+  fitScore: number;
+  fitReasoning: string;
+  strengths: string[];
+  gaps: string[];
+  exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>;
+  archetypeId: string;
+  qualifierIds: string[];
+}
+
+function generateBuyerCategories(
+  companyName: string,
+  ctx: Record<string, string>
+): BuyerCategoryData[] {
+  const categories: BuyerCategoryData[] = [];
+
+  // NEW field IDs (from redesigned intake)
+  const companyDescription = ctx["company-description"] || "";
+  const financialProfile = ctx["financial-profile"] || "";
+  const geographyMarket = ctx["geography-and-market"] || "";
+  const defensibility = ctx["defensibility"] || "";
+  const whyExitNow = ctx["why-exit-now"] || "";
+  const arrRevenue = ctx["arr-revenue"] || "";
+
+  // LEGACY field IDs (for backward compatibility)
+  const businessModel = ctx["business-model"] || companyDescription;
+  const customers = ctx["target-customers"] || companyDescription;
+  const traction = ctx["traction-metrics"] || `${arrRevenue} ${financialProfile}`;
+  const competitive = ctx["competitive-position"] || geographyMarket;
+  const uniqueAssets = ctx["unique-assets"] || defensibility;
+  const constraint = ctx["biggest-constraint"] || whyExitNow;
+  const ecosystem = ctx["ecosystem-peers"] || companyDescription;
+  const warmBuyers = ctx["warm-buyers"] || whyExitNow;
+
+  // Combine all available context for sector detection
+  const combined = `${companyDescription} ${financialProfile} ${geographyMarket} ${defensibility} ${whyExitNow} ${businessModel} ${customers} ${traction} ${competitive} ${uniqueAssets} ${constraint} ${ecosystem} ${warmBuyers}`.toLowerCase();
+
+  console.log("[generateBuyerCategories] Combined context length:", combined.length);
+
+  // Extract key metrics for visceral descriptions
+  const metrics = extractBuyerMetrics(traction);
+
+  // Detect B2B vs B2C
+  const isB2C = combined.includes("consumer") || combined.includes("b2c") ||
+                combined.includes("user") && !combined.includes("enterprise") ||
+                combined.includes("app") && combined.includes("download");
+  const isB2B = combined.includes("enterprise") || combined.includes("b2b") ||
+                combined.includes("bank") || combined.includes("carrier") ||
+                combined.includes("company") || combined.includes("platform");
+
+  // Detect sector
+  const isInsurance = combined.includes("insurance") || combined.includes("mga") || combined.includes("carrier") || combined.includes("underwriting");
+  const isCrypto = combined.includes("crypto") || combined.includes("blockchain") || combined.includes("web3") || combined.includes("defi");
+  const isEnergy = combined.includes("battery") || combined.includes("energy storage") || combined.includes("renewable") || combined.includes("cleantech");
+  const isFintech = combined.includes("fintech") || combined.includes("bank") && !isInsurance || combined.includes("payment");
+  const isSaaS = combined.includes("saas") || combined.includes("arr") || combined.includes("subscription");
+
+  // ==========================================================================
+  // SECTOR-SPECIFIC BUYER CATEGORIES WITH VISCERAL DESCRIPTIONS
+  // ==========================================================================
+
+  if (isInsurance) {
+    categories.push({
+      name: "Insurance Carriers (Direct Acquirers)",
+      description: `Large carriers who'd rather buy your ${metrics.engagement || "engagement capabilities"} than spend 2+ years building internally.`,
+      fitScore: calculateBuyerFitScore(combined, ["carrier", "mga", "premium", "underwriting", "compliance", "policy"]),
+      fitReasoning: buildBuyerVisceralFitReasoning(companyName, metrics, "carrier", constraint),
+      strengths: extractBuyerStrengthsWithNumbers(ctx, metrics, "insurance"),
+      gaps: extractBuyerGapsAvoidingContradiction(ctx, categories, "insurance"),
+      exampleBuyers: [
+        { name: "Aflac", rationale: "Looking to own engagement vs. license—your data proves it works", maActivity: "Acquired Empyrean, multiple insurtechs since 2020" },
+        { name: "Swiss Re", rationale: "Building insurtech portfolio through Corporate Solutions arm", maActivity: "Active M&A in digital underwriting" },
+        { name: "Allianz X", rationale: "Strategic tech investments that often convert to acquisitions", maActivity: "Simplesurance acquisition, ongoing deal flow" },
+      ],
+      archetypeId: "distribution-play",
+      qualifierIds: [],
+    });
+
+    categories.push({
+      name: "Insurance Tech Platforms",
+      description: `Core system vendors (Guidewire, Duck Creek) adding capabilities to their suite—you become a feature they sell to 500+ carriers.`,
+      fitScore: calculateBuyerFitScore(combined, ["integration", "api", "platform", "data"]) - 5,
+      fitReasoning: `Platform vendors could embed ${companyName} into their core offering, instantly distributing to hundreds of carrier clients.`,
+      strengths: ["API/integration with core systems already proven", "Carrier relationships overlap with their customer base", "Technology fills product gap"],
+      gaps: ["May want you to fit their roadmap vs. yours", "Valuation tied to strategic value, not standalone revenue", "Longer integration timeline"],
+      exampleBuyers: [
+        { name: "Guidewire", rationale: "Adding engagement/analytics to core insurance suite", maActivity: "Acquired Cyence, HazardHub, ongoing M&A" },
+        { name: "Duck Creek", rationale: "Expanding platform with distribution tech", maActivity: "Agility Solutions acquisition" },
+        { name: "Majesco", rationale: "Building comprehensive digital platform", maActivity: "Regular capability acquisitions" },
+      ],
+      archetypeId: "capability-unlock",
+      qualifierIds: [],
+    });
+  }
+
+  if (isCrypto) {
+    categories.push({
+      name: "Payment Networks (Visa, Mastercard, Stripe)",
+      description: `Traditional payments giants racing to own crypto rails before it's table stakes. Your licenses took ${metrics.licensingTime || "years"}—they'd buy vs. wait.`,
+      fitScore: calculateBuyerFitScore(combined, ["payment", "fiat", "compliance", "license", "bank"]),
+      fitReasoning: buildBuyerVisceralFitReasoning(companyName, metrics, "payments", constraint),
+      strengths: extractBuyerStrengthsWithNumbers(ctx, metrics, "crypto"),
+      gaps: extractBuyerGapsAvoidingContradiction(ctx, categories, "crypto"),
+      exampleBuyers: [
+        { name: "Visa", rationale: "Accelerating crypto strategy—bought CurrencyCloud", maActivity: "Active crypto infrastructure buildout" },
+        { name: "Mastercard", rationale: "Acquired CipherTrace for compliance, needs on-ramp", maActivity: "Building crypto rails through M&A" },
+        { name: "Stripe", rationale: "Re-entering crypto after pause, needs compliant infrastructure", maActivity: "Major crypto product investment" },
+      ],
+      archetypeId: "distribution-play",
+      qualifierIds: [],
+    });
+  }
+
+  if (isEnergy) {
+    categories.push({
+      name: "Storage Integrators (Stem, Fluence)",
+      description: `Companies deploying ${metrics.capacity || "GWh of"} batteries want to own the intelligence layer that makes them perform.`,
+      fitScore: calculateBuyerFitScore(combined, ["storage", "battery", "mwh", "gwh", "optimization", "monitoring"]),
+      fitReasoning: buildBuyerVisceralFitReasoning(companyName, metrics, "storage", constraint),
+      strengths: extractBuyerStrengthsWithNumbers(ctx, metrics, "energy"),
+      gaps: extractBuyerGapsAvoidingContradiction(ctx, categories, "energy"),
+      exampleBuyers: [
+        { name: "Stem Inc", rationale: "Building Athena platform—acquired AlsoEnergy for monitoring", maActivity: "Public, actively acquiring software" },
+        { name: "Fluence (Siemens/AES)", rationale: "Software differentiation for hardware projects", maActivity: "Nispera acquisition, building AI capabilities" },
+        { name: "Tesla Energy", rationale: "Megapack ecosystem—may want intelligence layer", maActivity: "Vertical integration strategy" },
+      ],
+      archetypeId: "capability-unlock",
+      qualifierIds: [],
+    });
+  }
+
+  if (isFintech && !isInsurance && !isCrypto) {
+    categories.push({
+      name: "Banking Platform Vendors (FIS, Fiserv)",
+      description: `Platform companies with 1000+ bank relationships who could roll you out as a feature tomorrow.`,
+      fitScore: calculateBuyerFitScore(combined, ["bank", "platform", "integration", "api", "compliance"]),
+      fitReasoning: buildBuyerVisceralFitReasoning(companyName, metrics, "platform", constraint),
+      strengths: extractBuyerStrengthsWithNumbers(ctx, metrics, "fintech"),
+      gaps: extractBuyerGapsAvoidingContradiction(ctx, categories, "fintech"),
+      exampleBuyers: [
+        { name: "FIS", rationale: "Adding engagement capabilities to core banking", maActivity: "Worldpay, regular capability acquisitions" },
+        { name: "Fiserv", rationale: "Building out digital banking platform", maActivity: "First Data, Finxact acquisitions" },
+        { name: "Jack Henry", rationale: "Expanding digital capabilities for community banks", maActivity: "Strategic technology investments" },
+      ],
+      archetypeId: "capability-unlock",
+      qualifierIds: [],
+    });
+  }
+
+  // ==========================================================================
+  // PE PLATFORMS - Only add if company has revenue/metrics that make sense
+  // ==========================================================================
+
+  const hasRealRevenue = metrics.revenue || metrics.arr || combined.includes("$") && combined.includes("arr");
+  const hasGrowth = metrics.growth || combined.includes("growth");
+  const hasProfitSignals = combined.includes("profit") || combined.includes("margin") || combined.includes("ebitda");
+
+  if (hasRealRevenue && (hasGrowth || hasProfitSignals)) {
+    let peName = "PE-Backed Consolidators";
+    let peDescription = `Private equity platforms in your space executing buy-and-build strategies.`;
+
+    if (isInsurance) {
+      peName = "Insurance Software Rollups";
+      peDescription = `PE platforms consolidating insurance software—they add your ${metrics.arr || "revenue"} to their base and cross-sell.`;
+    } else if (isFintech) {
+      peName = "Fintech Platform Rollups";
+      peDescription = `PE platforms consolidating fintech point solutions into broader offerings.`;
+    }
+
+    categories.push({
+      name: peName,
+      description: peDescription,
+      fitScore: hasProfitSignals ? 72 : 62,
+      fitReasoning: hasProfitSignals
+        ? `Your unit economics suggest a platform could acquire you at revenue multiple and improve margins through operational leverage.`
+        : `Your growth profile fits a buy-and-build thesis where the platform provides operational scale.`,
+      strengths: [
+        metrics.arr ? `${metrics.arr} revenue adds to platform base` : "Revenue contribution to platform",
+        metrics.retention ? `${metrics.retention} retention demonstrates sticky product` : "Customer relationships expand TAM",
+        "Team operates well within platform structure",
+      ],
+      gaps: [
+        "Valuation based on revenue multiple with quality adjustments",
+        "Earnouts common to bridge valuation gaps",
+        "Operations may be standardized post-acquisition",
+      ],
+      exampleBuyers: [
+        { name: "Constellation Software", rationale: "Acquires vertical software", maActivity: "100+ acquisitions, long-term holder" },
+        { name: "Vista Equity portfolio", rationale: "Software consolidation focus", maActivity: "Active platform building" },
+      ],
+      archetypeId: "merge-to-scale",
+      qualifierIds: [],
+    });
+  }
+
+  // Ensure we have at least some categories
+  if (categories.length === 0) {
+    console.log("[generateBuyerCategories] No sector-specific categories detected, adding generic fallback");
+
+    categories.push({
+      name: "Platform Vendors",
+      description: `Companies that serve your same customers and could embed your capability into their existing offering.`,
+      fitScore: 70,
+      fitReasoning: `${companyName} could be a feature within a larger platform, instantly accessing their customer base.`,
+      strengths: [
+        "Access to platform's existing customer base",
+        "Technical team and infrastructure",
+        "Go-to-market resources",
+      ],
+      gaps: [
+        "May have specific integration requirements",
+        "Valuation tied to strategic fit",
+        "Longer due diligence process",
+      ],
+      exampleBuyers: [
+        { name: "Industry platform leaders", rationale: "Adding capabilities to expand wallet share" },
+        { name: "Adjacent SaaS vendors", rationale: "Building comprehensive solution" },
+      ],
+      archetypeId: "capability-unlock",
+      qualifierIds: [],
+    });
+
+    categories.push({
+      name: "Strategic Acquirers",
+      description: `Larger companies in adjacent or same market looking to acquire technology, talent, or market position.`,
+      fitScore: 60,
+      fitReasoning: `Strategic buyers acquire to accelerate their roadmap. ${companyName} could fill a gap they'd otherwise need to build.`,
+      strengths: [
+        "Technology or capability that fills a gap",
+        "Customer relationships",
+        "Team expertise",
+      ],
+      gaps: [
+        "Integration complexity",
+        "Cultural fit considerations",
+        "Longer evaluation timeline",
+      ],
+      exampleBuyers: [
+        { name: "Identify through research", rationale: "Map companies with adjacent products or same customers" },
+      ],
+      archetypeId: "capability-unlock",
+      qualifierIds: [],
+    });
+  }
+
+  // Sort by fit score
+  return categories.sort((a, b) => b.fitScore - a.fitScore);
+}
+
+// =============================================================================
+// Buyer Category Helper Functions
+// =============================================================================
+
+interface BuyerExtractedMetrics {
+  revenue?: string;
+  arr?: string;
+  growth?: string;
+  retention?: string;
+  nrr?: string;
+  customers?: string;
+  engagement?: string;
+  conversion?: string;
+  capacity?: string;
+  licensingTime?: string;
+}
+
+function extractBuyerMetrics(traction: string): BuyerExtractedMetrics {
+  const metrics: BuyerExtractedMetrics = {};
+
+  const arrMatch = traction.match(/\$[\d.]+[MKB]?\s*ARR/i);
+  if (arrMatch) metrics.arr = arrMatch[0];
+
+  const revenueMatch = traction.match(/\$[\d.]+[MKB]?\s*(revenue|run rate)/i);
+  if (revenueMatch) metrics.revenue = revenueMatch[0];
+
+  const growthMatch = traction.match(/(\d+)%\s*(YoY|year-over-year|growth|QoQ)/i);
+  if (growthMatch) metrics.growth = growthMatch[0];
+
+  const nrrMatch = traction.match(/(\d+)%\s*NRR/i);
+  if (nrrMatch) metrics.nrr = nrrMatch[0];
+
+  const retentionMatch = traction.match(/(\d+)%\s*(retention|logo retention)/i);
+  if (retentionMatch) metrics.retention = retentionMatch[0];
+
+  const engagementMatch = traction.match(/(\d+)%\s*(daily|weekly|monthly)?\s*(engagement|active|MAU)/i);
+  if (engagementMatch) metrics.engagement = engagementMatch[0];
+
+  const conversionMatch = traction.match(/(\d+)%\s*conversion/i);
+  if (conversionMatch) metrics.conversion = conversionMatch[0];
+
+  const capacityMatch = traction.match(/[\d.]+\s*(GWh|MWh|MW|GW)/i);
+  if (capacityMatch) metrics.capacity = capacityMatch[0];
+
+  return metrics;
+}
+
+function calculateBuyerFitScore(combined: string, keywords: string[]): number {
+  let score = 58;
+  const matches = keywords.filter(kw => combined.includes(kw)).length;
+  score += matches * 7;
+  const hashCode = combined.split('').reduce((a, b) => ((a << 5) - a) + b.charCodeAt(0), 0);
+  score += (Math.abs(hashCode) % 8);
+  return Math.min(score, 88);
+}
+
+function buildBuyerVisceralFitReasoning(
+  companyName: string,
+  metrics: BuyerExtractedMetrics,
+  buyerType: string,
+  constraint: string
+): string {
+  let reasoning = "";
+
+  if (buyerType === "carrier" && metrics.engagement) {
+    reasoning = `Carriers spend millions trying to get ${metrics.engagement || "engagement"} with policyholders—you've proven it's possible. They'd buy you to stop paying for it and own the capability.`;
+  } else if (buyerType === "payments" && metrics.customers) {
+    reasoning = `Payment networks need compliant crypto rails yesterday. Your ${metrics.customers || "customer base"} and licenses took years to build—that's what they're buying.`;
+  } else if (buyerType === "storage" && metrics.capacity) {
+    reasoning = `Your ${metrics.capacity || "battery data"} is training data for optimization algorithms. Storage integrators can't replicate that without years of deployment.`;
+  } else if (buyerType === "platform" && metrics.customers) {
+    reasoning = `Platform vendors have ${metrics.customers ? "hundreds of clients" : "massive distribution"}. Your capabilities become a feature they sell across their entire base.`;
+  } else if (constraint) {
+    reasoning = `Your constraint—${constraint.split('.')[0].toLowerCase()}—is what they solve. They have distribution, you have the product.`;
+  } else {
+    reasoning = `${companyName} offers capabilities these buyers would take 2+ years to build internally. Acquisition accelerates their roadmap.`;
+  }
+
+  return reasoning;
+}
+
+function extractBuyerStrengthsWithNumbers(
+  ctx: Record<string, string>,
+  metrics: BuyerExtractedMetrics,
+  sector: string
+): string[] {
+  const strengths: string[] = [];
+  const uniqueAssets = ctx["unique-assets"] || ctx["defensibility"] || "";
+
+  if (metrics.arr) {
+    strengths.push(`${metrics.arr} in recurring revenue`);
+  }
+  if (metrics.retention) {
+    strengths.push(`${metrics.retention} customer retention`);
+  }
+  if (metrics.engagement) {
+    strengths.push(`${metrics.engagement} user engagement`);
+  }
+  if (metrics.nrr) {
+    strengths.push(`${metrics.nrr} net revenue retention`);
+  }
+  if (metrics.capacity) {
+    strengths.push(`${metrics.capacity} under management`);
+  }
+
+  // Sector-specific defaults
+  if (strengths.length < 3) {
+    switch (sector) {
+      case "insurance":
+        strengths.push("MGA/regulatory licenses");
+        strengths.push("Established carrier relationships");
+        break;
+      case "crypto":
+        strengths.push("Multi-jurisdiction licensing");
+        strengths.push("Direct banking relationships");
+        break;
+      case "energy":
+        strengths.push("Battery performance dataset");
+        strengths.push("Hardware-agnostic platform");
+        break;
+      case "fintech":
+        strengths.push("Bank/fintech customer base");
+        strengths.push("Compliance infrastructure");
+        break;
+    }
+  }
+
+  return strengths.slice(0, 4);
+}
+
+function extractBuyerGapsAvoidingContradiction(
+  ctx: Record<string, string>,
+  existingCategories: BuyerCategoryData[],
+  sector: string
+): string[] {
+  const gaps: string[] = [];
+
+  switch (sector) {
+    case "insurance":
+      gaps.push("Insurance M&A processes move slowly (6-12 months)");
+      gaps.push("Regulatory approvals required for change of control");
+      break;
+    case "crypto":
+      gaps.push("Market volatility affects deal timing and appetite");
+      gaps.push("Regulatory uncertainty in crypto space");
+      break;
+    case "energy":
+      gaps.push("Long utility/enterprise sales cycles (9-12 months)");
+      gaps.push("Technical integration with legacy systems");
+      break;
+    case "fintech":
+      gaps.push("Bank procurement and security review timelines");
+      gaps.push("Intensive compliance due diligence");
+      break;
+    default:
+      gaps.push("Integration complexity");
+      gaps.push("Valuation alignment");
+  }
+
+  return gaps.slice(0, 3);
 }

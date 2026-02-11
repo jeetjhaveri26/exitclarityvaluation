@@ -1,16 +1,34 @@
 // =============================================================================
 // AI SERVICE FOR M&A INTELLIGENCE
 // =============================================================================
+//
+// ARCHITECTURE (as of 2025-02-05):
+//   API Call = MASTER_PROMPT + Stage-Specific Prompt
+//
+// Each AI generation function uses buildSystemPrompt() to concatenate:
+//   - MASTER_PROMPT: Core identity, writing style, guardrails
+//   - Stage prompt: Task-specific reasoning framework
+//
+// =============================================================================
 
 import {
   MA_SYSTEM_PROMPT,
   buildBuyerCategoriesPrompt,
   buildPrepRoadmapPrompt,
-  buildRationalePrompt,
   buildCoreValueDriversPrompt,
   buildMarketContextPrompt,
   buildDealStructureCoachingPrompt,
 } from "./ai-prompts";
+
+import {
+  MASTER_PROMPT,
+  buildSystemPrompt,
+  STAGE_2_BUYER_CATEGORIES_PROMPT,
+  STAGE_3A_PREP_PROMPT,
+  STAGE_3B_DEAL_PROMPT,
+  STAGE_4A_VALUE_PROMPT,
+  STAGE_4B_MARKET_PROMPT,
+} from "./prompts";
 import {
   getBuyerMAProfile,
   isCrunchbaseEnabled,
@@ -220,8 +238,10 @@ export async function generateBuyerCategoriesWithAI(
   companyName: string,
   ctx: Record<string, string>
 ): Promise<BuyerCategoryAI[] | null> {
-  const prompt = buildBuyerCategoriesPrompt(companyName, ctx);
-  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+  const userPrompt = buildBuyerCategoriesPrompt(companyName, ctx);
+  // Stage 2: Buyer Categories - concatenate master + stage prompt
+  const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
+  const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
 
@@ -401,8 +421,10 @@ export async function generatePrepRoadmapWithAI(
   ctx: Record<string, string>,
   gaps: string[]
 ): Promise<PrepRoadmapResponseAI | null> {
-  const prompt = buildPrepRoadmapPrompt(companyName, categoryName, ctx, gaps);
-  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+  const userPrompt = buildPrepRoadmapPrompt(companyName, categoryName, ctx, gaps);
+  // Stage 3A: Prep Roadmap - concatenate master + stage prompt
+  const systemPrompt = buildSystemPrompt(STAGE_3A_PREP_PROMPT);
+  const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
 
@@ -435,27 +457,12 @@ export function transformAIPrepRoadmapToDB(
 }
 
 // =============================================================================
-// RATIONALE GENERATION
+// RATIONALE GENERATION - REMOVED
 // =============================================================================
-
-export async function generateRationaleWithAI(
-  companyName: string,
-  ctx: Record<string, string>
-): Promise<RationaleResponseAI | null> {
-  // Debug: Log the intake context being sent to AI
-  console.log("[AI Service] Rationale generation - Company:", companyName);
-  console.log("[AI Service] Rationale generation - Intake context keys:", Object.keys(ctx));
-  console.log("[AI Service] Rationale generation - Intake context values:", JSON.stringify(ctx, null, 2));
-
-  const prompt = buildRationalePrompt(companyName, ctx);
-  console.log("[AI Service] Rationale prompt preview (first 1000 chars):", prompt.substring(0, 1000));
-
-  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
-
-  if (!response) return null;
-
-  return parseAIResponse<RationaleResponseAI>(response);
-}
+// Stage 1 (Rationale) has been removed from the architecture.
+// The rationale functionality was absorbed into Stage 3B (Deal Structure).
+// Stage 2 (Buyer Categories) is now the first output after intake.
+// =============================================================================
 
 // =============================================================================
 // CORE VALUE DRIVERS GENERATION
@@ -465,8 +472,10 @@ export async function generateCoreValueDriversWithAI(
   companyName: string,
   ctx: Record<string, string>
 ): Promise<CoreValueDriversResponseAI | null> {
-  const prompt = buildCoreValueDriversPrompt(companyName, ctx);
-  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+  const userPrompt = buildCoreValueDriversPrompt(companyName, ctx);
+  // Stage 4A: Value Drivers - concatenate master + stage prompt
+  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
+  const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
 
@@ -481,8 +490,10 @@ export async function generateMarketContextWithAI(
   companyName: string,
   ctx: Record<string, string>
 ): Promise<MarketContextResponseAI | null> {
-  const prompt = buildMarketContextPrompt(companyName, ctx);
-  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+  const userPrompt = buildMarketContextPrompt(companyName, ctx);
+  // Stage 4B: Market Context - concatenate master + stage prompt
+  const systemPrompt = buildSystemPrompt(STAGE_4B_MARKET_PROMPT);
+  const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
 
@@ -504,13 +515,15 @@ export async function generateDealStructureCoachingWithAI(
     dealPreferences?: string | null;
   }
 ): Promise<DealStructureCoachingResponseAI | null> {
-  const prompt = buildDealStructureCoachingPrompt(
+  const userPrompt = buildDealStructureCoachingPrompt(
     companyName,
     buyerCategoryName,
     ctx,
     founderContext
   );
-  const response = await callAnthropicAPI(MA_SYSTEM_PROMPT, prompt);
+  // Stage 3B: Deal Structure Coaching - concatenate master + stage prompt
+  const systemPrompt = buildSystemPrompt(STAGE_3B_DEAL_PROMPT);
+  const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
 

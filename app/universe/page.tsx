@@ -63,7 +63,7 @@ export default function UniversePage() {
         // Session expired - redirect to sign in
         router.push("/auth/signin");
       } else if (response.status === 404) {
-        router.push("/rationale");
+        router.push("/intake"); // No data found - go back to intake
       } else {
         setError(result.error || "Failed to load buyer universe");
       }
@@ -241,9 +241,9 @@ export default function UniversePage() {
                     variant="outline"
                     size="default"
                     className="flex-1 sm:flex-none sm:h-9"
-                    onClick={() => router.push("/rationale")}
+                    onClick={() => router.push("/intake")}
                   >
-                    Back
+                    Edit Intake
                   </Button>
                   <Button
                     size="default"

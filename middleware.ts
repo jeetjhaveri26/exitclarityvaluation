@@ -20,7 +20,6 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/intake/:path*",
-    "/rationale/:path*",
     "/universe/:path*",
     "/memo/:path*",
     "/onboarding/:path*",

@@ -17,7 +17,7 @@ const mockCompany = {
   name: "Test Company",
   sector: "SaaS",
   stage: "Growth Stage",
-  currentStep: "rationale", // Allow access to rationale and beyond in dev mode
+  currentStep: "universe", // Rationale removed - go directly to universe after intake
 };
 
 export default async function Dashboard() {
@@ -61,17 +61,17 @@ export default async function Dashboard() {
     hasBuyerCategories = company.buyerCategories && company.buyerCategories.length > 0;
 
     // Correct the currentStep if it's out of sync with actual data
+    // NOTE: Rationale step has been REMOVED - users go directly from intake to universe
     let correctStep = "intake";
-    if (hasIntakeResponses && hasRationale && hasBuyerCategories) {
+    if (hasIntakeResponses && hasBuyerCategories) {
       correctStep = "universe"; // or "complete" if memo exists
-    } else if (hasIntakeResponses && hasRationale) {
-      correctStep = "universe";
     } else if (hasIntakeResponses) {
-      correctStep = "rationale";
+      correctStep = "universe"; // Skip rationale - go to universe
     }
 
     // If currentStep is ahead of what data supports, reset it
-    const stepOrder = ["intake", "rationale", "universe", "complete"];
+    // Rationale step removed from order
+    const stepOrder = ["intake", "universe", "complete"];
     const currentIdx = stepOrder.indexOf(company.currentStep);
     const correctIdx = stepOrder.indexOf(correctStep);
 
@@ -82,10 +82,10 @@ export default async function Dashboard() {
   }
 
   // Determine the current step URL
+  // NOTE: Rationale step has been REMOVED - users go directly from intake to universe
   const getStepUrl = (step: string) => {
     switch (step) {
       case "intake": return "/intake";
-      case "rationale": return "/rationale";
       case "universe": return "/universe";
       case "complete": return "/memo";
       default: return "/intake";
@@ -95,18 +95,17 @@ export default async function Dashboard() {
   const getStepLabel = (step: string) => {
     switch (step) {
       case "intake": return "Complete Intake";
-      case "rationale": return "Review Rationale";
       case "universe": return "Explore Buyer Universe";
       case "complete": return "View Memo";
       default: return "Start";
     }
   };
 
+  // 3-step flow: Intake → Buyers → Memo (rationale removed)
   const stepProgress = {
     "intake": 1,
-    "rationale": 2,
-    "universe": 3,
-    "complete": 4,
+    "universe": 2,
+    "complete": 3,
   }[company.currentStep] || 1;
 
   return (
@@ -137,15 +136,14 @@ export default async function Dashboard() {
                 <div className="h-2 bg-muted rounded-full overflow-hidden">
                   <div
                     className="h-full bg-primary transition-all"
-                    style={{ width: `${(stepProgress / 4) * 100}%` }}
+                    style={{ width: `${(stepProgress / 3) * 100}%` }}
                   />
                 </div>
 
-                {/* Steps */}
-                <div className="grid grid-cols-4 gap-1 sm:gap-2 text-center text-[10px] sm:text-xs">
+                {/* Steps - 3 steps (rationale removed) */}
+                <div className="grid grid-cols-3 gap-1 sm:gap-2 text-center text-[10px] sm:text-xs">
                   {[
                     { step: "intake", label: "Intake" },
-                    { step: "rationale", label: "Rationale" },
                     { step: "universe", label: "Buyers" },
                     { step: "complete", label: "Memo" },
                   ].map(({ step, label }, i) => {
@@ -186,7 +184,6 @@ export default async function Dashboard() {
             <CardContent className="flex flex-col sm:flex-row gap-4 sm:justify-between sm:items-center">
               <div className="text-sm text-muted-foreground">
                 {company.currentStep === "intake" && "Tell us about your company and situation"}
-                {company.currentStep === "rationale" && "Confirm why buyers would acquire you"}
                 {company.currentStep === "universe" && "Explore buyer categories and fit analysis"}
                 {company.currentStep === "complete" && "Review your complete M&A narrative memo"}
               </div>
@@ -210,16 +207,11 @@ export default async function Dashboard() {
                     <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Edit Intake</Button>
                   </Link>
                   {stepProgress >= 2 && (
-                    <Link href="/rationale" className="w-full sm:w-auto">
-                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">View Rationale</Button>
-                    </Link>
-                  )}
-                  {stepProgress >= 3 && (
                     <Link href="/universe" className="w-full sm:w-auto">
                       <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Buyer Universe</Button>
                     </Link>
                   )}
-                  {stepProgress >= 4 && (
+                  {stepProgress >= 3 && (
                     <Link href="/memo" className="w-full sm:w-auto">
                       <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">View Memo</Button>
                     </Link>
