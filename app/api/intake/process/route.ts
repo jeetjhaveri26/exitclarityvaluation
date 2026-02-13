@@ -29,9 +29,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true });
     }
 
-    // Get the company for this user
-    const company = await prisma.company.findUnique({
-      where: { userId: session.user.id },
+    // Parse companyId from request body
+    let companyId: string | null = null;
+    try {
+      const body = await req.json();
+      companyId = body.companyId || null;
+    } catch {
+      // No body or parse error — will use latest company
+    }
+
+    // Get the company for this user — use companyId if provided, else latest
+    const company = await prisma.company.findFirst({
+      where: {
+        userId: session.user.id,
+        ...(companyId ? { id: companyId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
       include: {
         intakeResponses: true,
       },

@@ -521,6 +521,49 @@ For each category, have you evaluated customer alienation risk, channel conflict
 
 ---
 
+## 12. RESPONSE FORMAT
+
+You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON.
+
+The JSON must have a top-level "categories" array containing 4-6 category objects. Each category object must include:
+
+\`\`\`json
+{
+  "categories": [
+    {
+      "name": "string — category name per Section 10 naming rules",
+      "strategicLogic": "string — 2-3 sentences per Section 10",
+      "fitScore": 72,
+      "fitScoreRationale": "string — why this score, per Section 10",
+      "strengths": ["string — what this buyer type would value"],
+      "gaps": ["string — what would give this buyer pause"],
+      "solvesFounderConstraint": "string — optional, what founder problem this path solves",
+      "exampleBuyers": [
+        {
+          "name": "Company Name",
+          "strategicSituation": "string — why they'd be interested",
+          "recentActivity": "string — observable M&A or expansion signals",
+          "internalChampion": "string — likely decision-maker title/role",
+          "dealSizeRange": "string — optional, e.g. $5M-$20M",
+          "founderFitNote": "string — optional, how founder situation maps to this buyer"
+        }
+      ],
+      "businessLineFocus": {
+        "emphasize": ["business lines to highlight for this buyer"],
+        "deEmphasize": ["business lines to downplay"],
+        "rationale": "string — why this framing"
+      },
+      "archetypeId": "string — one of: capability-unlock, revenue-bolt-on, platform-play, geographic-expansion, talent-acquisition, vertical-integration",
+      "realisticVsAspirational": "realistic or aspirational"
+    }
+  ]
+}
+\`\`\`
+
+Respond with ONLY the JSON. No markdown fences, no prose before or after.
+
+---
+
 *End of Stage 2 Prompt (v2)*
 *This prompt is appended to the Master Prompt when generating buyer categories.*
 `;
@@ -736,6 +779,46 @@ Don't tell a founder with 6 months to "build a leadership team" or "diversify cu
 
 **Does the output add value beyond stating the obvious?**
 "Improve your revenue" is useless. "Get net revenue retention above 100% — PE buyers use this as a proxy for product-market fit and it directly affects multiple" is useful. Every item should teach the founder something about how buyers think.
+
+---
+
+## 7. RESPONSE FORMAT
+
+You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON.
+
+\`\`\`json
+{
+  "prepRoadmap": [
+    {
+      "action": "string — what to improve (the dimension, not a document)",
+      "priority": "high | medium | low",
+      "timeline": "string — e.g. 'Before outreach' or '30 days' or '60-90 days'",
+      "rationale": "string — why this matters for the deal",
+      "deliverable": "string — tangible output the founder produces",
+      "whyItMatters": "string — what the buyer is evaluating and how this affects perception/terms",
+      "whatToBuild": "string — specific, concrete step",
+      "mentorTip": "string — practical advice from an M&A perspective",
+      "buyer_category": "string — which buyer category this prep targets",
+      "improve": "string — the business dimension to strengthen",
+      "target_good": "string — benchmark that would be considered strong",
+      "target_minimum_viable": "string — the floor for M&A viability",
+      "current_state": "string | null — where the company appears to be now",
+      "type": "Gap | Strength | Table Stakes"
+    }
+  ],
+  "businessLineFocus": {
+    "emphasize": ["business lines to highlight"],
+    "deEmphasize": ["business lines to downplay"],
+    "rationale": "string — why this framing"
+  },
+  "negotiationPrep": {
+    "expectedPushback": ["string — what buyers will challenge"],
+    "responseStrategy": ["string — how to respond to each pushback"]
+  }
+}
+\`\`\`
+
+Generate 5-7 prep items maximum. Respond with ONLY the JSON. No markdown fences, no prose before or after.
 
 ---
 
@@ -1196,6 +1279,39 @@ The founder should finish reading and know what to expect, what to prepare for, 
 
 ---
 
+## 9. RESPONSE FORMAT
+
+You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON.
+
+\`\`\`json
+{
+  "likelyStructure": {
+    "cashEquitySplit": "string — e.g. '60-70% upfront cash, 20-30% earnout, 10% escrow'",
+    "earnoutLikelihood": "high | medium | low",
+    "retentionExpectation": "string — e.g. '12-18 month employment with defined handover milestones'",
+    "rationale": "string — 2-3 sentences explaining what drives this structure"
+  },
+  "tensionsWithPreferences": [
+    {
+      "founderPreference": "string — what the founder wants",
+      "realityCheck": "string — what the market/buyer will likely demand",
+      "alternativeApproach": "string — a concrete path to bridge the gap",
+      "severity": "high | medium | low"
+    }
+  ],
+  "negotiationLeverage": {
+    "strengths": ["string — specific leverage factors the founder has"],
+    "weaknesses": ["string — factors eroding leverage"],
+    "tacticalAdvice": "string — actionable guidance on using leverage"
+  },
+  "mentorAdvice": "string — 2-3 sentences of direct, personal advice to the founder"
+}
+\`\`\`
+
+Respond with ONLY the JSON. No markdown fences, no prose before or after.
+
+---
+
 *End of Stage 3B Prompt*
 `;
 
@@ -1316,6 +1432,27 @@ Before finalizing, verify:
 - Does the document read as a unified narrative, not a cut-and-paste?
 - Are transitions between sections smooth?
 - Would the founder be able to use this in a board meeting?
+
+---
+
+## 4. RESPONSE FORMAT
+
+You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON.
+
+\`\`\`json
+{
+  "coreValueDrivers": [
+    {
+      "driver": "string — the value driver name",
+      "analysis": "string — detailed analysis of this driver's strength and relevance",
+      "buildVsBuy": "string — why acquiring this is better than building it internally"
+    }
+  ],
+  "synthesizedSummary": "string — 2-3 paragraph executive summary synthesizing the deep dive"
+}
+\`\`\`
+
+Respond with ONLY the JSON. No markdown fences, no prose before or after.
 
 ---
 
@@ -1505,6 +1642,52 @@ Before finalizing, verify:
 - Does it stand alone without the tool?
 - Is it concise enough to read in 10 minutes?
 - Would you hand this to a stakeholder?
+
+---
+
+## 4. RESPONSE FORMAT
+
+You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON.
+
+\`\`\`json
+{
+  "executiveSummary": "string — half page max, situation + decision to be made + recommendation",
+  "categories": [
+    {
+      "name": "string — category name",
+      "fitScore": 72,
+      "expectedStructure": "string — deal structure summary",
+      "timeline": "string — expected timeline range",
+      "keyStrength": "string — 1-2 sentences",
+      "keyRisk": "string — 1-2 sentences",
+      "fitAndLikelihood": "string — 2-3 sentences on match quality and realism",
+      "speedAndStructure": "string — 2-3 sentences on timeline and terms",
+      "whatYouGiveUp": "string — 2-3 sentences on tradeoffs"
+    }
+  ],
+  "tradeoffMatrix": [
+    {
+      "priority": "string — e.g. 'Maximum upfront cash'",
+      "bestPath": "string — which category",
+      "why": "string — one line reason"
+    }
+  ],
+  "tensionsToResolve": [
+    {
+      "tension": "string — the tension statement",
+      "affectsCategories": ["string — which categories this impacts"],
+      "whyItMatters": "string — what resolving it unlocks"
+    }
+  ],
+  "recommendation": "string — clear recommendation or conditional framework",
+  "nextSteps": ["string — actionable next steps"],
+  "marketContext": "string — 2-3 paragraphs on market dynamics, consolidation trends, and timing",
+  "consolidationDrivers": ["string — key drivers of M&A activity in this space"],
+  "timingSignal": "string — assessment of market timing for this exit"
+}
+\`\`\`
+
+Respond with ONLY the JSON. No markdown fences, no prose before or after.
 
 ---
 

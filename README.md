@@ -1,24 +1,25 @@
-# ExitClarity - M&A Narrative Copilot
+# ExitClarity — M&A Narrative Copilot
 
-ExitClarity is a founder-facing M&A narrative copilot that helps startups turn their business reality into a buyer-ready story and strategic roadmap.
+ExitClarity helps founders of real businesses evaluate their exit readiness and acquisition potential. It transforms a structured intake into a complete buyer universe analysis, deal structure coaching, preparation roadmap, and board-ready decision memo.
 
-## Features
+Built by [Exit Velocity](https://exitvelocity.me).
 
-- **Smart Intake**: 6 long-form questions with auto-save
-- **AI-Powered Analysis**: Extracts structured data and identifies acquisition archetypes
-- **Thesis Generation**: Creates buyer-perspective acquisition theses
-- **Indicator Identification**: Back-solves into buyer-relevant indicators and milestones
-- **Professional Memo**: Generates board-ready M&A narrative memos with PDF export
+## How It Works
+
+1. **Intake** — 6 questions covering company profile, financials, defensibility, exit goals, and deal preferences
+2. **Buyer Universe** — AI generates 5-6 buyer categories with fit scores, strengths, gaps, and example companies
+3. **Deep Dive** — Per-category analysis: buyer thesis, prep roadmap, deal structure coaching, tensions, leverage
+4. **Decision Memo** — Compare 2-3 categories side-by-side with tradeoff matrix and recommendation. PDF export.
 
 ## Tech Stack
 
-- **Framework**: Next.js 14 (App Router) with TypeScript
-- **UI**: Tailwind CSS + shadcn/ui components
-- **Database**: PostgreSQL with Prisma ORM
-- **Authentication**: NextAuth.js with magic link email auth
-- **AI**: OpenAI GPT-4 for intelligent analysis
-- **PDF**: @react-pdf/renderer for memo export
-- **Deployment**: Vercel-ready
+- **Framework:** Next.js 16.1.4 (App Router) + TypeScript
+- **UI:** Tailwind CSS + shadcn/ui components
+- **Database:** PostgreSQL + Prisma ORM
+- **Auth:** NextAuth.js v4 with magic link email (Resend)
+- **AI:** Anthropic Claude (via `@anthropic-ai/sdk`)
+- **PDF:** html2pdf.js for document export
+- **Deploy:** Vercel-ready
 
 ## Getting Started
 
@@ -26,141 +27,140 @@ ExitClarity is a founder-facing M&A narrative copilot that helps startups turn t
 
 - Node.js 18+
 - PostgreSQL database
-- OpenAI API key
-- SMTP server for email authentication
+- Anthropic API key
+- Resend API key (for magic link email auth)
 
-### Installation
+### Install
 
-1. Clone the repository:
 ```bash
-git clone https://github.com/yourusername/exitclarity.git
+git clone <repo-url>
 cd exitclarity
-```
-
-2. Install dependencies:
-```bash
 npm install
 ```
 
-3. Set up environment variables:
+### Configure
+
+Create `.env` from the example:
+
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` and add your credentials:
-- `DATABASE_URL`: Your PostgreSQL connection string
-- `NEXTAUTH_URL`: Your app URL (http://localhost:3000 for local dev)
-- `NEXTAUTH_SECRET`: Generate with `openssl rand -base64 32`
-- `EMAIL_SERVER`: Your SMTP server URL
-- `EMAIL_FROM`: Sender email address
-- `OPENAI_API_KEY`: Your OpenAI API key
+Required environment variables:
 
-4. Set up the database:
+```env
+DATABASE_URL="postgresql://user:password@localhost:5432/exitclarity"
+NEXTAUTH_URL="http://localhost:3000"
+NEXTAUTH_SECRET="<generate with: openssl rand -base64 32>"
+RESEND_API_KEY="re_..."
+ANTHROPIC_API_KEY="sk-ant-..."
+```
+
+Optional:
+
+```env
+CRUNCHBASE_API_KEY="..."   # M&A data enrichment
+```
+
+### Database Setup
+
 ```bash
 npx prisma generate
 npx prisma db push
 ```
 
-5. Run the development server:
+### Run
+
 ```bash
 npm run dev
 ```
 
-6. Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000).
 
-## Database Setup
+## Scripts
 
-### Local Development
+| Command | Purpose |
+|---------|---------|
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm start` | Production server |
+| `npm run lint` | ESLint |
+| `npm run db:reset` | Full database reset |
+| `npm run seed` | Seed test company with intake data |
+| `npm run test:prompts` | Test individual AI prompt stages |
+| `npm run test:wellx` | End-to-end WellX company test |
 
-Use a local PostgreSQL instance or a cloud provider like:
-- [Vercel Postgres](https://vercel.com/docs/storage/vercel-postgres)
-- [Supabase](https://supabase.com/)
-- [Neon](https://neon.tech/)
-
-### Migrations
-
-```bash
-# Generate Prisma Client
-npx prisma generate
-
-# Push schema changes to database
-npx prisma db push
-
-# Open Prisma Studio to view/edit data
-npx prisma studio
-```
-
-## Deployment
-
-### Vercel (Recommended)
-
-1. Push your code to GitHub
-2. Import your repository in Vercel
-3. Add environment variables in Vercel dashboard
-4. Deploy
-
-The app is optimized for Vercel deployment with:
-- Automatic HTTPS
-- Edge functions support
-- Built-in PostgreSQL (Vercel Postgres)
+Additional scripts (run with `npx tsx scripts/<name>.ts`):
+- `generate-deep-dives.ts` — Generate deep dive content for existing categories
+- `regenerate-wellx.ts` — Regenerate all WellX test data
+- `reset-company-data.ts` — Reset data for a single company
+- `test-stage2-wellx.ts` — Test Stage 2 buyer category generation
+- `test-thesis.ts` — Test buyer thesis generation
 
 ## Project Structure
 
 ```
 exitclarity/
-├── app/                    # Next.js App Router pages
-│   ├── api/               # API routes
-│   ├── auth/              # Authentication pages
-│   ├── dashboard/         # Dashboard
-│   ├── intake/            # Intake form
-│   ├── archetypes/        # Archetype selection
-│   ├── theses/            # Thesis review
-│   ├── indicators/        # Indicator selection
-│   └── memo/              # Memo viewer
-├── components/            # React components
-│   ├── ui/               # shadcn/ui components
-│   └── providers/        # Context providers
-├── lib/                   # Utility libraries
-├── hooks/                 # Custom React hooks
-├── prisma/               # Database schema
-├── context/              # Product documentation
-└── public/               # Static assets
+├── app/                          # Next.js App Router
+│   ├── api/                      # API routes
+│   │   ├── auth/                 # NextAuth handler
+│   │   ├── companies/            # Company list
+│   │   ├── company/create/       # Company creation
+│   │   ├── intake/               # Intake response & processing
+│   │   ├── universe/             # Buyer categories & deep dives
+│   │   ├── prep/                 # Prep roadmap aggregation
+│   │   ├── deal-structure/       # Deal structure aggregation
+│   │   ├── memo/                 # Memo fetch & generation
+│   │   └── admin/                # Admin utilities
+│   ├── auth/                     # Auth pages (signin, verify, error)
+│   ├── dashboard/                # Progress dashboard
+│   ├── intake/                   # Intake form
+│   ├── universe/                 # Buyer categories + [categoryId] deep dive
+│   ├── prep/                     # Prep roadmap
+│   ├── deal-structure/           # Deal structure coaching
+│   ├── memo/                     # Decision memo + PDF export
+│   ├── onboarding/               # Company setup
+│   └── admin/                    # Debug tools
+├── components/                   # React components
+│   ├── providers/                # Context providers (company, session)
+│   └── ui/                       # shadcn/ui components
+├── lib/                          # Core logic
+│   ├── prompts/                  # AI prompt architecture
+│   │   ├── index.ts              # Master + stage prompts
+│   │   └── legacy/               # Archived v1 prompt
+│   ├── ai-prompts.ts             # Prompt builder functions
+│   ├── ai-service.ts             # AI generation functions
+│   ├── auth.ts                   # NextAuth config
+│   ├── crunchbase.ts             # Crunchbase API integration
+│   ├── intake-questions.ts       # Intake field definitions
+│   ├── prisma.ts                 # Prisma client
+│   ├── test-fixtures.ts          # Test mock data
+│   └── utils.ts                  # Tailwind cn() utility
+├── scripts/                      # Dev & test scripts
+├── prisma/                       # Schema & migrations
+├── context/                      # Product documentation
+├── docs/                         # Architecture & prompt docs
+└── types/                        # TypeScript type augmentations
 ```
 
-## Core Flow
+## Documentation
 
-1. **Sign Up** → Email magic link authentication
-2. **Company Setup** → Basic company information
-3. **Intake** → 6 long-form questions about your business
-4. **Archetypes** → Review and select acquisition archetypes
-5. **Theses** → Edit acquisition theses
-6. **Indicators** → Select buyer-relevant indicators
-7. **Memo** → View and export your M&A narrative
+- [Architecture](docs/ARCHITECTURE.md) — System overview, data flow, database schema, API routes
+- [AI Prompts](docs/PROMPTS.md) — Complete prompt reference with all stages documented
+- [AI Flow Diagram](docs/ai-flow-diagram.html) — Visual diagram of AI processing pipeline
+- [Prompts Reference](docs/AI_PROMPTS_REFERENCE.md) — Detailed prompt examples and expected outputs
 
-## Development
+## Deployment
 
-```bash
-# Run development server
-npm run dev
+### Vercel
 
-# Build for production
-npm run build
+1. Push to GitHub
+2. Import in Vercel
+3. Add environment variables
+4. Deploy
 
-# Start production server
-npm start
-
-# Lint code
-npm run lint
-```
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+The app includes `vercel.json` for deployment configuration.
 
 ## License
 
 ISC
-
-## Support
-
-For questions or support, please open an issue on GitHub.

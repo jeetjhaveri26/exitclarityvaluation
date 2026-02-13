@@ -55,9 +55,9 @@ async function main() {
   }
   console.log(`\nUsing user: ${user.email || user.id}`);
 
-  // Step 2: Upsert company
-  let company = await prisma.company.findUnique({
-    where: { userId: user.id },
+  // Step 2: Find existing WellX company for this user, or create new
+  let company = await prisma.company.findFirst({
+    where: { userId: user.id, name: "WellX" },
   });
 
   if (company) {

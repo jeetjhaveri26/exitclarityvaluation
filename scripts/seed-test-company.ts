@@ -3,7 +3,7 @@
  *
  * Usage:
  *   npx tsx scripts/seed-test-company.ts wellx
- *   npx tsx scripts/seed-test-company.ts datapulse --generate
+ *   npx tsx scripts/seed-test-company.ts transak --generate
  *   npx tsx scripts/seed-test-company.ts --list
  *
  * Flags:
@@ -65,9 +65,9 @@ async function main() {
   }
   console.log(`Using user: ${user.email || user.id}`);
 
-  // Step 2: Upsert company
-  let company = await prisma.company.findUnique({
-    where: { userId: user.id },
+  // Step 2: Find existing company by name for this user, or create new
+  let company = await prisma.company.findFirst({
+    where: { userId: user.id, name: testCompany.name },
   });
 
   if (company) {

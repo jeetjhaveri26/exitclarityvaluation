@@ -13,7 +13,7 @@ async function resetCompanyData(userEmail?: string) {
       // Reset for specific user
       const user = await prisma.user.findUnique({
         where: { email: userEmail },
-        include: { company: true },
+        include: { companies: true },
       });
 
       if (!user) {
@@ -21,49 +21,53 @@ async function resetCompanyData(userEmail?: string) {
         return;
       }
 
-      if (!user.company) {
+      if (!user.companies || user.companies.length === 0) {
         console.log(`ℹ️  User ${userEmail} has no company data to reset`);
         return;
       }
 
-      const companyId = user.company.id;
-      console.log(`Found company: ${user.company.name} (${companyId})`);
+      for (const company of user.companies) {
+        const companyId = company.id;
+        console.log(`Found company: ${company.name} (${companyId})`);
 
-      // Delete in order (respecting foreign keys)
-      console.log("  - Deleting memo...");
-      await prisma.memo.deleteMany({ where: { companyId } });
+        // Delete in order (respecting foreign keys)
+        console.log("  - Deleting memo...");
+        await prisma.memo.deleteMany({ where: { companyId } });
 
-      console.log("  - Deleting category deep dives...");
-      await prisma.categoryDeepDive.deleteMany({
-        where: { category: { companyId } },
-      });
+        console.log("  - Deleting category deep dives...");
+        await prisma.categoryDeepDive.deleteMany({
+          where: { category: { companyId } },
+        });
 
-      console.log("  - Deleting buyer categories...");
-      await prisma.buyerCategory.deleteMany({ where: { companyId } });
+        console.log("  - Deleting buyer categories...");
+        await prisma.buyerCategory.deleteMany({ where: { companyId } });
 
-      console.log("  - Deleting acquisition rationale...");
-      await prisma.acquisitionRationale.deleteMany({ where: { companyId } });
+        console.log("  - Deleting acquisition rationale...");
+        await prisma.acquisitionRationale.deleteMany({ where: { companyId } });
 
-      console.log("  - Deleting founder context...");
-      await prisma.founderContext.deleteMany({ where: { companyId } });
+        console.log("  - Deleting founder context...");
+        await prisma.founderContext.deleteMany({ where: { companyId } });
 
-      console.log("  - Deleting intake responses...");
-      await prisma.intakeResponse.deleteMany({ where: { companyId } });
+        console.log("  - Deleting intake responses...");
+        await prisma.intakeResponse.deleteMany({ where: { companyId } });
 
-      console.log("  - Deleting company...");
-      await prisma.company.delete({ where: { id: companyId } });
+        console.log("  - Deleting company...");
+        await prisma.company.delete({ where: { id: companyId } });
+      }
 
       console.log(`\n✅ Reset complete for ${userEmail}`);
     } else {
       // List all users with companies
       const users = await prisma.user.findMany({
-        include: { company: true },
-        where: { company: { isNot: null } },
+        include: { companies: true },
+        where: { companies: { some: {} } },
       });
 
       console.log("Users with company data:");
       for (const user of users) {
-        console.log(`  - ${user.email}: ${user.company?.name || "unnamed"}`);
+        for (const company of user.companies) {
+          console.log(`  - ${user.email}: ${company.name}`);
+        }
       }
       console.log("\nTo reset a user's data, run:");
       console.log("  npx tsx scripts/reset-company-data.ts <email>");

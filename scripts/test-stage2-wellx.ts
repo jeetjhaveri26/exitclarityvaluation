@@ -8,18 +8,18 @@
 import * as dotenv from "dotenv";
 dotenv.config({ path: ".env", override: true });
 
-import { getTestCompanyByName } from "../lib/intake-questions";
+import { TEST_COMPANIES } from "../lib/test-fixtures";
 import { buildBuyerCategoriesPrompt } from "../lib/ai-prompts";
 import { buildSystemPrompt, STAGE_2_BUYER_CATEGORIES_PROMPT } from "../lib/prompts";
 
-const WELLX = getTestCompanyByName("WellX");
+const WELLX = TEST_COMPANIES.wellx;
 if (!WELLX) {
   console.error("WellX test profile not found");
   process.exit(1);
 }
 
 const companyName = WELLX.name;
-const ctx = WELLX.responses;
+const ctx = WELLX.intake;
 
 // Build the prompt
 const userPrompt = buildBuyerCategoriesPrompt(companyName, ctx);

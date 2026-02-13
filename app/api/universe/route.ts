@@ -6,7 +6,7 @@ import { prisma } from "@/lib/prisma";
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
 
@@ -64,9 +64,16 @@ export async function GET() {
       });
     }
 
-    // Get the company and buyer categories for this user
-    const company = await prisma.company.findUnique({
-      where: { userId: session.user.id },
+    const { searchParams } = new URL(req.url);
+    const companyId = searchParams.get("companyId");
+
+    // Get the company and buyer categories — use companyId if provided, else latest
+    const company = await prisma.company.findFirst({
+      where: {
+        userId: session.user.id,
+        ...(companyId ? { id: companyId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
       include: {
         buyerCategories: {
           orderBy: { fitScore: "desc" },

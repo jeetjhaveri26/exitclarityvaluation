@@ -192,6 +192,24 @@ function debugLog(label: string, data: string) {
 }
 
 // =============================================================================
+// MODEL CONFIGURATION
+// =============================================================================
+
+const DEFAULT_MODEL = "claude-opus-4-20250514";
+const SONNET_MODEL = "claude-sonnet-4-20250514";
+
+// Model override for admin testing — allows switching to Sonnet for fast iteration
+let _modelOverride: string | null = null;
+
+export function setModelOverride(model: string) {
+  _modelOverride = model;
+}
+
+export function clearModelOverride() {
+  _modelOverride = null;
+}
+
+// =============================================================================
 // MAIN AI CALL FUNCTION
 // =============================================================================
 
@@ -207,8 +225,9 @@ async function callAnthropicAPI(
     return null;
   }
 
+  const model = _modelOverride || DEFAULT_MODEL;
   console.log("[AI Service] Starting API call...");
-  console.log(`[AI Service] System prompt: ${systemPrompt.length} chars, User prompt: ${userPrompt.length} chars, max_tokens: ${maxTokens}`);
+  console.log(`[AI Service] Model: ${model} | System prompt: ${systemPrompt.length} chars, User prompt: ${userPrompt.length} chars, max_tokens: ${maxTokens}`);
   const startTime = Date.now();
 
   // Debug: log full prompts
@@ -235,7 +254,7 @@ async function callAnthropicAPI(
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-opus-4-20250514",
+        model,
         max_tokens: maxTokens,
         system: systemPrompt,
         messages: [
@@ -634,9 +653,17 @@ export function transformAIPrepRoadmapToDB(
 
 export async function generateCoreValueDriversWithAI(
   companyName: string,
-  ctx: Record<string, string>
+  ctx: Record<string, string>,
+  prepRoadmapData?: Array<{
+    improve: string;
+    action: string;
+    whyItMatters: string;
+    priority: string;
+    type: string;
+    buyerCategory: string;
+  }>
 ): Promise<CoreValueDriversResponseAI | null> {
-  const userPrompt = buildCoreValueDriversPrompt(companyName, ctx);
+  const userPrompt = buildCoreValueDriversPrompt(companyName, ctx, prepRoadmapData);
   // Stage 4A: Value Drivers - concatenate master + stage prompt
   const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
   const response = await callAnthropicAPI(systemPrompt, userPrompt);

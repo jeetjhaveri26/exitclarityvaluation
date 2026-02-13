@@ -14,7 +14,7 @@ import { buildBuyerCategoriesPrompt } from "../lib/ai-prompts";
 import { buildSystemPrompt, STAGE_2_BUYER_CATEGORIES_PROMPT } from "../lib/prompts";
 import { transformAICategoriesToDB } from "../lib/ai-service";
 
-const COMPANY_ID = "cmlie1yx800021323o6cvy8p6"; // WellX (step: complete)
+const COMPANY_ID = "cmlkvaog80001ab8j0g7zfftf"; // WellX (step: complete)
 
 async function main() {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -41,7 +41,8 @@ async function main() {
   console.log("=".repeat(60));
 
   // Build prompts
-  const userPrompt = buildBuyerCategoriesPrompt(companyName, intakeContext);
+  const baseUserPrompt = buildBuyerCategoriesPrompt(companyName, intakeContext);
+  const userPrompt = baseUserPrompt + "\n\nCRITICAL: You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON. The JSON must have a top-level \"categories\" array. Each category object must include: name (string), strategicLogic (string), fitScore (number 50-90), fitScoreRationale (string), strengths (string[]), gaps (string[]), exampleBuyers (array of {name, strategicSituation, recentActivity, internalChampion}), archetypeId (string like capability-unlock or revenue-bolt-on or platform-play), realisticVsAspirational (realistic or aspirational). Generate 4-6 categories. Respond with ONLY the JSON.";
   const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
 
   console.log(`System prompt: ${systemPrompt.length} chars`);
@@ -64,7 +65,7 @@ async function main() {
       },
       body: JSON.stringify({
         model: "claude-opus-4-20250514",
-        max_tokens: 6000,
+        max_tokens: 8000,
         system: systemPrompt,
         messages: [{ role: "user", content: userPrompt }],
       }),

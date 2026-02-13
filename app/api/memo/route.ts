@@ -6,13 +6,16 @@ import { prisma } from "@/lib/prisma";
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const { searchParams } = new URL(req.url);
+    const companyId = searchParams.get("companyId");
 
     // In dev mode without database, return mock data
     if (isDev && !useDatabase) {
@@ -26,9 +29,13 @@ export async function GET() {
       });
     }
 
-    // Get the company and memo for this user
-    const company = await prisma.company.findUnique({
-      where: { userId: session.user.id },
+    // Get the company and memo — use companyId if provided, else latest
+    const company = await prisma.company.findFirst({
+      where: {
+        userId: session.user.id,
+        ...(companyId ? { id: companyId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
       include: {
         memo: true,
         buyerCategories: {

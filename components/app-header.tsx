@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import { Button } from "@/components/ui/button";
+import { CompanySelector } from "@/components/company-selector";
 
 interface AppHeaderProps {
   stepLabel?: string;
@@ -50,6 +51,7 @@ export function AppHeader({
             ExitClarity
           </h1>
           <div className="flex items-center gap-4">
+            <CompanySelector />
             {stepLabel && (
               <div className="text-sm text-muted-foreground hidden sm:block">
                 {stepLabel}

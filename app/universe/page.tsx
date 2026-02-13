@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
+import { useCompany } from "@/components/providers/company-provider";
 import {
   ChevronRight,
   TrendingUp,
@@ -47,17 +48,21 @@ function getFitScoreLabel(score: number): string {
 
 export default function UniversePage() {
   const router = useRouter();
+  const { selectedCompany } = useCompany();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<UniverseData | null>(null);
 
   useEffect(() => {
     fetchUniverse();
-  }, []);
+  }, [selectedCompany?.id]);
 
   const fetchUniverse = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      const response = await fetch("/api/universe");
+      const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
+      const response = await fetch(`/api/universe${params}`);
       const result = await response.json();
 
       if (response.ok && result.data) {

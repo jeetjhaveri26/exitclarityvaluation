@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
+import { useCompany } from "@/components/providers/company-provider";
 import {
   FileText,
   Download,
@@ -73,6 +74,7 @@ function getFitScoreLabel(score: number): string {
 
 export default function MemoPage() {
   const router = useRouter();
+  const { selectedCompany } = useCompany();
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,11 +93,14 @@ export default function MemoPage() {
 
   useEffect(() => {
     fetchMemo();
-  }, []);
+  }, [selectedCompany?.id]);
 
   const fetchMemo = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      const response = await fetch("/api/memo");
+      const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
+      const response = await fetch(`/api/memo${params}`);
       const data = await response.json();
 
       // Always capture categories for re-generation
@@ -154,7 +159,10 @@ export default function MemoPage() {
       const response = await fetch("/api/memo/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ categoryIds: Array.from(selectedIds) }),
+        body: JSON.stringify({
+          categoryIds: Array.from(selectedIds),
+          companyId: selectedCompany?.id,
+        }),
       });
 
       const data = await response.json();
@@ -181,12 +189,6 @@ export default function MemoPage() {
   const handleDownloadPDF = async () => {
     const html2pdfLib = (await import("html2pdf.js")).default;
 
-    const pages = document.querySelectorAll(".pdf-page");
-    if (pages.length === 0) return;
-
-    pages.forEach((page) => page.classList.add("pdf-export-page"));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
     const opt = {
       margin: 0,
       image: { type: "jpeg", quality: 0.95 },
@@ -194,35 +196,156 @@ export default function MemoPage() {
       jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
     };
 
-    let pdfInstance: any = null;
+    // Cover page is always page 1
+    const coverPage = document.querySelector(".pdf-cover-page") as HTMLElement;
+    if (!coverPage) return;
 
-    for (let i = 0; i < pages.length; i++) {
-      const page = pages[i] as HTMLElement;
+    coverPage.classList.add("pdf-export-page");
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-      if (i === 0) {
-        pdfInstance = await html2pdfLib()
-          .set(opt)
-          .from(page)
-          .toPdf()
-          .get("pdf");
-      } else {
-        pdfInstance.addPage();
-        const canvas = (await html2pdfLib()
-          .set(opt)
-          .from(page)
-          .toCanvas()
-          .get("canvas")) as HTMLCanvasElement;
+    const pdfInstance: any = await html2pdfLib()
+      .set(opt)
+      .from(coverPage)
+      .toPdf()
+      .get("pdf");
 
-        const imgData = canvas.toDataURL("image/jpeg", 0.95);
-        pdfInstance.addImage(imgData, "JPEG", 0, 0, 8.5, 11);
-      }
+    coverPage.classList.remove("pdf-export-page");
+
+    // Gather all content sections for dynamic pagination
+    const sections = document.querySelectorAll("[data-pdf-section]");
+    if (sections.length === 0) {
+      pdfInstance.save(
+        `${memo?.companyName || "ExitClarity"}_Decision_Memo.pdf`
+      );
+      return;
     }
+
+    // Page dimensions in px (at 96 DPI: 8.5in = 816px, 11in = 1056px)
+    const PAGE_W = 816;
+    const PAGE_H = 1056;
+    const PADDING = 58; // 0.6in padding
+    const FOOTER_H = 50;
+    const CONTENT_H = PAGE_H - 2 * PADDING - FOOTER_H;
+
+    // Build pages dynamically by measuring section heights
+    const pageContainer = document.createElement("div");
+    pageContainer.style.cssText = `
+      position: absolute; left: -9999px; top: 0;
+      width: ${PAGE_W}px; background: white;
+      font-family: inherit;
+    `;
+    document.body.appendChild(pageContainer);
+
+    const measureWrapper = document.createElement("div");
+    measureWrapper.style.cssText = `
+      width: ${PAGE_W - 2 * PADDING}px;
+      padding: 0;
+    `;
+    pageContainer.appendChild(measureWrapper);
+
+    // Measure each section's height
+    const sectionHeights: number[] = [];
+    const sectionClones: HTMLElement[] = [];
+    sections.forEach((section) => {
+      const clone = section.cloneNode(true) as HTMLElement;
+      clone.style.position = "static";
+      clone.style.visibility = "hidden";
+      measureWrapper.appendChild(clone);
+      sectionHeights.push(clone.offsetHeight);
+      measureWrapper.removeChild(clone);
+      sectionClones.push(clone);
+    });
+
+    // Distribute sections across pages
+    const pages: HTMLElement[][] = [];
+    let currentPage: HTMLElement[] = [];
+    let currentHeight = 0;
+
+    for (let i = 0; i < sectionClones.length; i++) {
+      const sectionH = sectionHeights[i];
+      const isHeader = sectionClones[i].getAttribute("data-pdf-section") === "header";
+
+      if (currentHeight + sectionH > CONTENT_H && currentPage.length > 0) {
+        pages.push(currentPage);
+        currentPage = [];
+        currentHeight = 0;
+      }
+
+      // Orphan prevention: if this is a header, check if next section fits
+      if (isHeader && i + 1 < sectionClones.length) {
+        const nextH = sectionHeights[i + 1];
+        const remainingAfterHeader = CONTENT_H - currentHeight - sectionH;
+        if (remainingAfterHeader < Math.min(100, nextH)) {
+          if (currentPage.length > 0) {
+            pages.push(currentPage);
+            currentPage = [];
+            currentHeight = 0;
+          }
+        }
+      }
+
+      currentPage.push(sectionClones[i]);
+      currentHeight += sectionH;
+    }
+    if (currentPage.length > 0) {
+      pages.push(currentPage);
+    }
+
+    // Render each dynamically-built page
+    for (let p = 0; p < pages.length; p++) {
+      const pageDiv = document.createElement("div");
+      pageDiv.className = "pdf-page pdf-export-page";
+      pageDiv.style.cssText = `
+        width: 8.5in; height: 11in; min-height: 11in; max-height: 11in;
+        margin: 0; padding: 0.6in; border: none; border-radius: 0;
+        box-sizing: border-box; overflow: hidden;
+        background: white; display: flex; flex-direction: column;
+        position: absolute; left: -9999px; top: 0;
+      `;
+
+      const contentDiv = document.createElement("div");
+      contentDiv.className = "pdf-content";
+      contentDiv.style.flex = "1";
+
+      for (const section of pages[p]) {
+        const liveClone = section.cloneNode(true) as HTMLElement;
+        liveClone.style.visibility = "visible";
+        contentDiv.appendChild(liveClone);
+      }
+
+      pageDiv.appendChild(contentDiv);
+
+      const footer = document.createElement("div");
+      footer.className = "pdf-page-footer";
+      footer.innerHTML = `
+        <span class="pdf-brand-small">Exit<span style="font-weight:400">Clarity</span></span>
+        <span>Decision Memo</span>
+        <span>Page ${p + 2}</span>
+      `;
+      pageDiv.appendChild(footer);
+
+      document.body.appendChild(pageDiv);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      pdfInstance.addPage();
+      const canvas = (await html2pdfLib()
+        .set(opt)
+        .from(pageDiv)
+        .toCanvas()
+        .get("canvas")) as HTMLCanvasElement;
+
+      const imgData = canvas.toDataURL("image/jpeg", 0.95);
+      pdfInstance.addImage(imgData, "JPEG", 0, 0, 8.5, 11);
+
+      document.body.removeChild(pageDiv);
+    }
+
+    // Cleanup
+    document.body.removeChild(pageContainer);
 
     pdfInstance.save(
       `${memo?.companyName || "ExitClarity"}_Decision_Memo.pdf`
     );
-
-    pages.forEach((page) => page.classList.remove("pdf-export-page"));
   };
 
   if (isLoading || isGenerating) {
@@ -421,17 +544,20 @@ export default function MemoPage() {
           </div>
         </div>
 
-        {/* PAGE 2: Comparison Table */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
+        {/* ============================================ */}
+        {/* CONTENT SECTIONS — dynamically paginated at PDF export */}
+        {/* ============================================ */}
+        <div className="pdf-sections-container">
+          {/* Section: Comparison header */}
+          <div data-pdf-section="header" className="pdf-page-header pdf-section-block">
             <h2>Buyer Categories Under Consideration</h2>
             <p className="pdf-subtitle">
               {dm.categories.length} paths compared side by side
             </p>
           </div>
 
-          <div className="pdf-content">
-            {/* Comparison Table */}
+          {/* Section: Comparison Table */}
+          <div data-pdf-section="content" className="pdf-section-block">
             <div className="dm-table-wrapper">
               <table className="dm-table">
                 <thead>
@@ -468,146 +594,127 @@ export default function MemoPage() {
             </div>
           </div>
 
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Decision Memo</span>
-            <span>Page 2</span>
-          </div>
-        </div>
-
-        {/* PAGE 3: Tradeoffs */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
+          {/* Section: Tradeoffs header */}
+          <div data-pdf-section="header" className="pdf-page-header pdf-section-block" style={{ marginTop: "2rem" }}>
             <h2>What You Get vs. What You Give Up</h2>
             <p className="pdf-subtitle">Detailed comparison by category</p>
           </div>
 
-          <div className="pdf-content">
-            {dm.categories.map((cat, i) => (
-              <div key={i} className="dm-tradeoff-section">
-                <div className="dm-tradeoff-header">
-                  <span className="dm-tradeoff-label">Category {String.fromCharCode(65 + i)}</span>
-                  <h3 className="dm-tradeoff-name">{cat.name}</h3>
-                </div>
+          {/* Section: Each category tradeoff */}
+          {dm.categories.map((cat, i) => (
+            <div key={i} data-pdf-section="content" className="dm-tradeoff-section pdf-section-block">
+              <div className="dm-tradeoff-header">
+                <span className="dm-tradeoff-label">Category {String.fromCharCode(65 + i)}</span>
+                <h3 className="dm-tradeoff-name">{cat.name}</h3>
+              </div>
 
-                <div className="dm-tradeoff-grid">
-                  <div className="dm-tradeoff-item">
-                    <div className="dm-tradeoff-item-header">
-                      <TrendingUp className="pdf-icon-small" style={{ color: "#16a34a" }} />
-                      <span>Fit & Likelihood</span>
-                    </div>
-                    <p className="pdf-text-small">{cat.fitAndLikelihood}</p>
+              <div className="dm-tradeoff-grid">
+                <div className="dm-tradeoff-item">
+                  <div className="dm-tradeoff-item-header">
+                    <TrendingUp className="pdf-icon-small" style={{ color: "#16a34a" }} />
+                    <span>Fit & Likelihood</span>
                   </div>
-                  <div className="dm-tradeoff-item">
-                    <div className="dm-tradeoff-item-header">
-                      <Scale className="pdf-icon-small" style={{ color: "#2563eb" }} />
-                      <span>Speed & Structure</span>
-                    </div>
-                    <p className="pdf-text-small">{cat.speedAndStructure}</p>
+                  <p className="pdf-text-small">{cat.fitAndLikelihood}</p>
+                </div>
+                <div className="dm-tradeoff-item">
+                  <div className="dm-tradeoff-item-header">
+                    <Scale className="pdf-icon-small" style={{ color: "#2563eb" }} />
+                    <span>Speed & Structure</span>
                   </div>
-                  <div className="dm-tradeoff-item dm-tradeoff-give-up">
-                    <div className="dm-tradeoff-item-header">
-                      <TrendingDown className="pdf-icon-small" style={{ color: "#dc2626" }} />
-                      <span>What You Give Up</span>
-                    </div>
-                    <p className="pdf-text-small">{cat.whatYouGiveUp}</p>
+                  <p className="pdf-text-small">{cat.speedAndStructure}</p>
+                </div>
+                <div className="dm-tradeoff-item dm-tradeoff-give-up">
+                  <div className="dm-tradeoff-item-header">
+                    <TrendingDown className="pdf-icon-small" style={{ color: "#dc2626" }} />
+                    <span>What You Give Up</span>
                   </div>
+                  <p className="pdf-text-small">{cat.whatYouGiveUp}</p>
                 </div>
               </div>
-            ))}
+            </div>
+          ))}
 
-            {/* Closing Summary */}
-            {dm.closingSummary && (
+          {/* Section: Closing Summary */}
+          {dm.closingSummary && (
+            <div data-pdf-section="content" className="pdf-section-block">
               <div className="dm-closing-summary">
                 <p className="pdf-text">{dm.closingSummary}</p>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Decision Memo</span>
-            <span>Page 3</span>
-          </div>
-        </div>
-
-        {/* PAGE 4: Tradeoff Matrix + Tensions + Recommendation */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
+          {/* Section: Decision Framework header */}
+          <div data-pdf-section="header" className="pdf-page-header pdf-section-block" style={{ marginTop: "2rem" }}>
             <h2>Decision Framework</h2>
             <p className="pdf-subtitle">
               Priorities, tensions, and recommendation
             </p>
           </div>
 
-          <div className="pdf-content">
-            {/* Tradeoff Matrix */}
-            {dm.tradeoffMatrix.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Scale className="pdf-icon" />
-                  <h3>If You Prioritize...</h3>
-                </div>
-                <div className="dm-table-wrapper">
-                  <table className="dm-table dm-matrix-table">
-                    <thead>
-                      <tr>
-                        <th>If you prioritize...</th>
-                        <th>Best path</th>
-                        <th>Why</th>
+          {/* Section: Tradeoff Matrix */}
+          {dm.tradeoffMatrix.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <Scale className="pdf-icon" />
+                <h3>If You Prioritize...</h3>
+              </div>
+              <div className="dm-table-wrapper">
+                <table className="dm-table dm-matrix-table">
+                  <thead>
+                    <tr>
+                      <th>If you prioritize...</th>
+                      <th>Best path</th>
+                      <th>Why</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dm.tradeoffMatrix.map((row, i) => (
+                      <tr key={i}>
+                        <td className="dm-table-name">{row.priority}</td>
+                        <td className="dm-table-highlight">
+                          {row.bestPath}
+                        </td>
+                        <td>{row.why}</td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {dm.tradeoffMatrix.map((row, i) => (
-                        <tr key={i}>
-                          <td className="dm-table-name">{row.priority}</td>
-                          <td className="dm-table-highlight">
-                            {row.bestPath}
-                          </td>
-                          <td>{row.why}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Key Tensions */}
-            {dm.tensionsToResolve.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <AlertTriangle className="pdf-icon" />
-                  <h3>Key Tensions to Resolve</h3>
-                </div>
-                <div className="dm-tensions-list">
-                  {dm.tensionsToResolve.map((t, i) => (
-                    <div key={i} className="dm-tension-item">
-                      <div className="dm-tension-bullet">{i + 1}</div>
-                      <div>
-                        <div className="dm-tension-statement">
-                          {t.tension}
-                          {t.affectsCategories.length > 0 && (
-                            <span className="dm-tension-affects">
-                              {" "}
-                              &mdash; affects{" "}
-                              {t.affectsCategories.join(", ")}
-                            </span>
-                          )}
-                        </div>
-                        <p className="pdf-text-small">{t.whyItMatters}</p>
+          {/* Section: Key Tensions */}
+          {dm.tensionsToResolve.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <AlertTriangle className="pdf-icon" />
+                <h3>Key Tensions to Resolve</h3>
+              </div>
+              <div className="dm-tensions-list">
+                {dm.tensionsToResolve.map((t, i) => (
+                  <div key={i} className="dm-tension-item">
+                    <div className="dm-tension-bullet">{i + 1}</div>
+                    <div>
+                      <div className="dm-tension-statement">
+                        {t.tension}
+                        {t.affectsCategories.length > 0 && (
+                          <span className="dm-tension-affects">
+                            {" "}
+                            &mdash; affects{" "}
+                            {t.affectsCategories.join(", ")}
+                          </span>
+                        )}
                       </div>
+                      <p className="pdf-text-small">{t.whyItMatters}</p>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Recommendation */}
+          {/* Section: Recommendation */}
+          <div data-pdf-section="content" className="pdf-section-block">
             <div className="dm-recommendation">
               <div className="dm-recommendation-header">
                 <CheckCircle2 className="h-5 w-5" />
@@ -615,8 +722,10 @@ export default function MemoPage() {
               </div>
               <p className="pdf-text">{dm.recommendation}</p>
             </div>
+          </div>
 
-            {/* Next Steps + CTA */}
+          {/* Section: Next Steps */}
+          <div data-pdf-section="content" className="pdf-section-block">
             <div className="dm-next-steps">
               <h4>Next Steps</h4>
               <ul>
@@ -628,8 +737,10 @@ export default function MemoPage() {
                 ))}
               </ul>
             </div>
+          </div>
 
-            {/* CTA */}
+          {/* Section: CTA */}
+          <div data-pdf-section="content" className="pdf-section-block">
             <div className="dm-cta">
               <Mail className="dm-cta-icon" />
               <div>
@@ -648,14 +759,6 @@ export default function MemoPage() {
                 </p>
               </div>
             </div>
-          </div>
-
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Decision Memo</span>
-            <span>Page 4</span>
           </div>
         </div>
       </div>
@@ -891,6 +994,19 @@ export default function MemoPage() {
         .pdf-brand-small {
           font-weight: 700;
           color: #64748b;
+        }
+
+        /* Sections container - web display */
+        .pdf-sections-container {
+          background: white;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          margin-bottom: 2rem;
+          padding: 3rem;
+        }
+
+        .pdf-section-block {
+          margin-bottom: 1rem;
         }
 
         /* ============================================ */

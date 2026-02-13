@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AppHeader } from "@/components/app-header";
+import { useCompany } from "@/components/providers/company-provider";
 import {
   DollarSign,
   AlertTriangle,
@@ -65,6 +66,7 @@ interface DealStructureData {
 
 export default function DealStructurePage() {
   const router = useRouter();
+  const { selectedCompany } = useCompany();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DealStructureData | null>(null);
@@ -72,11 +74,14 @@ export default function DealStructurePage() {
 
   useEffect(() => {
     fetchDealStructure();
-  }, []);
+  }, [selectedCompany?.id]);
 
   const fetchDealStructure = async () => {
+    setIsLoading(true);
+    setError(null);
     try {
-      const response = await fetch("/api/deal-structure");
+      const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
+      const response = await fetch(`/api/deal-structure${params}`);
       const result = await response.json();
 
       if (response.ok && result.data) {

@@ -7,7 +7,7 @@ const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
 
 // GET - Fetch existing intake responses
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
 
@@ -15,14 +15,21 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const { searchParams } = new URL(req.url);
+    const companyId = searchParams.get("companyId");
+
     // In dev mode without database, return empty
     if (isDev && !useDatabase) {
       return NextResponse.json({ responses: {} });
     }
 
-    // Find company for this user
-    const company = await prisma.company.findUnique({
-      where: { userId: session.user.id },
+    // Find company for this user — use companyId if provided, else latest
+    const company = await prisma.company.findFirst({
+      where: {
+        userId: session.user.id,
+        ...(companyId ? { id: companyId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
       include: {
         intakeResponses: true,
       },
@@ -57,7 +64,7 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { questionId, questionText, responseText } = body;
+    const { questionId, questionText, responseText, companyId } = body;
 
     if (!questionId || !responseText) {
       return NextResponse.json(
@@ -72,9 +79,14 @@ export async function POST(req: Request) {
     }
 
     // Find or create company for this user
-    let company = await prisma.company.findUnique({
-      where: { userId: session.user.id },
-    });
+    let company = companyId
+      ? await prisma.company.findFirst({
+          where: { id: companyId, userId: session.user.id },
+        })
+      : await prisma.company.findFirst({
+          where: { userId: session.user.id },
+          orderBy: { createdAt: "desc" },
+        });
 
     if (!company) {
       // Extract company name from responses if possible, otherwise use placeholder

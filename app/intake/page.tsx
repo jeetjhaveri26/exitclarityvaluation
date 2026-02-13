@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { signOut } from "next-auth/react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -18,17 +17,17 @@ import {
   step1Fields,
   step2Fields,
   allFields,
-  testCompanyProfiles,
   IntakeField,
 } from "@/lib/intake-questions";
-
-const isDev = process.env.NODE_ENV === "development";
+import { useCompany } from "@/components/providers/company-provider";
+import { AppHeader } from "@/components/app-header";
 
 // Total steps: 1 (quick facts) + 5 (individual story questions) = 6 steps
 const TOTAL_STEPS = 1 + step2Fields.length;
 
 export default function IntakePage() {
   const router = useRouter();
+  const { selectedCompany, refreshCompanies } = useCompany();
 
   // Step 1 = quick facts, Steps 2-6 = individual story questions
   const [currentStep, setCurrentStep] = useState(1);
@@ -36,13 +35,15 @@ export default function IntakePage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [testCompanyName, setTestCompanyName] = useState<string | null>(null);
 
-  // Load existing responses on mount
+  // Load existing responses when company changes
   useEffect(() => {
     const loadExistingResponses = async () => {
+      setIsLoading(true);
+      setResponses({});
       try {
-        const response = await fetch("/api/intake/response");
+        const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
+        const response = await fetch(`/api/intake/response${params}`);
         if (response.ok) {
           const data = await response.json();
           if (data.responses && Object.keys(data.responses).length > 0) {
@@ -57,39 +58,7 @@ export default function IntakePage() {
     };
 
     loadExistingResponses();
-  }, []);
-
-  // Prefill with test data in dev mode - also saves to database
-  const handlePrefillTestData = useCallback(async (companyName?: string) => {
-    // If no company specified, use the first one
-    const profile = companyName
-      ? testCompanyProfiles.find(p => p.name === companyName) || testCompanyProfiles[0]
-      : testCompanyProfiles[0];
-
-    setResponses(profile.responses);
-    setTestCompanyName(profile.name);
-
-    // Save all responses to database
-    for (const [fieldId, value] of Object.entries(profile.responses)) {
-      if (value && value.trim()) {
-        const field = allFields.find(f => f.id === fieldId);
-        try {
-          await fetch("/api/intake/response", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              questionId: fieldId,
-              questionText: field?.label || fieldId,
-              responseText: value,
-            }),
-          });
-        } catch {
-          // Silent fail
-        }
-      }
-    }
-    console.log(`[Dev] Loaded and saved ${profile.name} test data`);
-  }, []);
+  }, [selectedCompany?.id]);
 
   // Save a single response
   const saveResponse = async (fieldId: string, value: string) => {
@@ -104,6 +73,7 @@ export default function IntakePage() {
           questionId: fieldId,
           questionText: field?.label || fieldId,
           responseText: value,
+          companyId: selectedCompany?.id,
         }),
       });
     } catch {
@@ -183,6 +153,7 @@ export default function IntakePage() {
               questionId: fieldId,
               questionText: field?.label || fieldId,
               responseText: value,
+              companyId: selectedCompany?.id,
             }),
           });
         }
@@ -194,11 +165,14 @@ export default function IntakePage() {
 
       const response = await fetch("/api/intake/process", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: selectedCompany?.id }),
       });
 
       const data = await response.json();
 
       if (response.ok && data.success) {
+        await refreshCompanies(); // Refresh company list after processing
         router.push("/universe"); // Skip rationale - go directly to buyer universe
       } else {
         setError(data.error || "Failed to process intake. Please try again.");
@@ -303,73 +277,27 @@ export default function IntakePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <header className="border-b">
-        <div className="container mx-auto px-4 py-3 sm:py-4">
-          <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 sm:gap-4">
-            <h1
-              className="text-lg sm:text-xl font-medium cursor-pointer hover:text-primary transition-colors"
-              onClick={() => router.push("/dashboard")}
-            >
-              ExitClarity
-            </h1>
-            <div className="flex items-center gap-2 sm:gap-4 flex-wrap">
-              {isDev && (
-                <div className="hidden sm:flex items-center gap-2">
-                  <Select
-                    value={testCompanyName || ""}
-                    onValueChange={(name) => handlePrefillTestData(name)}
-                  >
-                    <SelectTrigger className="h-8 w-[180px] text-xs">
-                      <SelectValue placeholder="Load test company..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {testCompanyProfiles.map((profile) => (
-                        <SelectItem key={profile.name} value={profile.name}>
-                          {profile.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
-              <Button
-                variant="outline"
-                size="default"
-                className="h-9 text-sm"
-                onClick={() => router.push("/dashboard")}
-              >
-                Save & Exit
-              </Button>
-              <Button
-                variant="ghost"
-                size="default"
-                onClick={() => signOut({ callbackUrl: "/auth/signin" })}
-                className="h-9 text-sm text-muted-foreground hover:text-foreground"
-              >
-                Sign Out
-              </Button>
-            </div>
-          </div>
+      <AppHeader stepLabel="Intake" />
 
-          {/* Progress bar */}
-          <div className="mt-3 sm:mt-4">
-            <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
-              <div
-                className="h-full bg-primary transition-all duration-300"
-                style={{ width: `${progress * 100}%` }}
-              />
-            </div>
-            <div className="flex justify-between mt-2">
-              <p className="text-xs text-muted-foreground">
-                {currentStep === 1 ? "Quick Facts" : `Question ${currentStep - 1} of ${step2Fields.length}`}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {Math.round(progress * 100)}% complete
-              </p>
-            </div>
+      {/* Progress bar */}
+      <div className="border-b">
+        <div className="container mx-auto px-4 py-3">
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs text-muted-foreground">
+              {currentStep === 1 ? "Quick Facts" : `Question ${currentStep - 1} of ${step2Fields.length}`}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              {Math.round(progress * 100)}% complete
+            </p>
+          </div>
+          <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
+            <div
+              className="h-full bg-primary transition-all duration-300"
+              style={{ width: `${progress * 100}%` }}
+            />
           </div>
         </div>
-      </header>
+      </div>
 
       <main className="container mx-auto px-4 py-8">
         {isLoading ? (

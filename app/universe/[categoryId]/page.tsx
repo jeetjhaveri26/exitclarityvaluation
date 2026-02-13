@@ -143,12 +143,6 @@ export default function CategoryDeepDivePage() {
   const handleDownloadPDF = async () => {
     const html2pdfLib = (await import("html2pdf.js")).default;
 
-    const pages = document.querySelectorAll(".pdf-page");
-    if (pages.length === 0) return;
-
-    pages.forEach((page) => page.classList.add("pdf-export-page"));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
     const opt = {
       margin: 0,
       image: { type: "jpeg", quality: 0.95 },
@@ -156,35 +150,161 @@ export default function CategoryDeepDivePage() {
       jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
     };
 
-    let pdfInstance: any = null;
+    // Cover page is always page 1
+    const coverPage = document.querySelector(".pdf-cover-page") as HTMLElement;
+    if (!coverPage) return;
 
-    for (let i = 0; i < pages.length; i++) {
-      const page = pages[i] as HTMLElement;
+    coverPage.classList.add("pdf-export-page");
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-      if (i === 0) {
-        pdfInstance = await html2pdfLib()
-          .set(opt)
-          .from(page)
-          .toPdf()
-          .get("pdf");
-      } else {
-        pdfInstance.addPage();
-        const canvas = (await html2pdfLib()
-          .set(opt)
-          .from(page)
-          .toCanvas()
-          .get("canvas")) as HTMLCanvasElement;
+    const pdfInstance: any = await html2pdfLib()
+      .set(opt)
+      .from(coverPage)
+      .toPdf()
+      .get("pdf");
 
-        const imgData = canvas.toDataURL("image/jpeg", 0.95);
-        pdfInstance.addImage(imgData, "JPEG", 0, 0, 8.5, 11);
-      }
+    coverPage.classList.remove("pdf-export-page");
+
+    // Gather all content sections for dynamic pagination
+    const sections = document.querySelectorAll("[data-pdf-section]");
+    if (sections.length === 0) {
+      pdfInstance.save(
+        `${data?.companyName || "ExitClarity"}_${data?.categoryName || "DeepDive"}.pdf`
+      );
+      return;
     }
+
+    // Page dimensions in px (at 96 DPI: 8.5in = 816px, 11in = 1056px)
+    const PAGE_W = 816;
+    const PAGE_H = 1056;
+    const PADDING = 58; // 0.6in padding
+    const FOOTER_H = 50; // footer height
+    const CONTENT_H = PAGE_H - 2 * PADDING - FOOTER_H;
+
+    // Build pages dynamically by measuring section heights
+    const pageContainer = document.createElement("div");
+    pageContainer.style.cssText = `
+      position: absolute; left: -9999px; top: 0;
+      width: ${PAGE_W}px; background: white;
+      font-family: inherit;
+    `;
+    document.body.appendChild(pageContainer);
+
+    // Create a measurement wrapper matching pdf-page content area
+    const measureWrapper = document.createElement("div");
+    measureWrapper.style.cssText = `
+      width: ${PAGE_W - 2 * PADDING}px;
+      padding: 0;
+    `;
+    pageContainer.appendChild(measureWrapper);
+
+    // Measure each section's height
+    const sectionHeights: number[] = [];
+    const sectionClones: HTMLElement[] = [];
+    sections.forEach((section) => {
+      const clone = section.cloneNode(true) as HTMLElement;
+      clone.style.position = "static";
+      clone.style.visibility = "hidden";
+      measureWrapper.appendChild(clone);
+      sectionHeights.push(clone.offsetHeight);
+      measureWrapper.removeChild(clone);
+      sectionClones.push(clone);
+    });
+
+    // Distribute sections across pages
+    const pages: HTMLElement[][] = [];
+    let currentPage: HTMLElement[] = [];
+    let currentHeight = 0;
+
+    for (let i = 0; i < sectionClones.length; i++) {
+      const sectionH = sectionHeights[i];
+      const isHeader = sectionClones[i].getAttribute("data-pdf-section") === "header";
+
+      // If adding this section would overflow, start a new page
+      if (currentHeight + sectionH > CONTENT_H && currentPage.length > 0) {
+        pages.push(currentPage);
+        currentPage = [];
+        currentHeight = 0;
+      }
+
+      // Orphan prevention: if this is a header, check if the next section
+      // can fit at least 100px on the same page
+      if (isHeader && i + 1 < sectionClones.length) {
+        const nextH = sectionHeights[i + 1];
+        const remainingAfterHeader = CONTENT_H - currentHeight - sectionH;
+        if (remainingAfterHeader < Math.min(100, nextH)) {
+          // Move header to next page
+          if (currentPage.length > 0) {
+            pages.push(currentPage);
+            currentPage = [];
+            currentHeight = 0;
+          }
+        }
+      }
+
+      currentPage.push(sectionClones[i]);
+      currentHeight += sectionH;
+    }
+    if (currentPage.length > 0) {
+      pages.push(currentPage);
+    }
+
+    // Render each dynamically-built page
+    for (let p = 0; p < pages.length; p++) {
+      const pageDiv = document.createElement("div");
+      pageDiv.className = "pdf-page pdf-export-page";
+      pageDiv.style.cssText = `
+        width: 8.5in; height: 11in; min-height: 11in; max-height: 11in;
+        margin: 0; padding: 0.6in; border: none; border-radius: 0;
+        box-sizing: border-box; overflow: hidden;
+        background: white; display: flex; flex-direction: column;
+        position: absolute; left: -9999px; top: 0;
+      `;
+
+      const contentDiv = document.createElement("div");
+      contentDiv.className = "pdf-content";
+      contentDiv.style.flex = "1";
+
+      for (const section of pages[p]) {
+        const liveClone = section.cloneNode(true) as HTMLElement;
+        liveClone.style.visibility = "visible";
+        contentDiv.appendChild(liveClone);
+      }
+
+      pageDiv.appendChild(contentDiv);
+
+      // Add footer
+      const footer = document.createElement("div");
+      footer.className = "pdf-page-footer";
+      footer.innerHTML = `
+        <span class="pdf-brand-small">Exit<span style="font-weight:400">Clarity</span></span>
+        <span>Buyer Deep Dive</span>
+        <span>Page ${p + 2}</span>
+      `;
+      pageDiv.appendChild(footer);
+
+      document.body.appendChild(pageDiv);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      pdfInstance.addPage();
+      const canvas = (await html2pdfLib()
+        .set(opt)
+        .from(pageDiv)
+        .toCanvas()
+        .get("canvas")) as HTMLCanvasElement;
+
+      const imgData = canvas.toDataURL("image/jpeg", 0.95);
+      pdfInstance.addImage(imgData, "JPEG", 0, 0, 8.5, 11);
+
+      document.body.removeChild(pageDiv);
+    }
+
+    // Cleanup
+    document.body.removeChild(pageContainer);
 
     pdfInstance.save(
       `${data?.companyName || "ExitClarity"}_${data?.categoryName || "DeepDive"}.pdf`
     );
-
-    pages.forEach((page) => page.classList.remove("pdf-export-page"));
   };
 
   if (isLoading) {
@@ -309,38 +429,43 @@ export default function CategoryDeepDivePage() {
           </div>
         </div>
 
-        {/* PAGE 2: Why This Buyer Type + Example Buyers */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
+        {/* ============================================ */}
+        {/* CONTENT SECTIONS — dynamically paginated at PDF export */}
+        {/* Each data-pdf-section is measured and distributed across pages */}
+        {/* ============================================ */}
+        <div className="pdf-sections-container">
+          {/* Section: Why This Buyer Type header */}
+          <div data-pdf-section="header" className="pdf-page-header pdf-section-block">
             <h2>Why This Buyer Type</h2>
             <p className="pdf-subtitle">
               Strategic rationale for {data?.categoryName}
             </p>
           </div>
 
-          <div className="pdf-content">
-            {/* Buyer Thesis - rendered from parsed sections */}
-            {thesisSections.acquisitionCase && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Target className="pdf-icon" />
-                  <h3>The Acquisition Case</h3>
-                </div>
-                <p className="pdf-text">{thesisSections.acquisitionCase}</p>
+          {/* Section: Acquisition Case */}
+          {thesisSections.acquisitionCase && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <Target className="pdf-icon" />
+                <h3>The Acquisition Case</h3>
               </div>
-            )}
+              <p className="pdf-text">{thesisSections.acquisitionCase}</p>
+            </div>
+          )}
 
-            {thesisSections.whyThisCategory && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Users className="pdf-icon" />
-                  <h3>Why {data?.categoryName}</h3>
-                </div>
-                <p className="pdf-text">{thesisSections.whyThisCategory}</p>
+          {/* Section: Why this category */}
+          {thesisSections.whyThisCategory && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <Users className="pdf-icon" />
+                <h3>Why {data?.categoryName}</h3>
               </div>
-            )}
+              <p className="pdf-text">{thesisSections.whyThisCategory}</p>
+            </div>
+          )}
 
-            {/* What They'd Value + Gaps */}
+          {/* Section: Strengths & Gaps */}
+          <div data-pdf-section="content" className="pdf-section-block">
             <div className="pdf-two-column">
               {data?.strengths && data.strengths.length > 0 && (
                 <div className="pdf-column pdf-column-green">
@@ -375,333 +500,310 @@ export default function CategoryDeepDivePage() {
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Example Buyers */}
-            {data?.exampleBuyers && data.exampleBuyers.length > 0 && (
-              <div className="pdf-section" style={{ marginTop: "1.5rem" }}>
-                <div className="pdf-section-header">
-                  <Building2 className="pdf-icon" />
-                  <h3>Example Buyers</h3>
-                </div>
-                <div className="pdf-buyer-grid">
-                  {(data.exampleBuyers as ExampleBuyer[]).map((buyer, i) => (
-                    <div key={i} className="pdf-buyer-card">
-                      <div className="pdf-buyer-name">{buyer.name}</div>
-                      <p className="pdf-text-small">{buyer.rationale}</p>
-                      {buyer.maActivity && (
-                        <p className="pdf-text-small" style={{ marginTop: "0.5rem", fontStyle: "italic", color: "#64748b" }}>
-                          M&A Activity: {buyer.maActivity}
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
+          {/* Section: Example Buyers */}
+          {data?.exampleBuyers && data.exampleBuyers.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block" style={{ marginTop: "1.5rem" }}>
+              <div className="pdf-section-header">
+                <Building2 className="pdf-icon" />
+                <h3>Example Buyers</h3>
               </div>
-            )}
-          </div>
+              <div className="pdf-buyer-grid">
+                {(data.exampleBuyers as ExampleBuyer[]).map((buyer, i) => (
+                  <div key={i} className="pdf-buyer-card">
+                    <div className="pdf-buyer-name">{buyer.name}</div>
+                    <p className="pdf-text-small">{buyer.rationale}</p>
+                    {buyer.maActivity && (
+                      <p className="pdf-text-small" style={{ marginTop: "0.5rem", fontStyle: "italic", color: "#64748b" }}>
+                        M&A Activity: {buyer.maActivity}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Buyer Deep Dive</span>
-            <span>Page 2</span>
-          </div>
-        </div>
-
-        {/* PAGE 3: Deal Structure + Tensions */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
+          {/* Section: Deal Structure header */}
+          <div data-pdf-section="header" className="pdf-page-header pdf-section-block" style={{ marginTop: "2rem" }}>
             <h2>Deal Structure & Tensions</h2>
             <p className="pdf-subtitle">
               Expected terms and negotiation dynamics
             </p>
           </div>
 
-          <div className="pdf-content">
-            {/* Deal Structure */}
-            <div className="pdf-section">
-              <div className="pdf-section-header">
-                <DollarSign className="pdf-icon" />
-                <h3>Expected Deal Structure</h3>
+          {/* Section: Deal Structure cards */}
+          <div data-pdf-section="content" className="pdf-section pdf-section-block">
+            <div className="pdf-section-header">
+              <DollarSign className="pdf-icon" />
+              <h3>Expected Deal Structure</h3>
+            </div>
+            <div className="dd-structure-grid">
+              <div className="dd-structure-card">
+                <div className="dd-structure-label">Cash vs. Equity</div>
+                <p className="pdf-text-small">
+                  {data?.structures?.[0]?.upfrontCashRange ||
+                    data?.dealStructure?.cashEquitySplit ||
+                    "Varies by deal"}
+                </p>
               </div>
+              <div className="dd-structure-card">
+                <div className="dd-structure-label">Earnout Expectations</div>
+                <p className="pdf-text-small">
+                  {data?.structures?.[0]?.earnoutLikelihood
+                    ? `Likelihood: ${data.structures[0].earnoutLikelihood}`
+                    : data?.dealStructure?.earnoutNorms ||
+                      "Depends on risk allocation"}
+                </p>
+              </div>
+              <div className="dd-structure-card">
+                <div className="dd-structure-label">Retention & Transition</div>
+                <p className="pdf-text-small">
+                  {data?.structures?.[0]?.retentionExpectation ||
+                    data?.dealStructure?.employmentTerms ||
+                    "Negotiated case-by-case"}
+                </p>
+              </div>
+            </div>
+          </div>
 
-              <div className="dd-structure-grid">
-                <div className="dd-structure-card">
-                  <div className="dd-structure-label">Cash vs. Equity</div>
-                  <p className="pdf-text-small">
-                    {data?.structures?.[0]?.upfrontCashRange ||
-                      data?.dealStructure?.cashEquitySplit ||
-                      "Varies by deal"}
-                  </p>
+          {/* Section: Tensions */}
+          {sortedTensions.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <AlertTriangle className="pdf-icon" />
+                <h3>Tensions to Navigate</h3>
+              </div>
+              <div className="dd-tensions-list">
+                {sortedTensions.map((tension, i) => (
+                  <div key={i} className="dd-tension-card">
+                    <div className="dd-tension-rank">#{tension.rank}</div>
+                    <div className="dd-tension-content">
+                      <div className="dd-tension-statement">
+                        {tension.statement}
+                        {tension.severity && (
+                          <span
+                            className={`dd-tension-severity ${
+                              tension.severity === "high"
+                                ? "dd-severity-high"
+                                : tension.severity === "medium"
+                                ? "dd-severity-medium"
+                                : ""
+                            }`}
+                          >
+                            {tension.severity}
+                          </span>
+                        )}
+                      </div>
+                      <p className="pdf-text-small">{tension.whyItMatters}</p>
+                      {tension.options.length > 0 && (
+                        <div className="dd-tension-options">
+                          {tension.options.map((opt, j) => (
+                            <div key={j} className="dd-tension-option">
+                              <CheckCircle2 className="pdf-bullet-icon" />
+                              <span>{opt}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section: Leverage Position */}
+          {((data?.leverage?.have?.length ?? 0) > 0 ||
+            (data?.leverage?.against?.length ?? 0) > 0) && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <TrendingUp className="pdf-icon" />
+                <h3>Your Leverage Position</h3>
+              </div>
+              <div className="pdf-two-column">
+                <div className="pdf-column pdf-column-green">
+                  <div className="pdf-column-header">
+                    <TrendingUp className="pdf-icon-small" />
+                    <h4>What You Have</h4>
+                  </div>
+                  <ul className="pdf-strengths-list">
+                    {data?.leverage?.have?.map((s, i) => (
+                      <li key={i}>
+                        <CheckCircle2 className="pdf-bullet-icon" />
+                        <span>{s}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <div className="dd-structure-card">
-                  <div className="dd-structure-label">Earnout Expectations</div>
-                  <p className="pdf-text-small">
-                    {data?.structures?.[0]?.earnoutLikelihood
-                      ? `Likelihood: ${data.structures[0].earnoutLikelihood}`
-                      : data?.dealStructure?.earnoutNorms ||
-                        "Depends on risk allocation"}
-                  </p>
-                </div>
-                <div className="dd-structure-card">
-                  <div className="dd-structure-label">Retention & Transition</div>
-                  <p className="pdf-text-small">
-                    {data?.structures?.[0]?.retentionExpectation ||
-                      data?.dealStructure?.employmentTerms ||
-                      "Negotiated case-by-case"}
-                  </p>
+                <div className="pdf-column pdf-column-amber">
+                  <div className="pdf-column-header">
+                    <TrendingDown className="pdf-icon-small" />
+                    <h4>Working Against You</h4>
+                  </div>
+                  <ul className="pdf-strengths-list">
+                    {data?.leverage?.against?.map((w, i) => (
+                      <li key={i}>
+                        <AlertCircle className="pdf-bullet-icon" />
+                        <span>{w}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             </div>
+          )}
 
-            {/* Tensions */}
-            {sortedTensions.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <AlertTriangle className="pdf-icon" />
-                  <h3>Tensions to Navigate</h3>
-                </div>
-                <div className="dd-tensions-list">
-                  {sortedTensions.map((tension, i) => (
-                    <div key={i} className="dd-tension-card">
-                      <div className="dd-tension-rank">#{tension.rank}</div>
-                      <div className="dd-tension-content">
-                        <div className="dd-tension-statement">
-                          {tension.statement}
-                          {tension.severity && (
-                            <span
-                              className={`dd-tension-severity ${
-                                tension.severity === "high"
-                                  ? "dd-severity-high"
-                                  : tension.severity === "medium"
-                                  ? "dd-severity-medium"
-                                  : ""
-                              }`}
-                            >
-                              {tension.severity}
-                            </span>
-                          )}
-                        </div>
-                        <p className="pdf-text-small">{tension.whyItMatters}</p>
-                        {tension.options.length > 0 && (
-                          <div className="dd-tension-options">
-                            {tension.options.map((opt, j) => (
-                              <div key={j} className="dd-tension-option">
-                                <CheckCircle2 className="pdf-bullet-icon" />
-                                <span>{opt}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Leverage Assessment */}
-            {((data?.leverage?.have?.length ?? 0) > 0 ||
-              (data?.leverage?.against?.length ?? 0) > 0) && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <TrendingUp className="pdf-icon" />
-                  <h3>Your Leverage Position</h3>
-                </div>
-                <div className="pdf-two-column">
-                  <div className="pdf-column pdf-column-green">
-                    <div className="pdf-column-header">
-                      <TrendingUp className="pdf-icon-small" />
-                      <h4>What You Have</h4>
-                    </div>
-                    <ul className="pdf-strengths-list">
-                      {data?.leverage?.have?.map((s, i) => (
-                        <li key={i}>
-                          <CheckCircle2 className="pdf-bullet-icon" />
-                          <span>{s}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="pdf-column pdf-column-amber">
-                    <div className="pdf-column-header">
-                      <TrendingDown className="pdf-icon-small" />
-                      <h4>Working Against You</h4>
-                    </div>
-                    <ul className="pdf-strengths-list">
-                      {data?.leverage?.against?.map((w, i) => (
-                        <li key={i}>
-                          <AlertCircle className="pdf-bullet-icon" />
-                          <span>{w}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Buyer Deep Dive</span>
-            <span>Page 3</span>
-          </div>
-        </div>
-
-        {/* PAGE 4: Preparation Roadmap */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
+          {/* Section: Preparation Roadmap header */}
+          <div data-pdf-section="header" className="pdf-page-header pdf-section-block" style={{ marginTop: "2rem" }}>
             <h2>Preparation Roadmap</h2>
             <p className="pdf-subtitle">
               What to prepare before engaging {data?.categoryName}
             </p>
           </div>
 
-          <div className="pdf-content">
-            {/* High Priority Items */}
-            {highPrepItems.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <AlertTriangle className="pdf-icon" />
-                  <h3>High Priority</h3>
-                </div>
-                <div className="dd-prep-list">
-                  {highPrepItems.map((item, i) => (
-                    <div key={i} className="dd-prep-card">
-                      <div className="dd-prep-header">
-                        <span className="dd-prep-action">
-                          {item.improve || item.action}
+          {/* Section: High Priority Prep */}
+          {highPrepItems.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <AlertTriangle className="pdf-icon" />
+                <h3>High Priority</h3>
+              </div>
+              <div className="dd-prep-list">
+                {highPrepItems.map((item, i) => (
+                  <div key={i} className="dd-prep-card">
+                    <div className="dd-prep-header">
+                      <span className="dd-prep-action">
+                        {item.improve || item.action}
+                      </span>
+                      <div className="dd-prep-meta">
+                        {item.type && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0"
+                          >
+                            {item.type}
+                          </Badge>
+                        )}
+                        <span className="dd-prep-timeline">
+                          <Clock className="pdf-bullet-icon" />
+                          {item.timeline}
                         </span>
-                        <div className="dd-prep-meta">
-                          {item.type && (
-                            <Badge
-                              variant="outline"
-                              className="text-[10px] px-1.5 py-0"
-                            >
-                              {item.type}
-                            </Badge>
-                          )}
-                          <span className="dd-prep-timeline">
-                            <Clock className="pdf-bullet-icon" />
-                            {item.timeline}
-                          </span>
-                        </div>
                       </div>
-                      <p className="pdf-text-small">
-                        {item.whyItMatters || item.rationale}
-                      </p>
-                      {(item.targetGood || item.targetMinimumViable) && (
-                        <div className="dd-prep-targets">
-                          {item.targetGood && (
-                            <div className="dd-prep-target">
-                              <span className="dd-prep-target-label">Target (Good):</span>
-                              <span>{item.targetGood}</span>
-                            </div>
-                          )}
-                          {item.targetMinimumViable && (
-                            <div className="dd-prep-target">
-                              <span className="dd-prep-target-label">
-                                Minimum Viable:
-                              </span>
-                              <span>{item.targetMinimumViable}</span>
-                            </div>
-                          )}
-                          {item.currentState && (
-                            <div className="dd-prep-target">
-                              <span className="dd-prep-target-label">
-                                Current State:
-                              </span>
-                              <span>{item.currentState}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
-                  ))}
-                </div>
+                    <p className="pdf-text-small">
+                      {item.whyItMatters || item.rationale}
+                    </p>
+                    {(item.targetGood || item.targetMinimumViable) && (
+                      <div className="dd-prep-targets">
+                        {item.targetGood && (
+                          <div className="dd-prep-target">
+                            <span className="dd-prep-target-label">Target (Good):</span>
+                            <span>{item.targetGood}</span>
+                          </div>
+                        )}
+                        {item.targetMinimumViable && (
+                          <div className="dd-prep-target">
+                            <span className="dd-prep-target-label">
+                              Minimum Viable:
+                            </span>
+                            <span>{item.targetMinimumViable}</span>
+                          </div>
+                        )}
+                        {item.currentState && (
+                          <div className="dd-prep-target">
+                            <span className="dd-prep-target-label">
+                              Current State:
+                            </span>
+                            <span>{item.currentState}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Medium/Low Priority Items */}
-            {medPrepItems.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Clock className="pdf-icon" />
-                  <h3>Additional Preparation</h3>
-                </div>
-                <div className="dd-prep-list">
-                  {medPrepItems.map((item, i) => (
-                    <div key={i} className="dd-prep-card dd-prep-card-secondary">
-                      <div className="dd-prep-header">
-                        <span className="dd-prep-action">
-                          {item.improve || item.action}
+          {/* Section: Additional Prep */}
+          {medPrepItems.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <Clock className="pdf-icon" />
+                <h3>Additional Preparation</h3>
+              </div>
+              <div className="dd-prep-list">
+                {medPrepItems.map((item, i) => (
+                  <div key={i} className="dd-prep-card dd-prep-card-secondary">
+                    <div className="dd-prep-header">
+                      <span className="dd-prep-action">
+                        {item.improve || item.action}
+                      </span>
+                      <div className="dd-prep-meta">
+                        {item.type && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0"
+                          >
+                            {item.type}
+                          </Badge>
+                        )}
+                        <span className="dd-prep-timeline">
+                          <Clock className="pdf-bullet-icon" />
+                          {item.timeline}
                         </span>
-                        <div className="dd-prep-meta">
-                          {item.type && (
-                            <Badge
-                              variant="outline"
-                              className="text-[10px] px-1.5 py-0"
-                            >
-                              {item.type}
-                            </Badge>
-                          )}
-                          <span className="dd-prep-timeline">
-                            <Clock className="pdf-bullet-icon" />
-                            {item.timeline}
-                          </span>
-                        </div>
                       </div>
-                      <p className="pdf-text-small">
-                        {item.whyItMatters || item.rationale}
-                      </p>
-                      {(item.targetGood || item.targetMinimumViable) && (
-                        <div className="dd-prep-targets">
-                          {item.targetGood && (
-                            <div className="dd-prep-target">
-                              <span className="dd-prep-target-label">Target (Good):</span>
-                              <span>{item.targetGood}</span>
-                            </div>
-                          )}
-                          {item.targetMinimumViable && (
-                            <div className="dd-prep-target">
-                              <span className="dd-prep-target-label">
-                                Minimum Viable:
-                              </span>
-                              <span>{item.targetMinimumViable}</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
                     </div>
-                  ))}
-                </div>
+                    <p className="pdf-text-small">
+                      {item.whyItMatters || item.rationale}
+                    </p>
+                    {(item.targetGood || item.targetMinimumViable) && (
+                      <div className="dd-prep-targets">
+                        {item.targetGood && (
+                          <div className="dd-prep-target">
+                            <span className="dd-prep-target-label">Target (Good):</span>
+                            <span>{item.targetGood}</span>
+                          </div>
+                        )}
+                        {item.targetMinimumViable && (
+                          <div className="dd-prep-target">
+                            <span className="dd-prep-target-label">
+                              Minimum Viable:
+                            </span>
+                            <span>{item.targetMinimumViable}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Leverage: Can Build */}
-            {data?.leverage?.canBuild && data.leverage.canBuild.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Sparkles className="pdf-icon" />
-                  <h3>What You Can Build Before Going to Market</h3>
-                </div>
-                <ul className="pdf-strengths-list">
-                  {data.leverage.canBuild.map((c, i) => (
-                    <li key={i}>
-                      <TrendingUp className="pdf-bullet-icon" />
-                      <span>{c}</span>
-                    </li>
-                  ))}
-                </ul>
+          {/* Section: What You Can Build */}
+          {data?.leverage?.canBuild && data.leverage.canBuild.length > 0 && (
+            <div data-pdf-section="content" className="pdf-section pdf-section-block">
+              <div className="pdf-section-header">
+                <Sparkles className="pdf-icon" />
+                <h3>What You Can Build Before Going to Market</h3>
               </div>
-            )}
+              <ul className="pdf-strengths-list">
+                {data.leverage.canBuild.map((c, i) => (
+                  <li key={i}>
+                    <TrendingUp className="pdf-bullet-icon" />
+                    <span>{c}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
-            {/* Mentor Advice */}
-            {data?.mentorAdvice && (
+          {/* Section: Mentor Advice */}
+          {data?.mentorAdvice && (
+            <div data-pdf-section="content" className="pdf-section-block">
               <div className="pdf-conclusion-callout">
                 <div className="pdf-conclusion-icon">
                   <Sparkles className="h-5 w-5" />
@@ -713,9 +815,11 @@ export default function CategoryDeepDivePage() {
                   <p>{data.mentorAdvice}</p>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* CTA */}
+          {/* Section: CTA */}
+          <div data-pdf-section="content" className="pdf-section-block">
             <div className="dd-cta">
               <div className="dd-cta-content">
                 <Mail className="dd-cta-icon" />
@@ -731,14 +835,6 @@ export default function CategoryDeepDivePage() {
                 </div>
               </div>
             </div>
-          </div>
-
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Buyer Deep Dive</span>
-            <span>Page 4</span>
           </div>
         </div>
       </div>
@@ -1094,6 +1190,19 @@ export default function CategoryDeepDivePage() {
         .pdf-brand-small {
           font-weight: 700;
           color: #64748b;
+        }
+
+        /* Sections container - web display */
+        .pdf-sections-container {
+          background: white;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+          margin-bottom: 2rem;
+          padding: 3rem;
+        }
+
+        .pdf-section-block {
+          margin-bottom: 1rem;
         }
 
         /* ============================================ */

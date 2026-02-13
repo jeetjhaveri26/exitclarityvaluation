@@ -12,6 +12,9 @@
     },
     "app/api/memo/generate/route.ts": {
       "maxDuration": 60
+    },
+    "app/api/admin/testing/route.ts": {
+      "maxDuration": 120
     }
   }
 }

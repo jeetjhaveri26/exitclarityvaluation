@@ -18,11 +18,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Parse selected category IDs from request body
+    // Parse selected category IDs and companyId from request body
     let selectedCategoryIds: string[] = [];
+    let companyId: string | null = null;
     try {
       const body = await req.json();
       selectedCategoryIds = body.categoryIds || [];
+      companyId = body.companyId || null;
     } catch {
       // If no body or parse error, we'll select top categories automatically
     }
@@ -34,9 +36,13 @@ export async function POST(req: Request) {
       });
     }
 
-    // Get the company with all related data
-    const company = await prisma.company.findUnique({
-      where: { userId: session.user.id },
+    // Get the company with all related data — use companyId if provided, else latest
+    const company = await prisma.company.findFirst({
+      where: {
+        userId: session.user.id,
+        ...(companyId ? { id: companyId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
       include: {
         intakeResponses: true,
         buyerCategories: {
