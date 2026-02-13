@@ -3,146 +3,60 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
 import {
   FileText,
   Download,
-  Target,
-  TrendingUp,
-  Users,
-  AlertTriangle,
-  Lightbulb,
   CheckCircle2,
+  AlertTriangle,
   ArrowRight,
+  TrendingUp,
+  TrendingDown,
+  Mail,
+  Scale,
 } from "lucide-react";
 
-interface BuyerCategorySummary {
+interface CategoryOption {
+  id: string;
   name: string;
   fitScore: number;
-  keyStrengths: string[];
+  description: string;
 }
 
-interface MemoData {
+interface DecisionMemoCategory {
+  name: string;
+  fitScore: number;
+  expectedStructure: string;
+  timeline: string;
+  keyStrength: string;
+  keyRisk: string;
+  fitAndLikelihood: string;
+  speedAndStructure: string;
+  whatYouGiveUp: string;
+}
+
+interface TradeoffEntry {
+  priority: string;
+  bestPath: string;
+  why: string;
+}
+
+interface TensionEntry {
+  tension: string;
+  affectsCategories: string[];
+  whyItMatters: string;
+}
+
+interface DecisionMemoData {
   companyName: string;
-  generatedAt: string;
-  narrativeText: string;
-  buyerSummary: BuyerCategorySummary[];
-  guidanceText: string;
-}
-
-// Parse the narrative text into structured sections
-function parseNarrativeIntoSections(narrativeText: string): {
   executiveSummary: string;
-  whatWeDo: string;
-  whyItMatters: string[];
-  constraint: string;
-  opportunity: string;
-  coreValueDrivers: string;
-  marketContext: string;
-  buyerAnalysis: string;
-  bottomLine: string;
-} {
-  const sections: Record<string, string> = {};
-
-  // Normalize line endings and split by ## headers
-  const normalizedText = narrativeText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const parts = normalizedText.split(/^##\s+/gm);
-
-  for (const part of parts) {
-    if (!part.trim()) continue;
-
-    const lines = part.split('\n');
-    const header = lines[0].trim().toLowerCase();
-    const content = lines.slice(1).join('\n').trim();
-
-    if (header.includes('executive summary')) {
-      sections.executiveSummary = content;
-    } else if (header.includes('acquisition thesis')) {
-      // Parse subsections
-      const subParts = content.split(/^### /gm);
-      for (const subPart of subParts) {
-        if (!subPart.trim()) continue;
-        const subLines = subPart.split('\n');
-        const subHeader = subLines[0].trim().toLowerCase();
-        const subContent = subLines.slice(1).join('\n').trim();
-
-        if (subHeader.includes('what we do')) {
-          sections.whatWeDo = subContent;
-        } else if (subHeader.includes('why it matters')) {
-          sections.whyItMatters = subContent;
-        } else if (subHeader.includes('constraint')) {
-          sections.constraint = subContent;
-        } else if (subHeader.includes('opportunity')) {
-          sections.opportunity = subContent;
-        }
-      }
-    } else if (header.includes('why acquirers')) {
-      // Parse Core Value Drivers and Market Context
-      const subParts = content.split(/^### /gm);
-      for (const subPart of subParts) {
-        if (!subPart.trim()) continue;
-        const subLines = subPart.split('\n');
-        const subHeader = subLines[0].trim().toLowerCase();
-        const subContent = subLines.slice(1).join('\n').trim();
-
-        if (subHeader.includes('core value')) {
-          sections.coreValueDrivers = subContent;
-        } else if (subHeader.includes('market context')) {
-          sections.marketContext = subContent;
-        }
-      }
-      // If no subsections found, use the whole content
-      if (!sections.coreValueDrivers && !sections.marketContext) {
-        sections.coreValueDrivers = content;
-      }
-    } else if (header.includes('buyer universe')) {
-      sections.buyerAnalysis = content;
-    } else if (header.includes('bottom line')) {
-      sections.bottomLine = content;
-    } else if (header.includes('process consideration')) {
-      // Legacy format - map to bottom line if no bottom line exists
-      if (!sections.bottomLine) {
-        sections.bottomLine = content;
-      }
-    }
-
-    // Debug: log unmatched headers in development
-    if (typeof window !== 'undefined' && process.env.NODE_ENV === 'development') {
-      const knownHeaders = ['executive summary', 'acquisition thesis', 'why acquirers', 'buyer universe', 'bottom line', 'process consideration'];
-      const isKnown = knownHeaders.some(h => header.includes(h));
-      if (!isKnown && content) {
-        console.log('[Memo Parser] Unmatched header:', header);
-      }
-    }
-  }
-
-  // Parse whyItMatters into array of highlights, stripping markdown
-  const highlights: string[] = [];
-  if (sections.whyItMatters) {
-    const lines = sections.whyItMatters.split('\n');
-    for (const line of lines) {
-      // Remove list markers and markdown bold/italic
-      const cleaned = line
-        .replace(/^[-*]\s*/, '')  // Remove list markers
-        .replace(/\*\*/g, '')     // Remove bold markers
-        .replace(/\*/g, '')       // Remove italic markers
-        .replace(/`/g, '')        // Remove code markers
-        .trim();
-      if (cleaned) highlights.push(cleaned);
-    }
-  }
-
-  return {
-    executiveSummary: sections.executiveSummary || '',
-    whatWeDo: sections.whatWeDo || '',
-    whyItMatters: highlights,
-    constraint: sections.constraint || '',
-    opportunity: sections.opportunity || '',
-    coreValueDrivers: sections.coreValueDrivers || '',
-    marketContext: sections.marketContext || '',
-    buyerAnalysis: sections.buyerAnalysis || '',
-    bottomLine: sections.bottomLine || '',
-  };
+  categories: DecisionMemoCategory[];
+  closingSummary: string;
+  tradeoffMatrix: TradeoffEntry[];
+  tensionsToResolve: TensionEntry[];
+  recommendation: string;
+  nextSteps: string[];
 }
 
 function getFitScoreColor(score: number): string {
@@ -162,7 +76,18 @@ export default function MemoPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [memo, setMemo] = useState<MemoData | null>(null);
+
+  // Category selection state
+  const [categories, setCategories] = useState<CategoryOption[]>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [showSelection, setShowSelection] = useState(false);
+
+  // Decision memo data
+  const [memo, setMemo] = useState<{
+    companyName: string;
+    generatedAt: string;
+    decisionMemo: DecisionMemoData | null;
+  } | null>(null);
 
   useEffect(() => {
     fetchMemo();
@@ -173,101 +98,131 @@ export default function MemoPage() {
       const response = await fetch("/api/memo");
       const data = await response.json();
 
-      if (response.ok && data.memo) {
+      // Always capture categories for re-generation
+      if (data.categories) {
+        setCategories(data.categories);
+      }
+
+      if (response.ok && data.memo?.decisionMemo) {
         setMemo(data.memo);
+      } else if (response.ok && data.memo?.isLegacy) {
+        // Legacy memo — show selection UI to regenerate
+        setShowSelection(true);
       } else if (response.status === 404 && data.needsGeneration) {
-        await generateMemo();
+        setShowSelection(true);
+        if (data.categories) {
+          setCategories(data.categories);
+          // Pre-select top categories
+          const preSelected = data.categories.slice(0, 3).map((c: CategoryOption) => c.id);
+          setSelectedIds(new Set(preSelected));
+        }
       } else if (response.status === 404) {
         router.push("/universe");
       } else {
         setError(data.error || "Failed to load memo");
       }
-    } catch (err) {
+    } catch {
       setError("Network error. Please try again.");
     } finally {
       setIsLoading(false);
     }
   };
 
+  const toggleCategory = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else if (next.size < 3) {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
   const generateMemo = async () => {
+    if (selectedIds.size < 2) {
+      setError("Please select at least 2 buyer categories to compare.");
+      return;
+    }
+
     setIsGenerating(true);
     setError(null);
+    setShowSelection(false);
 
     try {
       const response = await fetch("/api/memo/generate", {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ categoryIds: Array.from(selectedIds) }),
       });
 
       const data = await response.json();
 
-      if (response.ok && data.memo) {
+      if (response.ok && data.memo?.decisionMemo) {
         setMemo(data.memo);
       } else {
         setError(data.error || "Failed to generate memo");
+        setShowSelection(true);
       }
-    } catch (err) {
+    } catch {
       setError("Network error. Please try again.");
+      setShowSelection(true);
     } finally {
       setIsGenerating(false);
     }
   };
 
-  const handleRegenerate = async () => {
-    setIsLoading(true);
-    await generateMemo();
-    setIsLoading(false);
+  const handleRegenerate = () => {
+    setShowSelection(true);
+    setMemo(null);
   };
 
   const handleDownloadPDF = async () => {
-    const html2pdfLib = (await import('html2pdf.js')).default;
+    const html2pdfLib = (await import("html2pdf.js")).default;
 
-    const pages = document.querySelectorAll('.pdf-page');
+    const pages = document.querySelectorAll(".pdf-page");
     if (pages.length === 0) return;
 
-    // Apply export styles
-    pages.forEach(page => page.classList.add('pdf-export-page'));
-    await new Promise(resolve => setTimeout(resolve, 50));
+    pages.forEach((page) => page.classList.add("pdf-export-page"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    // Get jsPDF instance from html2pdf
     const opt = {
       margin: 0,
-      image: { type: 'jpeg', quality: 0.95 },
+      image: { type: "jpeg", quality: 0.95 },
       html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' as const }
+      jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
     };
 
-    // Create PDF by rendering each page
     let pdfInstance: any = null;
 
     for (let i = 0; i < pages.length; i++) {
       const page = pages[i] as HTMLElement;
 
       if (i === 0) {
-        // First page - create the PDF
         pdfInstance = await html2pdfLib()
           .set(opt)
           .from(page)
           .toPdf()
-          .get('pdf');
+          .get("pdf");
       } else {
-        // Subsequent pages - add page and render
         pdfInstance.addPage();
-        const canvas = await html2pdfLib()
+        const canvas = (await html2pdfLib()
           .set(opt)
           .from(page)
           .toCanvas()
-          .get('canvas') as HTMLCanvasElement;
+          .get("canvas")) as HTMLCanvasElement;
 
-        const imgData = canvas.toDataURL('image/jpeg', 0.95);
-        pdfInstance.addImage(imgData, 'JPEG', 0, 0, 8.5, 11);
+        const imgData = canvas.toDataURL("image/jpeg", 0.95);
+        pdfInstance.addImage(imgData, "JPEG", 0, 0, 8.5, 11);
       }
     }
 
-    // Save
-    pdfInstance.save(`${memo?.companyName || 'ExitClarity'}_MA_Memo.pdf`);
+    pdfInstance.save(
+      `${memo?.companyName || "ExitClarity"}_Decision_Memo.pdf`
+    );
 
-    // Cleanup
-    pages.forEach(page => page.classList.remove('pdf-export-page'));
+    pages.forEach((page) => page.classList.remove("pdf-export-page"));
   };
 
   if (isLoading || isGenerating) {
@@ -276,40 +231,150 @@ export default function MemoPage() {
         <div className="text-center space-y-4">
           <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto" />
           <p className="text-muted-foreground">
-            {isGenerating ? "Generating your M&A narrative memo..." : "Loading memo..."}
+            {isGenerating
+              ? "Generating your Decision Memo..."
+              : "Loading..."}
           </p>
         </div>
       </div>
     );
   }
 
-  const sections = memo?.narrativeText ? parseNarrativeIntoSections(memo.narrativeText) : null;
-  const generatedDate = memo?.generatedAt ? new Date(memo.generatedAt).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  }) : "";
+  // CATEGORY SELECTION VIEW
+  if (showSelection || !memo?.decisionMemo) {
+    return (
+      <div className="min-h-screen bg-background">
+        <AppHeader
+          showBackButton
+          backUrl="/universe"
+          backLabel="Back to Buyer Categories"
+        />
+
+        <main className="container mx-auto px-4 py-8">
+          <div className="max-w-3xl mx-auto space-y-6">
+            <div>
+              <div className="flex items-center gap-2 mb-1">
+                <Scale className="h-5 w-5 text-muted-foreground" />
+                <h2 className="text-xl sm:text-2xl font-semibold">
+                  Decision Memo
+                </h2>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Select 2-3 buyer categories to compare in a board-ready
+                decision document.
+              </p>
+            </div>
+
+            {error && (
+              <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
+                {error}
+              </div>
+            )}
+
+            <div className="space-y-3">
+              {categories.map((cat) => {
+                const isSelected = selectedIds.has(cat.id);
+                return (
+                  <Card
+                    key={cat.id}
+                    className={`cursor-pointer transition-all ${
+                      isSelected
+                        ? "border-2 border-primary bg-primary/5"
+                        : "hover:border-primary/50"
+                    }`}
+                    onClick={() => toggleCategory(cat.id)}
+                  >
+                    <CardContent className="p-4">
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 ${
+                            isSelected
+                              ? "bg-primary border-primary text-primary-foreground"
+                              : "border-muted-foreground/30"
+                          }`}
+                        >
+                          {isSelected && (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-sm">
+                              {cat.name}
+                            </span>
+                            <span
+                              className={`text-xs px-2 py-0.5 rounded-full border ${getFitScoreColor(
+                                cat.fitScore
+                              )}`}
+                            >
+                              {cat.fitScore}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
+                            {cat.description}
+                          </p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-xs text-muted-foreground">
+                {selectedIds.size} of {Math.min(3, categories.length)} selected
+                (min 2, max 3)
+              </span>
+              <Button
+                onClick={generateMemo}
+                disabled={selectedIds.size < 2}
+              >
+                Generate Decision Memo
+              </Button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // DECISION MEMO DOCUMENT VIEW
+  const dm = memo.decisionMemo;
 
   return (
     <div className="min-h-screen bg-background">
       {/* Web-only header */}
       <div className="no-print">
-        <AppHeader stepLabel="Step 4 of 4: Your M&A Memo" />
+        <AppHeader
+          showBackButton
+          backUrl="/universe"
+          backLabel="Back to Buyer Categories"
+        />
       </div>
 
-      {/* Action bar - web only */}
+      {/* Action bar */}
       <div className="no-print border-b bg-muted/30">
         <div className="container mx-auto px-4 py-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <FileText className="h-4 w-4" />
-              <span>M&A Narrative Memo</span>
+              <span>Exit Path Decision Memo</span>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="default" className="flex-1 sm:flex-none sm:h-9" onClick={handleRegenerate}>
+              <Button
+                variant="outline"
+                size="default"
+                className="flex-1 sm:flex-none sm:h-9"
+                onClick={handleRegenerate}
+              >
                 Regenerate
               </Button>
-              <Button size="default" className="flex-1 sm:flex-none sm:h-9" onClick={handleDownloadPDF}>
+              <Button
+                size="default"
+                className="flex-1 sm:flex-none sm:h-9"
+                onClick={handleDownloadPDF}
+              >
                 <Download className="h-4 w-4 mr-2" />
                 <span className="hidden sm:inline">Download </span>PDF
               </Button>
@@ -318,7 +383,6 @@ export default function MemoPage() {
         </div>
       </div>
 
-      {/* Error display */}
       {error && (
         <div className="no-print container mx-auto px-4 py-4">
           <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
@@ -327,248 +391,298 @@ export default function MemoPage() {
         </div>
       )}
 
-      {/* ============================================ */}
-      {/* PDF DOCUMENT STARTS HERE */}
-      {/* ============================================ */}
+      {/* PDF DOCUMENT */}
       <div className="pdf-document">
         {/* PAGE 1: Cover Page */}
         <div className="pdf-page pdf-cover-page">
           <div className="pdf-cover-header">
-            <div className="pdf-brand">Exit<span className="font-normal">Clarity</span></div>
+            <div className="pdf-brand">
+              Exit<span className="font-normal">Clarity</span>
+            </div>
           </div>
           <div className="pdf-cover-content">
             <h1 className="pdf-cover-title">
-              M&A Strategic<br />Narrative
+              Exit Path
+              <br />
+              Decision Memo
             </h1>
-            <div className="pdf-cover-company">
-              {memo?.companyName}
-            </div>
+            <div className="pdf-cover-company">{dm.companyName}</div>
           </div>
           <div className="pdf-cover-summary-section">
-            <div className="pdf-cover-section-label">SUMMARY</div>
-            <p className="pdf-cover-summary">
-              {sections?.executiveSummary || "This document outlines the strategic acquisition narrative, buyer universe analysis, and positioning guidance for M&A conversations."}
-            </p>
+            <div className="pdf-cover-section-label">EXECUTIVE SUMMARY</div>
+            <p className="pdf-cover-summary">{dm.executiveSummary}</p>
           </div>
           <div className="pdf-page-footer pdf-cover-page-footer">
-            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
-            <span>M&A Narrative Memo</span>
+            <span className="pdf-brand-small">
+              Exit<span className="font-normal">Clarity</span>
+            </span>
+            <span>Decision Memo</span>
             <span>Page 1</span>
           </div>
         </div>
 
-        {/* PAGE 2: Acquisition Thesis */}
+        {/* PAGE 2: Comparison Table */}
         <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
-            <h2>The Acquisition Thesis</h2>
-            <p className="pdf-subtitle">Why {memo?.companyName} is positioned for strategic acquisition</p>
+            <h2>Buyer Categories Under Consideration</h2>
+            <p className="pdf-subtitle">
+              {dm.categories.length} paths compared side by side
+            </p>
           </div>
 
           <div className="pdf-content">
-            {/* What We Do */}
-            {sections?.whatWeDo && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Lightbulb className="pdf-icon" />
-                  <h3>What We Do</h3>
-                </div>
-                <p className="pdf-text">{sections.whatWeDo}</p>
-              </div>
-            )}
-
-            {/* Why It Matters */}
-            {sections?.whyItMatters && sections.whyItMatters.length > 0 && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <TrendingUp className="pdf-icon" />
-                  <h3>Why It Matters</h3>
-                </div>
-                <ul className="pdf-list">
-                  {sections.whyItMatters.map((item, i) => (
-                    <li key={i}>{item}</li>
+            {/* Comparison Table */}
+            <div className="dm-table-wrapper">
+              <table className="dm-table">
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Fit</th>
+                    <th>Expected Structure</th>
+                    <th>Timeline</th>
+                    <th>Key Strength</th>
+                    <th>Key Risk</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dm.categories.map((cat, i) => (
+                    <tr key={i}>
+                      <td className="dm-table-name">{cat.name}</td>
+                      <td>
+                        <span
+                          className={`dm-fit-pill ${getFitScoreColor(
+                            cat.fitScore
+                          )}`}
+                        >
+                          {cat.fitScore}
+                        </span>
+                      </td>
+                      <td>{cat.expectedStructure}</td>
+                      <td>{cat.timeline}</td>
+                      <td>{cat.keyStrength}</td>
+                      <td>{cat.keyRisk}</td>
+                    </tr>
                   ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Constraint & Opportunity */}
-            <div className="pdf-two-column">
-              {sections?.constraint && (
-                <div className="pdf-column pdf-column-amber">
-                  <div className="pdf-column-header">
-                    <AlertTriangle className="pdf-icon-small" />
-                    <h4>The Constraint</h4>
-                  </div>
-                  <p className="pdf-text-small">{sections.constraint}</p>
-                </div>
-              )}
-              {sections?.opportunity && (
-                <div className="pdf-column pdf-column-green">
-                  <div className="pdf-column-header">
-                    <CheckCircle2 className="pdf-icon-small" />
-                    <h4>The Opportunity</h4>
-                  </div>
-                  <p className="pdf-text-small">{sections.opportunity}</p>
-                </div>
-              )}
+                </tbody>
+              </table>
             </div>
           </div>
 
           <div className="pdf-page-footer">
-            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
-            <span>M&A Narrative Memo</span>
+            <span className="pdf-brand-small">
+              Exit<span className="font-normal">Clarity</span>
+            </span>
+            <span>Decision Memo</span>
             <span>Page 2</span>
           </div>
         </div>
 
-        {/* PAGE 3: Value Drivers */}
+        {/* PAGE 3: Tradeoffs */}
         <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
-            <h2>Why Acquirers Would Pay a Premium</h2>
-            <p className="pdf-subtitle">Core value drivers and market context</p>
+            <h2>What You Get vs. What You Give Up</h2>
+            <p className="pdf-subtitle">Detailed comparison by category</p>
           </div>
 
           <div className="pdf-content">
-            {/* Core Value Drivers */}
-            {sections?.coreValueDrivers && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <Target className="pdf-icon" />
-                  <h3>Core Value Drivers</h3>
+            {dm.categories.map((cat, i) => (
+              <div key={i} className="dm-tradeoff-section">
+                <div className="dm-tradeoff-header">
+                  <span className="dm-tradeoff-label">Category {String.fromCharCode(65 + i)}</span>
+                  <h3 className="dm-tradeoff-name">{cat.name}</h3>
                 </div>
-                <div className="pdf-prose">
-                  {sections.coreValueDrivers.split('\n\n').map((para, i) => (
-                    <p key={i} className="pdf-text">{para.replace(/\*\*/g, '')}</p>
-                  ))}
+
+                <div className="dm-tradeoff-grid">
+                  <div className="dm-tradeoff-item">
+                    <div className="dm-tradeoff-item-header">
+                      <TrendingUp className="pdf-icon-small" style={{ color: "#16a34a" }} />
+                      <span>Fit & Likelihood</span>
+                    </div>
+                    <p className="pdf-text-small">{cat.fitAndLikelihood}</p>
+                  </div>
+                  <div className="dm-tradeoff-item">
+                    <div className="dm-tradeoff-item-header">
+                      <Scale className="pdf-icon-small" style={{ color: "#2563eb" }} />
+                      <span>Speed & Structure</span>
+                    </div>
+                    <p className="pdf-text-small">{cat.speedAndStructure}</p>
+                  </div>
+                  <div className="dm-tradeoff-item dm-tradeoff-give-up">
+                    <div className="dm-tradeoff-item-header">
+                      <TrendingDown className="pdf-icon-small" style={{ color: "#dc2626" }} />
+                      <span>What You Give Up</span>
+                    </div>
+                    <p className="pdf-text-small">{cat.whatYouGiveUp}</p>
+                  </div>
                 </div>
               </div>
-            )}
+            ))}
 
-            {/* Market Context */}
-            {sections?.marketContext && (
-              <div className="pdf-section">
-                <div className="pdf-section-header">
-                  <TrendingUp className="pdf-icon" />
-                  <h3>Market Context</h3>
-                </div>
-                <div className="pdf-prose">
-                  {sections.marketContext.split('\n\n').map((para, i) => (
-                    <p key={i} className="pdf-text">{para.replace(/\*\*/g, '')}</p>
-                  ))}
-                </div>
+            {/* Closing Summary */}
+            {dm.closingSummary && (
+              <div className="dm-closing-summary">
+                <p className="pdf-text">{dm.closingSummary}</p>
               </div>
             )}
           </div>
 
           <div className="pdf-page-footer">
-            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
-            <span>M&A Narrative Memo</span>
+            <span className="pdf-brand-small">
+              Exit<span className="font-normal">Clarity</span>
+            </span>
+            <span>Decision Memo</span>
             <span>Page 3</span>
           </div>
         </div>
 
-        {/* PAGE 4: Buyer Universe */}
+        {/* PAGE 4: Tradeoff Matrix + Tensions + Recommendation */}
         <div className="pdf-page pdf-page-break">
           <div className="pdf-page-header">
-            <h2>Buyer Universe Analysis</h2>
-            <p className="pdf-subtitle">{memo?.buyerSummary?.length || 0} potential buyer categories identified</p>
+            <h2>Decision Framework</h2>
+            <p className="pdf-subtitle">
+              Priorities, tensions, and recommendation
+            </p>
           </div>
 
           <div className="pdf-content">
-            <div className="pdf-buyer-grid">
-              {memo?.buyerSummary?.map((category, i) => (
-                <div key={i} className="pdf-buyer-card">
-                  <div className="pdf-buyer-header">
-                    <div className="pdf-buyer-name">{category.name}</div>
-                    <div className={`pdf-fit-badge ${getFitScoreColor(category.fitScore)}`}>
-                      <span className="pdf-fit-score">{category.fitScore}</span>
-                      <span className="pdf-fit-label">{getFitScoreLabel(category.fitScore)}</span>
-                    </div>
-                  </div>
-                  <div className="pdf-buyer-strengths">
-                    <div className="pdf-strengths-label">Key Alignment Points</div>
-                    <ul className="pdf-strengths-list">
-                      {category.keyStrengths?.map((strength, j) => (
-                        <li key={j}>
-                          <ArrowRight className="pdf-bullet-icon" />
-                          <span>{strength}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+            {/* Tradeoff Matrix */}
+            {dm.tradeoffMatrix.length > 0 && (
+              <div className="pdf-section">
+                <div className="pdf-section-header">
+                  <Scale className="pdf-icon" />
+                  <h3>If You Prioritize...</h3>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="pdf-page-footer">
-            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
-            <span>M&A Narrative Memo</span>
-            <span>Page 4</span>
-          </div>
-        </div>
-
-        {/* PAGE 5: The Bottom Line */}
-        <div className="pdf-page pdf-page-break">
-          <div className="pdf-page-header">
-            <h2>The Bottom Line</h2>
-            <p className="pdf-subtitle">Key insights and recommended next steps</p>
-          </div>
-
-          <div className="pdf-content">
-            {/* Bottom Line Content */}
-            {sections?.bottomLine && (
-              <div className="pdf-bottom-line">
-                {sections.bottomLine.split('\n\n')
-                  .filter(para => !para.toLowerCase().includes('this memo should inform'))
-                  .map((para, i) => {
-                  // Handle bold headers like **Highest-probability path:**
-                  const boldMatch = para.match(/^\*\*([^*]+)\*\*\s*([\s\S]*)/);
-                  if (boldMatch) {
-                    return (
-                      <div key={i} className="pdf-insight-card">
-                        <div className="pdf-insight-header">{boldMatch[1]}</div>
-                        <p className="pdf-insight-text">{boldMatch[2].replace(/\*\*/g, '')}</p>
-                      </div>
-                    );
-                  }
-                  return <p key={i} className="pdf-text">{para.replace(/\*\*/g, '')}</p>;
-                })}
+                <div className="dm-table-wrapper">
+                  <table className="dm-table dm-matrix-table">
+                    <thead>
+                      <tr>
+                        <th>If you prioritize...</th>
+                        <th>Best path</th>
+                        <th>Why</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {dm.tradeoffMatrix.map((row, i) => (
+                        <tr key={i}>
+                          <td className="dm-table-name">{row.priority}</td>
+                          <td className="dm-table-highlight">
+                            {row.bestPath}
+                          </td>
+                          <td>{row.why}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             )}
 
-            {/* Conclusion Callout */}
-            <div className="pdf-conclusion-callout">
-              <div className="pdf-conclusion-icon">
-                <CheckCircle2 className="h-5 w-5" />
+            {/* Key Tensions */}
+            {dm.tensionsToResolve.length > 0 && (
+              <div className="pdf-section">
+                <div className="pdf-section-header">
+                  <AlertTriangle className="pdf-icon" />
+                  <h3>Key Tensions to Resolve</h3>
+                </div>
+                <div className="dm-tensions-list">
+                  {dm.tensionsToResolve.map((t, i) => (
+                    <div key={i} className="dm-tension-item">
+                      <div className="dm-tension-bullet">{i + 1}</div>
+                      <div>
+                        <div className="dm-tension-statement">
+                          {t.tension}
+                          {t.affectsCategories.length > 0 && (
+                            <span className="dm-tension-affects">
+                              {" "}
+                              &mdash; affects{" "}
+                              {t.affectsCategories.join(", ")}
+                            </span>
+                          )}
+                        </div>
+                        <p className="pdf-text-small">{t.whyItMatters}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-              <p>This memo should inform—not replace—conversations with advisors who know your specific situation.</p>
+            )}
+
+            {/* Recommendation */}
+            <div className="dm-recommendation">
+              <div className="dm-recommendation-header">
+                <CheckCircle2 className="h-5 w-5" />
+                <h3>Recommendation</h3>
+              </div>
+              <p className="pdf-text">{dm.recommendation}</p>
+            </div>
+
+            {/* Next Steps + CTA */}
+            <div className="dm-next-steps">
+              <h4>Next Steps</h4>
+              <ul>
+                {dm.nextSteps.map((step, i) => (
+                  <li key={i}>
+                    <ArrowRight className="pdf-bullet-icon" />
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* CTA */}
+            <div className="dm-cta">
+              <Mail className="dm-cta-icon" />
+              <div>
+                <div className="dm-cta-title">
+                  Need Help With Next Steps?
+                </div>
+                <p className="dm-cta-text">
+                  For assistance with outreach strategy and transaction
+                  support, contact{" "}
+                  <a
+                    href="mailto:help@exitvelocity.me"
+                    className="dm-cta-link"
+                  >
+                    help@exitvelocity.me
+                  </a>
+                </p>
+              </div>
             </div>
           </div>
 
           <div className="pdf-page-footer">
-            <span className="pdf-brand-small">Exit<span className="font-normal">Clarity</span></span>
-            <span>M&A Narrative Memo</span>
-            <span>Page 5</span>
+            <span className="pdf-brand-small">
+              Exit<span className="font-normal">Clarity</span>
+            </span>
+            <span>Decision Memo</span>
+            <span>Page 4</span>
           </div>
         </div>
       </div>
 
-      {/* Web-only footer CTA */}
+      {/* Web-only footer */}
       <div className="no-print container mx-auto px-4 py-8">
         <div className="max-w-4xl mx-auto">
           <div className="border-2 rounded-lg p-6 bg-muted/30">
-            <div className="flex items-start gap-4">
-              <CheckCircle2 className="h-6 w-6 text-primary mt-0.5" />
-              <div className="flex-1">
-                <h3 className="font-semibold">Your M&A narrative is ready</h3>
-                <p className="text-sm text-muted-foreground mt-1">
-                  Review it with advisors before engaging buyers. Download the PDF for easy sharing.
-                </p>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex items-start gap-4">
+                <CheckCircle2 className="h-6 w-6 text-primary mt-0.5 flex-shrink-0" />
+                <div>
+                  <h3 className="font-semibold">
+                    Decision memo ready
+                  </h3>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Download the PDF to share with your board or advisors.
+                  </p>
+                </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => router.push("/dashboard")}>
-                  Dashboard
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => router.push("/universe")}
+                >
+                  Buyer Categories
                 </Button>
                 <Button size="sm" onClick={handleDownloadPDF}>
                   <Download className="h-4 w-4 mr-2" />
@@ -580,14 +694,14 @@ export default function MemoPage() {
         </div>
       </div>
 
-      {/* PDF Styles */}
+      {/* PDF + Decision Memo Styles */}
       <style jsx global>{`
         /* ============================================ */
         /* PDF DOCUMENT STYLES */
         /* ============================================ */
 
         .pdf-document {
-          max-width: 816px; /* 8.5" at 96dpi */
+          max-width: 816px;
           margin: 0 auto;
           padding: 2rem 1rem;
         }
@@ -603,7 +717,6 @@ export default function MemoPage() {
           flex-direction: column;
         }
 
-        /* PDF export mode - applied to individual pages during canvas render */
         .pdf-export-page {
           width: 8.5in !important;
           height: 11in !important;
@@ -710,7 +823,6 @@ export default function MemoPage() {
           color: #64748b;
         }
 
-        /* Content Area */
         .pdf-content {
           flex: 1;
         }
@@ -756,207 +868,12 @@ export default function MemoPage() {
           color: #4b5563;
         }
 
-        .pdf-list {
-          list-style: none;
-          padding: 0;
-          margin: 0;
-        }
-
-        .pdf-list li {
-          position: relative;
-          padding-left: 1.5rem;
-          margin-bottom: 0.75rem;
-          font-size: 0.9375rem;
-          line-height: 1.6;
-          color: #374151;
-        }
-
-        .pdf-list li::before {
-          content: "";
-          position: absolute;
-          left: 0;
-          top: 0.6em;
-          width: 0.5rem;
-          height: 0.5rem;
-          background: #1e293b;
-          border-radius: 50%;
-        }
-
-        .pdf-prose {
-          space-y: 1rem;
-        }
-
-        /* Two Column Layout */
-        .pdf-two-column {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 1.5rem;
-          margin-top: 1.5rem;
-        }
-
-        .pdf-column {
-          padding: 1.25rem;
-          border-radius: 8px;
-          border: 1px solid;
-        }
-
-        .pdf-column-amber {
-          background: #fffbeb;
-          border-color: #fcd34d;
-        }
-
-        .pdf-column-green {
-          background: #f0fdf4;
-          border-color: #86efac;
-        }
-
-        .pdf-column-header {
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          margin-bottom: 0.75rem;
-        }
-
-        .pdf-column-header h4 {
-          font-size: 0.875rem;
-          font-weight: 600;
-          color: #1e293b;
-        }
-
-        .pdf-column-amber .pdf-icon-small {
-          color: #d97706;
-        }
-
-        .pdf-column-green .pdf-icon-small {
-          color: #16a34a;
-        }
-
-        /* Buyer Grid */
-        .pdf-buyer-grid {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-        }
-
-        .pdf-buyer-card {
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          padding: 1.25rem;
-          background: #fafafa;
-        }
-
-        .pdf-buyer-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          margin-bottom: 1rem;
-        }
-
-        .pdf-buyer-name {
-          font-size: 1.0625rem;
-          font-weight: 600;
-          color: #1e293b;
-        }
-
-        .pdf-fit-badge {
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          padding: 0.375rem 0.75rem;
-          border-radius: 9999px;
-          font-size: 0.75rem;
-          font-weight: 600;
-          border: 1px solid;
-        }
-
-        .pdf-fit-score {
-          font-size: 1rem;
-          font-weight: 700;
-        }
-
-        .pdf-strengths-label {
-          font-size: 0.75rem;
-          font-weight: 600;
-          color: #64748b;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          margin-bottom: 0.5rem;
-        }
-
-        .pdf-strengths-list {
-          list-style: none;
-          padding: 0;
-          margin: 0;
-        }
-
-        .pdf-strengths-list li {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.5rem;
-          font-size: 0.875rem;
-          color: #374151;
-          margin-bottom: 0.5rem;
-        }
-
         .pdf-bullet-icon {
           width: 0.875rem;
           height: 0.875rem;
           color: #9ca3af;
           flex-shrink: 0;
           margin-top: 0.125rem;
-        }
-
-        /* Bottom Line Section */
-        .pdf-bottom-line {
-          display: flex;
-          flex-direction: column;
-          gap: 1.25rem;
-        }
-
-        .pdf-insight-card {
-          padding: 1.25rem;
-          background: #f8fafc;
-          border-left: 4px solid #1e293b;
-          border-radius: 0 8px 8px 0;
-        }
-
-        .pdf-insight-header {
-          font-size: 0.875rem;
-          font-weight: 700;
-          color: #1e293b;
-          text-transform: uppercase;
-          letter-spacing: 0.02em;
-          margin-bottom: 0.5rem;
-        }
-
-        .pdf-insight-text {
-          font-size: 0.9375rem;
-          line-height: 1.6;
-          color: #374151;
-        }
-
-        /* Conclusion Callout */
-        .pdf-conclusion-callout {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.75rem;
-          padding: 1.25rem 1.5rem;
-          background: #f1f5f9;
-          border-radius: 8px;
-          margin-top: 2rem;
-        }
-
-        .pdf-conclusion-callout .pdf-conclusion-icon {
-          color: #64748b;
-          flex-shrink: 0;
-          margin-top: 0.125rem;
-        }
-
-        .pdf-conclusion-callout p {
-          font-size: 0.875rem;
-          color: #64748b;
-          line-height: 1.6;
-          margin: 0;
         }
 
         /* Page Footer */
@@ -976,6 +893,276 @@ export default function MemoPage() {
           color: #64748b;
         }
 
+        /* ============================================ */
+        /* DECISION MEMO STYLES */
+        /* ============================================ */
+
+        /* Comparison Table */
+        .dm-table-wrapper {
+          overflow-x: auto;
+          margin-top: 0.5rem;
+        }
+
+        .dm-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 0.8125rem;
+        }
+
+        .dm-table th {
+          text-align: left;
+          padding: 0.625rem 0.75rem;
+          background: #f8fafc;
+          border-bottom: 2px solid #e2e8f0;
+          font-weight: 600;
+          color: #475569;
+          font-size: 0.75rem;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
+        }
+
+        .dm-table td {
+          padding: 0.625rem 0.75rem;
+          border-bottom: 1px solid #f1f5f9;
+          color: #374151;
+          vertical-align: top;
+          line-height: 1.5;
+        }
+
+        .dm-table-name {
+          font-weight: 600;
+          color: #1e293b;
+          white-space: nowrap;
+        }
+
+        .dm-table-highlight {
+          font-weight: 600;
+          color: #2563eb;
+        }
+
+        .dm-fit-pill {
+          display: inline-block;
+          padding: 0.125rem 0.5rem;
+          border-radius: 9999px;
+          font-size: 0.75rem;
+          font-weight: 700;
+          border: 1px solid;
+        }
+
+        .dm-matrix-table td:first-child {
+          font-weight: 600;
+          color: #1e293b;
+        }
+
+        /* Tradeoff Section */
+        .dm-tradeoff-section {
+          margin-bottom: 1.5rem;
+          padding-bottom: 1.5rem;
+          border-bottom: 1px solid #f1f5f9;
+        }
+
+        .dm-tradeoff-section:last-of-type {
+          border-bottom: none;
+        }
+
+        .dm-tradeoff-header {
+          margin-bottom: 0.75rem;
+        }
+
+        .dm-tradeoff-label {
+          font-size: 0.6875rem;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 0.08em;
+          color: #94a3b8;
+        }
+
+        .dm-tradeoff-name {
+          font-size: 1.0625rem;
+          font-weight: 700;
+          color: #1e293b;
+          margin-top: 0.125rem;
+        }
+
+        .dm-tradeoff-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 0.75rem;
+        }
+
+        .dm-tradeoff-item {
+          padding: 0.75rem;
+          background: #f8fafc;
+          border-radius: 6px;
+          border: 1px solid #e2e8f0;
+        }
+
+        .dm-tradeoff-give-up {
+          grid-column: span 2;
+          background: #fef2f2;
+          border-color: #fecaca;
+        }
+
+        .dm-tradeoff-item-header {
+          display: flex;
+          align-items: center;
+          gap: 0.375rem;
+          font-size: 0.75rem;
+          font-weight: 600;
+          color: #475569;
+          margin-bottom: 0.375rem;
+          text-transform: uppercase;
+          letter-spacing: 0.03em;
+        }
+
+        /* Closing Summary */
+        .dm-closing-summary {
+          padding: 1rem 1.25rem;
+          background: #f8fafc;
+          border-left: 4px solid #1e293b;
+          border-radius: 0 8px 8px 0;
+          margin-top: 1rem;
+        }
+
+        .dm-closing-summary .pdf-text {
+          margin-bottom: 0;
+        }
+
+        /* Tensions */
+        .dm-tensions-list {
+          display: flex;
+          flex-direction: column;
+          gap: 0.75rem;
+        }
+
+        .dm-tension-item {
+          display: flex;
+          gap: 0.75rem;
+          padding: 0.75rem;
+          background: #fafafa;
+          border: 1px solid #e5e7eb;
+          border-radius: 8px;
+        }
+
+        .dm-tension-bullet {
+          flex-shrink: 0;
+          width: 1.5rem;
+          height: 1.5rem;
+          border-radius: 50%;
+          background: #f1f5f9;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 0.6875rem;
+          font-weight: 700;
+          color: #475569;
+        }
+
+        .dm-tension-statement {
+          font-size: 0.875rem;
+          font-weight: 600;
+          color: #1e293b;
+          margin-bottom: 0.25rem;
+        }
+
+        .dm-tension-affects {
+          font-weight: 400;
+          color: #64748b;
+          font-size: 0.8125rem;
+        }
+
+        /* Recommendation */
+        .dm-recommendation {
+          padding: 1.25rem 1.5rem;
+          background: #f0fdf4;
+          border: 2px solid #86efac;
+          border-radius: 8px;
+          margin-bottom: 1.5rem;
+        }
+
+        .dm-recommendation-header {
+          display: flex;
+          align-items: center;
+          gap: 0.5rem;
+          margin-bottom: 0.75rem;
+          color: #16a34a;
+        }
+
+        .dm-recommendation-header h3 {
+          font-size: 1rem;
+          font-weight: 700;
+          color: #166534;
+        }
+
+        .dm-recommendation .pdf-text {
+          margin-bottom: 0;
+        }
+
+        /* Next Steps */
+        .dm-next-steps {
+          margin-bottom: 1.5rem;
+        }
+
+        .dm-next-steps h4 {
+          font-size: 0.875rem;
+          font-weight: 600;
+          color: #475569;
+          margin-bottom: 0.5rem;
+        }
+
+        .dm-next-steps ul {
+          list-style: none;
+          padding: 0;
+          margin: 0;
+        }
+
+        .dm-next-steps li {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.5rem;
+          font-size: 0.875rem;
+          color: #374151;
+          margin-bottom: 0.375rem;
+        }
+
+        /* CTA */
+        .dm-cta {
+          display: flex;
+          align-items: flex-start;
+          gap: 0.75rem;
+          padding: 1.25rem 1.5rem;
+          background: #f8fafc;
+          border: 2px solid #e2e8f0;
+          border-radius: 8px;
+        }
+
+        .dm-cta-icon {
+          width: 1.25rem;
+          height: 1.25rem;
+          color: #64748b;
+          flex-shrink: 0;
+          margin-top: 0.125rem;
+        }
+
+        .dm-cta-title {
+          font-size: 0.9375rem;
+          font-weight: 600;
+          color: #1e293b;
+          margin-bottom: 0.25rem;
+        }
+
+        .dm-cta-text {
+          font-size: 0.875rem;
+          color: #64748b;
+          line-height: 1.6;
+          margin: 0;
+        }
+
+        .dm-cta-link {
+          color: #2563eb;
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
 
         /* ============================================ */
         /* PRINT STYLES */
@@ -1019,10 +1206,10 @@ export default function MemoPage() {
             print-color-adjust: exact !important;
           }
 
-          .pdf-buyer-card,
-          .pdf-section,
-          .pdf-two-column,
-          .pdf-insight-card {
+          .dm-tradeoff-section,
+          .dm-table,
+          .dm-tension-item,
+          .dm-recommendation {
             page-break-inside: avoid;
           }
 
@@ -1033,7 +1220,7 @@ export default function MemoPage() {
         }
 
         /* ============================================ */
-        /* RESPONSIVE - Web view adjustments */
+        /* RESPONSIVE */
         /* ============================================ */
 
         @media (max-width: 768px) {
@@ -1046,18 +1233,21 @@ export default function MemoPage() {
             font-size: 2.5rem;
           }
 
-          .pdf-cover-footer {
-            margin: 0 -1.5rem -1.5rem -1.5rem;
-            padding: 1.5rem;
-          }
-
-          .pdf-two-column {
+          .dm-tradeoff-grid {
             grid-template-columns: 1fr;
           }
 
-          .pdf-buyer-header {
-            flex-direction: column;
-            gap: 0.75rem;
+          .dm-tradeoff-give-up {
+            grid-column: span 1;
+          }
+
+          .dm-table {
+            font-size: 0.75rem;
+          }
+
+          .dm-table th,
+          .dm-table td {
+            padding: 0.5rem;
           }
         }
       `}</style>

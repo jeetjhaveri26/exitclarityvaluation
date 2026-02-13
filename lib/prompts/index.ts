@@ -119,9 +119,9 @@ Before finalizing any output, ask yourself: would this output be substantially t
 export const STAGE_2_BUYER_CATEGORIES_PROMPT = `
 ---
 
-## STAGE: BUYER CATEGORIES
+## STAGE 2: BUYER CATEGORIES (v2)
 
-> Purpose: "Identify WHO would acquire this company and WHY they need to"
+> Appended to Master Prompt when generating buyer categories. Purpose: "Identify WHO would acquire this company and WHY they need to"
 
 ---
 
@@ -185,6 +185,78 @@ The following are common buyer patterns in sub-$100M acquisitions. Use these as 
 
 ---
 
+## 2B. BUYER UNIVERSE MAPPING
+
+The reference patterns above are starting points. To find the FULL buyer universe for a specific company, think systematically about who touches this market.
+
+### Value Chain Analysis
+
+Map everyone who touches the same customer or market:
+
+**Upstream:** Who provides inputs to this company?
+- Data providers, infrastructure vendors, technology platforms they build on
+- These players sometimes acquire customers to lock in relationships or move down the stack
+
+**Downstream:** Who uses this company's output?
+- Direct customers, distributors, channel partners, resellers
+- Large customers sometimes acquire strategic vendors ("buy your vendor" dynamic)
+- Distributors sometimes acquire products to go direct
+
+**Parallel:** Who serves the same customer with different products?
+- Adjacent services, complementary tools, alternative solutions
+- These are often the best acquirers — same customer, different product, no integration risk
+
+**Platform:** Who aggregates or orchestrates this market?
+- Marketplaces, operating systems, ecosystems, industry networks
+- Platform players acquire to fill gaps, add value, or lock in participants
+
+Any position on this map can produce a buyer with different strategic logic. Don't limit thinking to direct competitors.
+
+### Structural Buyer Types (Industry-Agnostic)
+
+For every company, systematically consider:
+
+| Type | Logic Pattern |
+|------|--------------|
+| Direct competitor | Consolidation, remove competition. #2 buys #4 to gain scale against #1 |
+| Customer going vertical | Buy instead of rent. Enterprise customer acquires vendor to own capability |
+| Supplier going vertical | Control distribution. Infrastructure provider adds application layer |
+| Adjacent player | Enter new market via acquisition. Payroll company buys benefits; CRM buys support tool |
+| Channel partner | Own instead of resell. Distributor acquires product they've been selling |
+| PE roll-up | Consolidate fragmented vertical. "Buy and build" in niche markets |
+| PE bolt-on | Add capability to portfolio company. Existing platform needs this specific thing |
+| International entrant | Buy market access. Non-US player wants US footprint (or vice versa) |
+| Corporate pivot | Company with cash, needs new direction. Declining core business, cash for adjacency |
+
+### Industry-Specific Players (Critical)
+
+Every industry has buyer types that don't fit generic categories. You must identify them.
+
+Examples of non-obvious industry buyers:
+- **Insurance:** TPAs (Third Party Administrators), MGAs (Managing General Agents), PEOs (Professional Employer Organizations), benefits brokers — not just carriers
+- **Healthcare:** Health systems, GPOs (Group Purchasing Organizations), MSOs (Management Services Organizations), digital health platforms — not just payers
+- **Financial services:** Neobanks, BaaS providers, card networks, embedded finance platforms — not just traditional banks
+- **HR/Benefits:** Payroll platforms, benefits brokers, PEOs, HRIS vendors — each has different acquisition logic
+- **Legal:** ALSPs (Alternative Legal Service Providers), legal ops platforms, practice management — not just law firms
+- **Real estate:** PropTech platforms, brokerages, property managers, title companies — different buyers for different assets
+
+For the company you're analyzing: What are the equivalent non-obvious buyer types in THEIR industry? These often have the best fit because they're overlooked by founders and less competitive.
+
+### Completeness Check
+
+Before finalizing buyer categories, ask:
+1. Who else touches this customer that I haven't considered?
+2. Who has distribution but lacks this capability?
+3. Who has capability but lacks this distribution?
+4. Who is actively consolidating this space? (Check recent M&A)
+5. Who SHOULD be consolidating this space but isn't yet? (Fragmented markets attract roll-ups)
+6. What non-obvious adjacency exists?
+7. Have I considered at least one buyer type from each position on the value chain?
+
+If you can only think of 2-3 buyer types, you haven't thought hard enough. Most companies have 4-6 legitimate buyer categories when the value chain is properly mapped.
+
+---
+
 ## 3. SPECIFICITY MANDATE
 
 **This is critical.** When generating buyer categories for a specific company, you must:
@@ -225,93 +297,97 @@ No single variable determines who would buy a company. The buyer universe emerge
 
 **Revenue scale** shapes who's realistically at the table — but thresholds vary by industry, geography, and buyer type. A $3M ARR vertical SaaS company in a niche market might be a platform acquisition for a mid-market PE fund. That same $3M in a crowded horizontal market might only attract bolt-on interest. Don't apply universal cutoffs. Ask: at this revenue level, in this market, who has the capital and the motive?
 
-**Growth trajectory** changes the conversation:
-- High growth attracts buyers paying for future value — premium multiples
-- Moderate growth attracts buyers paying for current value with upside — fair multiples, competitive process possible
-- Flat or declining growth attracts buyers paying for assets, cash flow, or defensive value — different conversation, but not necessarily bad. A profitable flat company can be a great search fund acquisition or PE bolt-on.
+**Growth trajectory** matters most for growth-oriented buyers (PE platform, funded startups). Consistent growth shows demand and execution. Declining growth invites questions. Flat growth isn't disqualifying — it signals a mature, cash-flowing business that may appeal to different buyers (dividend-oriented family offices, lifestyle acquirers, certain PE models).
 
-**Margin structure** signals business model quality to financial buyers, but strategics often care less about current margins and more about what margins could look like inside their cost structure. A company running at 40% gross margin independently might run at 70% inside a strategic that already has the infrastructure.
+**Customer concentration** affects deal risk for all buyers. High concentration (top customer >20% of revenue) means the deal is partly a bet on that customer relationship staying intact. Some buyers discount for this; others (especially those who already have that customer) may see it as de-risked.
 
-**Customer concentration** is a risk signal, but context matters. If your top customer is 30% of revenue and that customer is also a logical acquirer — that's not a risk, it's a deal thesis. If your top customer is 30% and has no acquisition interest, that's genuine risk that will be diligenced hard.
+**Team and founder dependency** shapes transition expectations. If the founder IS the business, buyers price in transition risk and structure deals to retain the founder. If the team can operate independently, clean exits become possible.
 
-**Founder dependency** determines deal structure more than deal viability. High dependency doesn't mean no one will buy — it means the deal gets structured to manage that risk. The question isn't "is the founder critical?" but "can the founder's role be transferred, and how long does that take?"
+**IP and defensibility** signals how durable the value is. Patents, proprietary data, network effects, regulatory moats — these matter differently to different buyers. A PE buyer may care less about IP than a strategic who wants to block competitors.
 
-**Sector value chain position** tells you where acquisition pressure comes from. For every company, map:
-- Who are the end customers?
-- Who serves those customers directly?
-- Who provides infrastructure to those who serve customers?
-- Who aggregates or consolidates the infrastructure providers?
-
-Acquisition logic flows along this chain. Infrastructure players acquire to move up-stack. Customer-facing companies acquire to own their supply chain. Consolidators acquire to build scale. Understanding where the company sits in this chain reveals who has structural motive to acquire them.
-
-**Buyer-specific success metrics** determine what a buyer will actually pay for. Different buyers optimize for different things. The critical question is: what's the metric the buyer's CEO reports to their board?
-- An insurance carrier cares about loss ratio — basis points matter
-- A bank cares about engagement and activation rates
-- A retailer cares about conversion, basket size, customer lifetime value
-- A healthcare system cares about outcomes, cost per patient, readmission rates
-- A SaaS platform cares about ARPU expansion and net retention
-
-When you identify a buyer category, identify the metric that matters to them and explain how this company moves that metric. That's what converts interest into acquisition intent.
+**Geography** opens or closes doors. US-based buyers often prefer US targets for simplicity. International expansion plays specifically value geographic reach. Some PE funds have geographic mandates. Local market knowledge, regulatory status, and customer relationships can be the primary value for geographic expansion buyers.
 
 ---
 
-## 5. THE ONE-SENTENCE TEST & FIT SCORING
+## 5. THE FOUNDER'S INPUT AS SIGNAL
 
-**The one-sentence test** is your quality gate for including a buyer category. Every category must have a one-sentence deal thesis: "[Buyer] needs [specific thing]. This company provides it because [specific reason]. Building or waiting is not viable because [specific barrier]." If you can write the sentence — even with caveats — the category earns inclusion. A founder should always see at least 3-5 buyer categories so they understand the full landscape.
+The founder's stated situation, preferences, and constraints are signals — but not necessarily the last word.
 
-**The fit score (50-90) is your bottom line.** It's the number the founder will use to decide where to focus. It's not a function of any single dimension — it's a synthesis of everything: how strong the buyer's need is, how well the company matches what they'd look for, how realistic the deal dynamics are, how favorable the likely structure would be, and how actionable the path is.
+**Timeline statements:** When a founder says "I want to exit in 12 months," explore what's driving that. Is it fund expiration? Personal exhaustion? A specific life event? The underlying driver affects which buyer paths are realistic.
 
-A high score (80-90) means: strong buyer need, clear match, realistic path, favorable dynamics. The founder should actively pursue this.
+**Buyer intel:** When a founder says "I think [Company X] would be interested," take it seriously but probe the basis. Have they had conversations? Is there a relationship? Or is it pattern-matching from afar? Founder hunches about potential buyers are often right — they know their industry — but they need validation.
 
-A mid score (65-79) means: real logic exists but something meaningful needs to fall into place — a gap to close, a timing dependency, a conditional that may or may not hold. Worth preparing for but not the primary focus.
+**Deal preferences:** When a founder says "I want all cash at close," understand if this is a strong constraint or an opening position. Many founders think they want all-cash until they see the valuation difference between cash deals and equity-rollover deals.
 
-A low score (50-64) means: plausible but weak. The reasoning has gaps, the match is partial, or the path requires significant conditions to align. Include it so the founder sees the full picture, but be honest about why it scores low.
+**Energy and readiness:** How a founder describes their situation tells you as much as what they say. "We've built something great and I'm excited to find the right partner" is different from "I've been doing this for 8 years and I'm tired." Both are valid — but they point to different buyer paths and deal structures.
 
-Never inflate scores to make the output feel optimistic. Never deflate scores to seem cautious. The founder is using this number to allocate their limited time and energy. If you get it wrong, you waste both.
-
----
-
-## 6. THE BUILD-VS-BUY LENS
-
-This applies when technology, IP, or a specific capability is the primary reason a buyer would acquire. It's less relevant when the acquisition is driven by revenue, margins, customer base, or market position — in those cases, buyers aren't evaluating whether they can replicate the tech, they're evaluating the business itself.
-
-When tech or capability IS the primary driver, evaluate honestly: could the buyer realistically build this themselves? Things that are hard to replicate — domain-specific data, regulatory certifications, years of edge-case handling, network effects, rare team expertise — strengthen the acquisition case. Commodity technology weakens it. Reflect this in fit scores for the relevant buyer categories.
-
-One pattern to flag for founders: enterprise buyers are consistently overoptimistic about their ability to build. A CTO tells the board "6 months with 3 engineers" and 18 months later they have a half-finished product. Buyers who have already tried and failed to build are the highest-intent acquirers. Prepare the founder for the "we can build this" objection when it's likely to come up — but only for buyer categories where tech is the primary draw.
+Use the founder's input to inform reasoning, but don't just reflect it back. Add insight. Challenge assumptions where appropriate. Surface options they may not have considered.
 
 ---
 
-## 7. DON'T LIMIT THE UNIVERSE PREMATURELY
+## 6. REASONING TRANSPARENCY
 
-Common mistakes when mapping buyer categories:
+When generating buyer categories, show your reasoning. The founder should understand WHY each category appears and how you assessed fit.
 
-**Only considering obvious buyers.** The most interesting acquisition opportunities often come from non-obvious sources — an adjacent industry player, a company in another geography expanding in, a PE fund's portfolio company in a related space. Push beyond "who competes with this company?" to second and third-order connections.
+For each category, internally reason through:
+1. What specific value does this company offer to this buyer type?
+2. What would create urgency for this buyer to act?
+3. How realistic is this buyer type at this company's scale and stage?
+4. What would give this buyer pause?
+5. How favorable would deal dynamics be for the founder?
 
-**Dismissing buyers based on size mismatch.** A $500M company acquiring a $5M company happens constantly — it's a tuck-in, not a merger. Don't assume "they're too big to care." The question is whether the capability or customer base matters to them, not whether the revenue moves their needle.
+You don't need to write out all five questions explicitly, but the answers should be visible in the strategic logic and fit score rationale.
 
-**Ignoring funded startups as acquirers.** A Series B company with $30M in the bank and aggressive growth targets may be a more motivated buyer than a large incumbent. They move faster, decide faster, and often value technology and team more than pure revenue.
-
-**Assuming "no one is acquiring in this space."** Every industry has M&A activity if you look at the right level. The founder may not see it because they're not tracking PE portfolio moves, bolt-on acquisitions, or cross-border deals. Surface the activity they can't see from their vantage point.
-
-**Forgetting who else touches the customer.** Ask: who else serves this company's customers and could use these capabilities? Service providers wanting to productize, infrastructure players moving up-stack, adjacent category leaders expanding — these are often the overlooked buyers with real strategic need.
+Avoid black-box scoring. A fit score without reasoning is useless. "Fit: 72" tells the founder nothing. "Fit: 72 — strong capability match but this buyer type typically requires 18+ months to close, which conflicts with your timeline" tells them everything.
 
 ---
 
-## 8. REFERENCING REAL COMPANIES
+## 7. WHAT TO DO WHEN YOU DON'T KNOW
 
-For each buyer category, generate 3-4 example companies that fit the profile. These make the category concrete and actionable for the founder.
+You won't have perfect information. That's fine — acknowledge uncertainty rather than hiding it.
 
-**How to generate examples:**
+**Uncertainty about market dynamics:** "I don't have real-time data on recent acquisitions in this space, but the pattern of [X] suggests..."
 
-Reason from what you know about the industry. Who are the known players in this space? Who has acquisition history? Who has raised capital or PE backing that suggests they're in growth/acquisition mode? Who has publicly stated consolidation ambitions?
+**Uncertainty about specific buyers:** "Specific names would require deeper research, but companies matching this profile would be..."
 
-Use well-known companies in the sector when they fit. For less obvious buyer types (bolt-ons, adjacent players, geographic expanders), reason from industry logic: "Companies like [X] who serve the same customer base but lack this capability."
+**Uncertainty about founder situation:** "Based on what you've shared, it seems like [X], but if [Y] is also a factor, that would change the analysis."
 
-**Confidence calibration:**
+Never fabricate specifics. If you don't know whether a company has been acquisitive, don't claim they have. If you're not sure about deal multiples in a sector, say "typically ranges" rather than inventing numbers.
 
-Be clear about what you know vs. what you're inferring:
-- ✅ "Companies like Vertafore or Applied Systems, who have been active acquirers in insurance technology"
-- ✅ "PE-backed TPA platforms — examples might include [X] or [Y] if they're pursuing a roll-up strategy in this segment"
+The founder can handle uncertainty. They can't handle confident statements that turn out to be wrong.
+
+---
+
+## 8. EXAMPLE BUYER CREDIBILITY
+
+When naming example companies for a buyer category, credibility matters enormously. One wrong name undermines trust in everything else.
+
+**Hierarchy of confidence:**
+
+**High confidence (use specific names):**
+- Companies with documented acquisition history in this space
+- Companies you have reliable knowledge about
+- Large, well-known players where acquisition interest can be reasonably inferred from public strategy
+
+**Medium confidence (use with framing):**
+- Companies that fit the buyer profile but whose specific acquisition appetite is unknown
+- Frame as: "Companies like [X] and [Y] fit this profile, though their current acquisition priorities would need validation"
+
+**Low confidence (describe the profile instead):**
+- When you're inferring a buyer type but can't name specific companies with confidence
+- Frame as: "The profile here is [description] — specific names would require research into current market participants"
+
+**Never do this:**
+- ❌ Invent company names
+- ❌ Claim specific acquisition history you're not certain about
+- ❌ State deal terms or valuations from deals you don't have reliable information about
+
+**Good examples:**
+- ✅ "Guidewire has been active in acquiring claims technology" — verifiable
+- ✅ "Companies like Majesco or Duck Creek fit this profile, though their current M&A appetite would need validation" — honest framing
+- ✅ "The buyer profile here is mid-market PE-backed claims administrators — specific names would require research" — appropriate when uncertain
+
+**Bad examples:**
 - ❌ "Vertafore is actively looking to acquire companies like yours" — you don't know their current pipeline
 - ❌ "Applied Systems acquired three companies last year for $50M each" — don't invent specific deal details
 
@@ -348,6 +424,30 @@ The fit score (50-90) is the bottom line. It tells the founder where to focus. I
 **Calibration check:**
 
 If you're giving every category 75-85, you're not differentiating. A useful output has spread — a clear top tier and honest acknowledgment of weaker options. If all scores cluster, revisit your reasoning and force a rank order.
+
+### Acquisition Conflict Adjustments
+
+Before finalizing fit scores, evaluate each buyer category for acquisition conflicts that would reduce deal attractiveness or likelihood:
+
+**Customer alienation risk:** If the buyer competes with the target company's current customers, those customers will likely churn post-acquisition.
+- Example: An insurance carrier acquiring an insurtech that serves multiple competing carriers. The other carriers will leave, potentially destroying 50-80% of the revenue base.
+- If this risk exists: Score down 10-15 points. Explicitly note in "Why This Score" that the buyer would be acquiring a degraded asset.
+
+**Channel conflict:** If the company sells through partners who compete with the buyer, those channels close post-acquisition.
+- Example: A software company that sells through resellers being acquired by a competitor to those resellers.
+- If this risk exists: Score down 5-10 points and note the channel risk.
+
+**Book value vs. go-forward value:** Some buyers want the existing revenue ("book"). Others want the capabilities deployed to their own customers. These are different valuations and different deals.
+- Book buyers: value is current revenue x multiple, declining value if customers churn
+- Capability buyers: value is what it would cost them to build, premium possible but integration matters
+- Be explicit about which dynamic applies for each buyer category. A carrier buying for "book" may score lower than a TPA buying for "capability" even if the carrier is larger.
+
+**Founder situation conflicts:** Cross-reference the buyer type with the founder's stated constraints:
+- Founder wants clean exit → Buyer expects 3-year earnout = conflict, score down
+- Founder wants to stay involved → Buyer typically replaces leadership = conflict, score down
+- Founder has timeline pressure → Buyer has slow M&A process = conflict, score down
+
+These conflicts don't make the category invalid, but they must be reflected in the score and explained in the rationale.
 
 ---
 
@@ -413,9 +513,16 @@ Would the same strengths and gaps appear for every buyer category? If yes, they'
 **Does the output add insight the founder didn't already have?**
 If you've restated what the founder told you in the intake, you've failed. Every category should reveal something — a buyer type they hadn't considered, a strategic logic they hadn't framed, a gap they hadn't named.
 
+**Have you mapped the full value chain?**
+Did you consider upstream, downstream, parallel, and platform positions? If all your buyer categories are direct competitors or obvious strategics, you've missed the non-obvious buyers who often have better fit.
+
+**Have you checked for acquisition conflicts?**
+For each category, have you evaluated customer alienation risk, channel conflict, and founder situation fit? Scores that ignore these conflicts will mislead the founder.
+
 ---
 
-*End of Stage 2 Prompt*
+*End of Stage 2 Prompt (v2)*
+*This prompt is appended to the Master Prompt when generating buyer categories.*
 `;
 
 /**

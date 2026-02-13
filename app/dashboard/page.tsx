@@ -96,7 +96,7 @@ export default async function Dashboard() {
     switch (step) {
       case "intake": return "Complete Intake";
       case "universe": return "Explore Buyer Universe";
-      case "complete": return "View Memo";
+      case "complete": return "View Decision Memo";
       default: return "Start";
     }
   };
@@ -145,7 +145,7 @@ export default async function Dashboard() {
                   {[
                     { step: "intake", label: "Intake" },
                     { step: "universe", label: "Buyers" },
-                    { step: "complete", label: "Memo" },
+                    { step: "complete", label: "Decision Memo" },
                   ].map(({ step, label }, i) => {
                     const isActive = company.currentStep === step;
                     const isComplete = stepProgress > i + 1;
@@ -185,7 +185,7 @@ export default async function Dashboard() {
               <div className="text-sm text-muted-foreground">
                 {company.currentStep === "intake" && "Tell us about your company and situation"}
                 {company.currentStep === "universe" && "Explore buyer categories and fit analysis"}
-                {company.currentStep === "complete" && "Review your complete M&A narrative memo"}
+                {company.currentStep === "complete" && "Review your exit path Decision Memo"}
               </div>
               <Link href={getStepUrl(company.currentStep)} className="w-full sm:w-auto">
                 <Button size="lg" className="w-full sm:w-auto">
@@ -207,13 +207,21 @@ export default async function Dashboard() {
                     <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Edit Intake</Button>
                   </Link>
                   {stepProgress >= 2 && (
-                    <Link href="/universe" className="w-full sm:w-auto">
-                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Buyer Universe</Button>
-                    </Link>
+                    <>
+                      <Link href="/universe" className="w-full sm:w-auto">
+                        <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Buyer Categories</Button>
+                      </Link>
+                      <Link href="/prep" className="w-full sm:w-auto">
+                        <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Prep Roadmap</Button>
+                      </Link>
+                      <Link href="/deal-structure" className="w-full sm:w-auto">
+                        <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Deal Structure</Button>
+                      </Link>
+                    </>
                   )}
                   {stepProgress >= 3 && (
                     <Link href="/memo" className="w-full sm:w-auto">
-                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">View Memo</Button>
+                      <Button variant="outline" size="default" className="w-full sm:w-auto sm:h-9 text-sm">Decision Memo</Button>
                     </Link>
                   )}
                 </div>

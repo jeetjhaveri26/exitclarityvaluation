@@ -89,16 +89,23 @@ export async function POST(req: Request) {
       },
     });
 
-    // Clear old buyer categories and memo when reprocessing intake
-    // This ensures fresh AI generation based on new intake data
+    // Clear ALL old generated data when reprocessing intake
+    // This ensures fresh AI generation with zero stale data
     try {
-      await prisma.buyerCategory.deleteMany({
+      // Deep dives cascade from BuyerCategory, but delete explicitly for safety
+      const diveCount = await prisma.categoryDeepDive.deleteMany({
+        where: { category: { companyId: company.id } },
+      });
+      const catCount = await prisma.buyerCategory.deleteMany({
         where: { companyId: company.id },
       });
-      await prisma.memo.deleteMany({
+      const memoCount = await prisma.memo.deleteMany({
         where: { companyId: company.id },
       });
-      console.log("[Intake Process] Cleared old buyer categories and memo for fresh generation");
+      const ratCount = await prisma.acquisitionRationale.deleteMany({
+        where: { companyId: company.id },
+      });
+      console.log(`[Intake Process] Cleared stale data: ${catCount.count} categories, ${diveCount.count} deep dives, ${memoCount.count} memos, ${ratCount.count} rationales`);
     } catch (deleteError) {
       console.warn("[Intake Process] Could not clear old data (may not exist):", deleteError);
       // Continue anyway - this is not critical
@@ -174,9 +181,10 @@ export async function POST(req: Request) {
     console.log("[Intake Process] Buyer categories created successfully");
 
     return NextResponse.json({ success: true });
-  } catch {
+  } catch (error) {
+    console.error("[Intake Process] FATAL ERROR:", error);
     return NextResponse.json(
-      { error: "Failed to process intake" },
+      { error: "Failed to process intake", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }

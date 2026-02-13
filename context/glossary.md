@@ -65,19 +65,21 @@ One of 5 canonical patterns describing why companies get acquired:
 ### Buyer Universe
 The complete map of potential acquirer categories for a specific company. Typically 3-5 categories with fit scores, strengths, gaps, and example buyers.
 
-### Category Deep Dive
-Detailed analysis of a specific buyer category, including:
+### Category Deep Dive (Stage 4A)
+Detailed analysis of a specific buyer category, generated on-demand. Includes:
 - Buyer thesis (why they'd acquire)
-- Deal structure expectations
+- Deal structures (cash/equity split, earnout norms, employment terms)
+- Tensions (ranked conflicts between founder preferences and market reality)
+- Leverage assessment (what you have, what's against, what to build)
+- Example buyers with rationale
+- Mentor advice
 - Preparation roadmap
-- Market intelligence
 
 ### currentStep
 Flow progress tracker stored on Company record:
 - `intake` — Answering questions
-- `rationale` — Reviewing/editing acquisition rationale
-- `universe` — Exploring buyer categories
-- `complete` — Ready for memo
+- `universe` — Exploring buyer categories and sub-screens
+- `complete` — Decision Memo generated
 
 ### Founder Context
 Personal situation information that affects deal dynamics:
@@ -89,11 +91,15 @@ Personal situation information that affects deal dynamics:
 ### Intake
 The 6 long-form questions that capture a founder's business reality. All subsequent analysis flows from these responses.
 
-### Memo
-The final deliverable: a board-ready document containing:
-- Acquisition narrative
-- Buyer map (categories + fit scores)
-- 6-month guidance (what to optimize)
+### Decision Memo (Stage 4B)
+The final deliverable: a board-ready comparison document. User selects 2-3 buyer categories to compare. Contains:
+- Executive summary
+- Comparison table (category, fit, structure, timeline, strength, risk)
+- Per-category tradeoff analysis (fit & likelihood, speed & structure, what you give up)
+- Tradeoff matrix ("if you prioritize X, choose Y")
+- Key tensions to resolve
+- Recommendation with rationale
+- Next steps
 
 ### Prep Roadmap
 Actionable preparation steps for a specific buyer category. Each action includes:
@@ -106,6 +112,35 @@ A specific condition that strengthens a buyer archetype match. Each archetype ha
 
 ### Rationale
 The "why would anyone buy you?" narrative generated from intake responses. Serves as the foundation for all subsequent buyer analysis.
+
+### Tension
+A conflict between what the founder wants and what the market/buyer expects. Each tension has:
+- Statement (what the conflict is)
+- Why it matters (impact on deal)
+- Options (possible resolutions)
+- Rank (priority order)
+- Severity (high/medium/low)
+
+### Leverage
+The founder's negotiating position relative to a buyer category:
+- **Have**: Leverage points the founder already holds (e.g., multiple interested buyers)
+- **Against**: Factors working against the founder (e.g., single revenue dependency)
+- **Can Build**: Leverage that can be developed before negotiations (e.g., new strategic partnerships)
+
+### Stage (AI Prompt Stage)
+One of 6 stages in the AI prompt architecture:
+- **Stage 2**: Buyer category identification (from intake data)
+- **Stage 3A**: Preparation roadmap (per-category prep actions)
+- **Stage 3B**: Deal structure coaching (terms, tensions, leverage)
+- **Stage 4A**: Category deep dive (full analysis for single category)
+- **Stage 4B**: Decision Memo (board-ready comparison of 2-3 categories)
+
+### PDF Document Pattern
+The consistent layout used across all deliverable screens. Structure:
+- Dark cover page (company branding, document title)
+- Content pages with sections, cards, and tables
+- Footer on each page
+- Export via html2pdf.js (canvas-based rendering)
 
 ---
 
@@ -125,4 +160,12 @@ Component library built on Radix UI primitives. Components are copied into the p
 
 ---
 
-*Last updated: 2026-01-31*
+### html2pdf.js
+Client-side PDF export library. Renders DOM elements to canvas via html2canvas, then assembles pages into a PDF via jsPDF. Used for all document screen exports.
+
+### MASTER_PROMPT
+The shared AI system prompt that defines the expert M&A strategist persona. Combined with Stage-specific prompts via `buildSystemPrompt()`.
+
+---
+
+*Last updated: 2026-02-11*

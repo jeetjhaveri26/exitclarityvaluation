@@ -1,363 +1,450 @@
-#!/usr/bin/env npx tsx
 /**
- * Integration Test Script for ExitClarity Prompts
+ * SYSTEMATIC PROMPT TEST HARNESS
  *
- * Tests all stages with a sample company profile (DataPulse Analytics):
- *   - Stage 2: Buyer Categories
- *   - Stage 3A: Prep Roadmap
- *   - Stage 3B: Deal Structure
- *   - Stage 4A: Per-Category Deep Dive
- *   - Stage 4B: Decision Memo
+ * Runs all AI prompt stages for test companies and validates output quality.
+ * Uses the same AI service functions as the app (not raw API calls).
  *
- * Run with: npx tsx scripts/test-prompts.ts
+ * Usage:
+ *   npx tsx scripts/test-prompts.ts                  # Test all companies, Stage 2 only
+ *   npx tsx scripts/test-prompts.ts wellx             # Test single company
+ *   npx tsx scripts/test-prompts.ts --all-stages      # Run all stages (slow, ~5min/company)
+ *   npx tsx scripts/test-prompts.ts wellx --all-stages
  */
 
 import * as dotenv from "dotenv";
-import * as path from "path";
-dotenv.config({ path: path.resolve(process.cwd(), ".env") });
+dotenv.config({ path: ".env", override: true });
 
-import Anthropic from "@anthropic-ai/sdk";
+import { TEST_COMPANIES, getTestCompanyKeys, type TestCompany } from "../lib/test-fixtures";
 import {
-  MASTER_PROMPT,
-  buildSystemPrompt,
-  STAGE_2_BUYER_CATEGORIES_PROMPT,
-  STAGE_3A_PREP_PROMPT,
-  STAGE_3B_DEAL_PROMPT,
-  STAGE_4A_VALUE_PROMPT,
-  STAGE_4B_MARKET_PROMPT,
-} from "../lib/prompts";
+  generateBuyerCategoriesWithAI,
+  generatePrepRoadmapWithAI,
+  generateDealStructureCoachingWithAI,
+  generateCoreValueDriversWithAI,
+  generateMarketContextWithAI,
+} from "../lib/ai-service";
 
-// ============================================================================
-// TEST DATA: DataPulse Analytics
-// ============================================================================
+// =============================================================================
+// Validation checks
+// =============================================================================
 
-const testCompany = {
-  name: "DataPulse Analytics",
-  intake: {
-    "company-name": "DataPulse Analytics",
-    "arr-revenue": "4200000",
-    "team-size": "small",
-    "exit-timeline": "near-term",
-    "company-description": `DataPulse Analytics is a B2B SaaS platform that provides real-time customer behavior analytics for e-commerce companies.
-
-Our platform ingests clickstream, transaction, and session data to predict customer churn, identify upsell opportunities, and optimize conversion funnels. We use ML models trained on 500M+ sessions across retail verticals.
-
-Customers: Mid-market e-commerce brands ($10M-$500M GMV). Top customers: Warby Parker ($180K/yr), Allbirds ($150K/yr), Glossier ($120K/yr), Casper ($100K/yr). All expanded scope after initial pilot.
-
-Revenue model: Monthly SaaS ($8-25K/month) + implementation services (15% of revenue). $4.2M ARR, growing 85% YoY. Net revenue retention: 125%.`,
-
-    "financial-profile": `Gross margin: 78%. EBITDA: -8% (investing in engineering). Burn: $60K/month. Runway: 20 months.
-CAC payback: 9 months. LTV:CAC: 7:1.
-Raised $5.5M total (Seed + Bridge), last round 14 months ago at $18M post.
-No debt. Board: 2 angels + founder control. Investors supportive of strategic exit.`,
-
-    "geography-and-market": `HQ in NYC, team of 15 across US (remote-first).
-Revenue: 85% US, 10% UK, 5% Canada.
-TAM: $8B customer analytics market, growing 18% annually.
-We're focused on DTC/e-commerce vertical (underserved by generic tools like Amplitude).
-Competitors: Amplitude (horizontal, enterprise), Mixpanel (product analytics), Heap (session replay).
-None offer our predictive churn models or retail-specific features.
-Top 4 customers = 35% of revenue (reasonable concentration).`,
-
-    "defensibility": `2 patents pending on churn prediction algorithms.
-Proprietary training data: 500M+ e-commerce sessions with conversion outcomes - took 3 years to build.
-Shopify Plus partnership (certified app, preferred placement).
-Average integration depth: 6+ data sources per customer = high switching costs.
-Would take competitor 18+ months and $3M+ to replicate our retail-specific ML models.`,
-
-    "why-exit-now": `4 years in. Energy: 6/10. Love the product but sales cycle lengthening as we move upmarket.
-
-Key constraint: We're competing against well-funded horizontal players (Amplitude has $300M+). Need distribution leverage.
-
-A strategic acquirer with existing e-commerce/retail relationships could accelerate our go-to-market 3-5x.
-Board aligned on exit if >$40M (10x ARR). No inbound yet but expect interest from: Shopify (strategic), Salesforce (Commerce Cloud gap), and PE roll-ups in martech.`,
-  },
-};
-
-// ============================================================================
-// QUALITY CHECKLIST
-// ============================================================================
-
-interface ChecklistItem {
+interface Check {
   name: string;
-  check: (output: string) => boolean;
+  passed: boolean;
+  detail?: string;
 }
 
-const stage2Checklist: ChecklistItem[] = [
-  { name: "Has 3+ buyer categories", check: (o) => (o.match(/## [A-Z]/g) || []).length >= 3 },
-  { name: "Has fit scores (50-90 range)", check: (o) => /fit score[:\s]*\**[5-9][0-9]/i.test(o) },
-  { name: "Names specific companies", check: (o) => /Shopify|Salesforce|Adobe|Oracle|PE|Vista|Thoma/i.test(o) },
-  { name: "References e-commerce/retail vertical", check: (o) => /e-commerce|retail|DTC|shopify/i.test(o) },
-  { name: "Mentions company metrics (ARR, retention)", check: (o) => /ARR|125%|net retention|NRR/i.test(o) },
-  { name: "Has strategic logic for each category", check: (o) => /strategic logic|why.*acquire|buyer.*need/i.test(o) },
-  { name: "Identifies gaps/weaknesses", check: (o) => /gap|weakness|risk|concern|probe/i.test(o) },
-];
+function validateStage2(result: any[]): Check[] {
+  const checks: Check[] = [];
 
-const stage3aChecklist: ChecklistItem[] = [
-  { name: "Has prep items with priorities", check: (o) => /priority[:\s]*\**\s*(high|medium)/i.test(o) },
-  { name: "Has specific targets/benchmarks", check: (o) => /target|benchmark|good|minimum viable/i.test(o) },
-  { name: "Connects to buyer type", check: (o) => /buyer|acquirer|strategic|PE|platform/i.test(o) },
-  { name: "Actionable items (not generic)", check: (o) => /prepare|build|document|demonstrate|improve/i.test(o) },
-  { name: "References company-specific data", check: (o) => /DataPulse|e-commerce|churn|prediction/i.test(o) },
-];
-
-const stage3bChecklist: ChecklistItem[] = [
-  { name: "Has deal structure expectations", check: (o) => /upfront|earnout|cash|equity|rollover/i.test(o) },
-  { name: "Has percentage ranges", check: (o) => /\d+[-–]\d+%|\d+%/i.test(o) },
-  { name: "Identifies tensions", check: (o) => /tension|conflict|mismatch|trade-?off/i.test(o) },
-  { name: "Has leverage assessment", check: (o) => /leverage|negotiat|position|strength|weakness/i.test(o) },
-  { name: "References founder situation", check: (o) => /founder|energy|timeline|constraint/i.test(o) },
-  { name: "Specific to buyer types", check: (o) => /strategic|PE|financial buyer/i.test(o) },
-];
-
-const stage4aChecklist: ChecklistItem[] = [
-  { name: "Pulls from Stage 2 (category name)", check: (o) => /category|buyer type/i.test(o) },
-  { name: "Has prep roadmap section", check: (o) => /prep|roadmap|preparation/i.test(o) },
-  { name: "Has deal structure section", check: (o) => /deal structure|structure|earnout/i.test(o) },
-  { name: "Has tensions section", check: (o) => /tension|navigate/i.test(o) },
-  { name: "Consistent scores (doesn't re-score)", check: (o) => true }, // Would need stage 2 output to verify
-];
-
-const stage4bChecklist: ChecklistItem[] = [
-  { name: "Compares multiple categories", check: (o) => /category.*category|compare|vs\.|versus/i.test(o) },
-  { name: "Has tradeoff matrix", check: (o) => /tradeoff|trade-off|prioritize|if you/i.test(o) },
-  { name: "Has recommendation", check: (o) => /recommend|suggest|best path|should/i.test(o) },
-  { name: "Board-ready format", check: (o) => /executive|summary|decision/i.test(o) },
-  { name: "References specific categories", check: (o) => /PE|strategic|platform/i.test(o) },
-];
-
-// ============================================================================
-// TEST RUNNER
-// ============================================================================
-
-async function callAPI(systemPrompt: string, userPrompt: string): Promise<string> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    throw new Error("ANTHROPIC_API_KEY not set in environment");
-  }
-
-  const client = new Anthropic({ apiKey });
-
-  console.log("  Calling Claude API...");
-  const startTime = Date.now();
-
-  const response = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 4000,
-    system: systemPrompt,
-    messages: [{ role: "user", content: userPrompt }],
+  // 1. Category count: 3-5
+  checks.push({
+    name: "Category count (3-5)",
+    passed: result.length >= 3 && result.length <= 5,
+    detail: `Got ${result.length}`,
   });
 
-  const duration = ((Date.now() - startTime) / 1000).toFixed(1);
-  console.log(`  Response received in ${duration}s`);
+  // 2. Score spread ≥ 15 points
+  const scores = result.map((c) => c.fitScore);
+  const spread = Math.max(...scores) - Math.min(...scores);
+  checks.push({
+    name: "Score spread ≥ 15 points",
+    passed: spread >= 15,
+    detail: `Spread: ${spread} (${Math.min(...scores)}-${Math.max(...scores)})`,
+  });
 
-  const content = response.content[0];
-  if (content.type === "text") {
-    return content.text;
-  }
-  throw new Error("Unexpected response type");
+  // 3. All scores in 50-90 range
+  const validScores = scores.every((s: number) => s >= 50 && s <= 90);
+  checks.push({
+    name: "Scores in 50-90 range",
+    passed: validScores,
+    detail: `Scores: ${scores.join(", ")}`,
+  });
+
+  // 4. No generic category names
+  const genericNames = ["Strategic Acquirers", "Financial Buyers", "PE Firms", "Technology Companies"];
+  const hasGeneric = result.some((c: any) =>
+    genericNames.some((g) => c.name.toLowerCase().includes(g.toLowerCase()))
+  );
+  checks.push({
+    name: "No generic category names",
+    passed: !hasGeneric,
+    detail: `Names: ${result.map((c: any) => c.name).join(", ")}`,
+  });
+
+  // 5. Each category has ≥ 2 example buyers
+  const allHaveBuyers = result.every((c: any) => c.exampleBuyers && c.exampleBuyers.length >= 2);
+  checks.push({
+    name: "Each category has ≥ 2 example buyers",
+    passed: allHaveBuyers,
+    detail: result.map((c: any) => `${c.name}: ${c.exampleBuyers?.length || 0} buyers`).join("; "),
+  });
+
+  // 6. Each category has strengths and gaps
+  const allHaveStrengthsGaps = result.every(
+    (c: any) => c.strengths && c.strengths.length >= 2 && c.gaps && c.gaps.length >= 1
+  );
+  checks.push({
+    name: "Each category has strengths (≥2) and gaps (≥1)",
+    passed: allHaveStrengthsGaps,
+  });
+
+  // 7. Strategic logic is substantive (>50 chars)
+  const allHaveLogic = result.every((c: any) => c.strategicLogic && c.strategicLogic.length > 50);
+  checks.push({
+    name: "Strategic logic is substantive (>50 chars)",
+    passed: allHaveLogic,
+    detail: result.map((c: any) => `${c.name}: ${c.strategicLogic?.length || 0} chars`).join("; "),
+  });
+
+  // 8. Has archetypeId
+  const allHaveArchetype = result.every((c: any) =>
+    ["distribution-play", "capability-unlock", "merge-to-scale"].includes(c.archetypeId)
+  );
+  checks.push({
+    name: "Valid archetypeId on each category",
+    passed: allHaveArchetype,
+  });
+
+  // 9. Has realisticVsAspirational
+  const allHaveRVA = result.every((c: any) =>
+    ["realistic", "stretch", "aspirational"].includes(c.realisticVsAspirational)
+  );
+  checks.push({
+    name: "Valid realisticVsAspirational on each",
+    passed: allHaveRVA,
+  });
+
+  // 10. No suspicious buyer names (too short or too long)
+  const buyerNames = result.flatMap((c: any) => c.exampleBuyers.map((b: any) => b.name));
+  const suspiciousNames = buyerNames.filter((n: string) => n.length < 3 || n.split(" ").length > 6);
+  checks.push({
+    name: "No suspicious buyer names",
+    passed: suspiciousNames.length === 0,
+    detail: suspiciousNames.length > 0 ? `Suspicious: ${suspiciousNames.join(", ")}` : undefined,
+  });
+
+  return checks;
 }
 
-function runChecklist(output: string, checklist: ChecklistItem[]): { passed: number; failed: string[] } {
-  const failed: string[] = [];
-  let passed = 0;
+function validateStage3A(result: any): Check[] {
+  const checks: Check[] = [];
+  const items = result?.prepRoadmap || [];
 
-  for (const item of checklist) {
-    if (item.check(output)) {
-      passed++;
-    } else {
-      failed.push(item.name);
+  checks.push({
+    name: "Has 4-7 prep items",
+    passed: items.length >= 4 && items.length <= 7,
+    detail: `Got ${items.length}`,
+  });
+
+  const allHaveAction = items.every((i: any) => i.action && i.action.length > 5);
+  checks.push({
+    name: "Each item has action (>5 chars)",
+    passed: allHaveAction,
+  });
+
+  const allHavePriority = items.every((i: any) => ["high", "medium", "low"].includes(i.priority));
+  checks.push({
+    name: "Each item has valid priority",
+    passed: allHavePriority,
+  });
+
+  const hasWhyItMatters = items.some((i: any) => i.whyItMatters && i.whyItMatters.length > 20);
+  checks.push({
+    name: "At least some items have whyItMatters",
+    passed: hasWhyItMatters,
+  });
+
+  return checks;
+}
+
+function validateStage3B(result: any): Check[] {
+  const checks: Check[] = [];
+
+  checks.push({
+    name: "Has likelyStructure",
+    passed: !!result?.likelyStructure,
+  });
+
+  checks.push({
+    name: "Has cashEquitySplit",
+    passed: !!result?.likelyStructure?.cashEquitySplit,
+  });
+
+  checks.push({
+    name: "Has tensionsWithPreferences",
+    passed: Array.isArray(result?.tensionsWithPreferences) && result.tensionsWithPreferences.length > 0,
+    detail: `Got ${result?.tensionsWithPreferences?.length || 0} tensions`,
+  });
+
+  checks.push({
+    name: "Has negotiationLeverage",
+    passed: !!result?.negotiationLeverage,
+  });
+
+  checks.push({
+    name: "Has mentorAdvice (>20 chars)",
+    passed: result?.mentorAdvice && result.mentorAdvice.length > 20,
+  });
+
+  return checks;
+}
+
+function validateStage4A(result: any): Check[] {
+  const checks: Check[] = [];
+  const drivers = result?.coreValueDrivers || [];
+
+  checks.push({
+    name: "Has 3-4 value drivers",
+    passed: drivers.length >= 3 && drivers.length <= 4,
+    detail: `Got ${drivers.length}`,
+  });
+
+  const allHaveAnalysis = drivers.every((d: any) => d.analysis && d.analysis.length > 30);
+  checks.push({
+    name: "Each driver has analysis (>30 chars)",
+    passed: allHaveAnalysis,
+  });
+
+  checks.push({
+    name: "Has synthesizedSummary",
+    passed: !!result?.synthesizedSummary && result.synthesizedSummary.length > 20,
+  });
+
+  return checks;
+}
+
+function validateStage4B(result: any): Check[] {
+  const checks: Check[] = [];
+
+  checks.push({
+    name: "Has marketContext",
+    passed: !!result?.marketContext && result.marketContext.length > 30,
+  });
+
+  checks.push({
+    name: "Has consolidationDrivers",
+    passed: Array.isArray(result?.consolidationDrivers) && result.consolidationDrivers.length > 0,
+  });
+
+  checks.push({
+    name: "Has timingSignal",
+    passed: !!result?.timingSignal && result.timingSignal.length > 10,
+  });
+
+  return checks;
+}
+
+// =============================================================================
+// Test runner
+// =============================================================================
+
+async function testCompany(key: string, company: TestCompany, allStages: boolean) {
+  console.log("\n" + "=".repeat(60));
+  console.log(`TESTING: ${company.name} (${key})`);
+  console.log("=".repeat(60));
+
+  const results: Record<string, { checks: Check[]; duration: string; error?: string }> = {};
+
+  // Stage 2: Buyer Categories (always run)
+  {
+    console.log("\n  ▶ Stage 2: Buyer Categories...");
+    const start = Date.now();
+    try {
+      const result = await generateBuyerCategoriesWithAI(company.name, company.intake);
+      const duration = ((Date.now() - start) / 1000).toFixed(1);
+
+      if (!result) {
+        results["stage-2"] = { checks: [{ name: "AI returned result", passed: false }], duration: `${duration}s`, error: "null response" };
+      } else {
+        const checks = validateStage2(result);
+        results["stage-2"] = { checks, duration: `${duration}s` };
+        console.log(`    ✅ ${result.length} categories in ${duration}s`);
+        result.forEach((c: any, i: number) => console.log(`       ${i + 1}. ${c.name} (${c.fitScore})`));
+      }
+    } catch (err) {
+      const duration = ((Date.now() - start) / 1000).toFixed(1);
+      results["stage-2"] = {
+        checks: [{ name: "No error thrown", passed: false }],
+        duration: `${duration}s`,
+        error: err instanceof Error ? err.message : "Unknown error",
+      };
+      console.log(`    ❌ Error: ${err instanceof Error ? err.message : err}`);
     }
   }
 
-  return { passed, failed };
+  // Additional stages (if --all-stages)
+  if (allStages) {
+    // Stage 3A: Prep Roadmap
+    {
+      console.log("\n  ▶ Stage 3A: Prep Roadmap...");
+      const start = Date.now();
+      try {
+        const result = await generatePrepRoadmapWithAI(
+          company.name,
+          "Test Category",
+          company.intake,
+          ["Gap 1: Customer concentration", "Gap 2: Small team"]
+        );
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        if (!result) {
+          results["stage-3a"] = { checks: [{ name: "AI returned result", passed: false }], duration: `${duration}s` };
+        } else {
+          results["stage-3a"] = { checks: validateStage3A(result), duration: `${duration}s` };
+          console.log(`    ✅ ${result.prepRoadmap?.length || 0} items in ${duration}s`);
+        }
+      } catch (err) {
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        results["stage-3a"] = { checks: [{ name: "No error", passed: false }], duration: `${duration}s`, error: String(err) };
+      }
+    }
+
+    // Stage 3B: Deal Structure
+    {
+      console.log("\n  ▶ Stage 3B: Deal Structure...");
+      const start = Date.now();
+      try {
+        const result = await generateDealStructureCoachingWithAI(
+          company.name,
+          "Test Category",
+          company.intake,
+          { energyLevel: null, timeHorizon: null, dealBreakers: null, dealPreferences: null }
+        );
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        if (!result) {
+          results["stage-3b"] = { checks: [{ name: "AI returned result", passed: false }], duration: `${duration}s` };
+        } else {
+          results["stage-3b"] = { checks: validateStage3B(result), duration: `${duration}s` };
+          console.log(`    ✅ Structure received in ${duration}s`);
+        }
+      } catch (err) {
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        results["stage-3b"] = { checks: [{ name: "No error", passed: false }], duration: `${duration}s`, error: String(err) };
+      }
+    }
+
+    // Stage 4A: Value Drivers
+    {
+      console.log("\n  ▶ Stage 4A: Value Drivers...");
+      const start = Date.now();
+      try {
+        const result = await generateCoreValueDriversWithAI(company.name, company.intake);
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        if (!result) {
+          results["stage-4a"] = { checks: [{ name: "AI returned result", passed: false }], duration: `${duration}s` };
+        } else {
+          results["stage-4a"] = { checks: validateStage4A(result), duration: `${duration}s` };
+          console.log(`    ✅ ${result.coreValueDrivers?.length || 0} drivers in ${duration}s`);
+        }
+      } catch (err) {
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        results["stage-4a"] = { checks: [{ name: "No error", passed: false }], duration: `${duration}s`, error: String(err) };
+      }
+    }
+
+    // Stage 4B: Market Context
+    {
+      console.log("\n  ▶ Stage 4B: Market Context...");
+      const start = Date.now();
+      try {
+        const result = await generateMarketContextWithAI(company.name, company.intake);
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        if (!result) {
+          results["stage-4b"] = { checks: [{ name: "AI returned result", passed: false }], duration: `${duration}s` };
+        } else {
+          results["stage-4b"] = { checks: validateStage4B(result), duration: `${duration}s` };
+          console.log(`    ✅ Context received in ${duration}s`);
+        }
+      } catch (err) {
+        const duration = ((Date.now() - start) / 1000).toFixed(1);
+        results["stage-4b"] = { checks: [{ name: "No error", passed: false }], duration: `${duration}s`, error: String(err) };
+      }
+    }
+  }
+
+  return results;
 }
 
-function buildUserPrompt(intake: Record<string, string>): string {
-  return `## Company Intake Data
+// =============================================================================
+// Main
+// =============================================================================
 
-**Company Name:** ${intake["company-name"]}
-**ARR/Revenue:** $${parseInt(intake["arr-revenue"]).toLocaleString()}
-**Team Size:** ${intake["team-size"]}
-**Exit Timeline:** ${intake["exit-timeline"]}
+async function main() {
+  const args = process.argv.slice(2);
+  const allStages = args.includes("--all-stages");
+  const companyKey = args.find((a) => !a.startsWith("--"));
 
-**Company Description:**
-${intake["company-description"]}
-
-**Financial Profile:**
-${intake["financial-profile"]}
-
-**Geography & Market:**
-${intake["geography-and-market"]}
-
-**Defensibility:**
-${intake["defensibility"]}
-
-**Why Exit Now:**
-${intake["why-exit-now"]}`;
-}
-
-async function runTest() {
-  console.log("=" .repeat(80));
-  console.log("EXITCLARITY PROMPT INTEGRATION TEST");
-  console.log("Company: " + testCompany.name);
-  console.log("=" .repeat(80));
-  console.log();
-
-  const userPrompt = buildUserPrompt(testCompany.intake);
-  const outputs: Record<string, string> = {};
-
-  // ========== STAGE 2: BUYER CATEGORIES ==========
-  console.log("📊 STAGE 2: BUYER CATEGORIES");
-  console.log("-".repeat(40));
-
-  const stage2System = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
-  outputs.stage2 = await callAPI(stage2System, userPrompt);
-
-  console.log("\n--- OUTPUT (truncated) ---");
-  console.log(outputs.stage2.substring(0, 2000) + "...\n");
-
-  const stage2Results = runChecklist(outputs.stage2, stage2Checklist);
-  console.log(`✅ PASSED: ${stage2Results.passed}/${stage2Checklist.length}`);
-  if (stage2Results.failed.length > 0) {
-    console.log(`❌ FAILED: ${stage2Results.failed.join(", ")}`);
-  }
-  console.log();
-
-  // ========== STAGE 3A: PREP ROADMAP ==========
-  console.log("🛠️  STAGE 3A: PREP ROADMAP");
-  console.log("-".repeat(40));
-
-  const stage3aSystem = buildSystemPrompt(STAGE_3A_PREP_PROMPT);
-  const stage3aUserPrompt = userPrompt + "\n\n## Previous Stage Output (Buyer Categories):\n" + outputs.stage2.substring(0, 3000);
-  outputs.stage3a = await callAPI(stage3aSystem, stage3aUserPrompt);
-
-  console.log("\n--- OUTPUT (truncated) ---");
-  console.log(outputs.stage3a.substring(0, 2000) + "...\n");
-
-  const stage3aResults = runChecklist(outputs.stage3a, stage3aChecklist);
-  console.log(`✅ PASSED: ${stage3aResults.passed}/${stage3aChecklist.length}`);
-  if (stage3aResults.failed.length > 0) {
-    console.log(`❌ FAILED: ${stage3aResults.failed.join(", ")}`);
-  }
-  console.log();
-
-  // ========== STAGE 3B: DEAL STRUCTURE ==========
-  console.log("💰 STAGE 3B: DEAL STRUCTURE");
-  console.log("-".repeat(40));
-
-  const stage3bSystem = buildSystemPrompt(STAGE_3B_DEAL_PROMPT);
-  const stage3bUserPrompt = userPrompt + "\n\n## Previous Stage Output (Buyer Categories):\n" + outputs.stage2.substring(0, 3000);
-  outputs.stage3b = await callAPI(stage3bSystem, stage3bUserPrompt);
-
-  console.log("\n--- OUTPUT (truncated) ---");
-  console.log(outputs.stage3b.substring(0, 2000) + "...\n");
-
-  const stage3bResults = runChecklist(outputs.stage3b, stage3bChecklist);
-  console.log(`✅ PASSED: ${stage3bResults.passed}/${stage3bChecklist.length}`);
-  if (stage3bResults.failed.length > 0) {
-    console.log(`❌ FAILED: ${stage3bResults.failed.join(", ")}`);
-  }
-  console.log();
-
-  // ========== STAGE 4A: PER-CATEGORY DEEP DIVE ==========
-  console.log("🔍 STAGE 4A: PER-CATEGORY DEEP DIVE");
-  console.log("-".repeat(40));
-
-  const stage4aSystem = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
-  const stage4aUserPrompt = `${userPrompt}
-
-## Previous Stage Outputs:
-
-### Stage 2 (Buyer Categories):
-${outputs.stage2.substring(0, 2500)}
-
-### Stage 3A (Prep Roadmap):
-${outputs.stage3a.substring(0, 1500)}
-
-### Stage 3B (Deal Structure):
-${outputs.stage3b.substring(0, 1500)}
-
-## Selected Buyer Category:
-Please generate the deep dive for the HIGHEST-FIT buyer category from Stage 2.`;
-
-  outputs.stage4a = await callAPI(stage4aSystem, stage4aUserPrompt);
-
-  console.log("\n--- OUTPUT (truncated) ---");
-  console.log(outputs.stage4a.substring(0, 2000) + "...\n");
-
-  const stage4aResults = runChecklist(outputs.stage4a, stage4aChecklist);
-  console.log(`✅ PASSED: ${stage4aResults.passed}/${stage4aChecklist.length}`);
-  if (stage4aResults.failed.length > 0) {
-    console.log(`❌ FAILED: ${stage4aResults.failed.join(", ")}`);
-  }
-  console.log();
-
-  // ========== STAGE 4B: DECISION MEMO ==========
-  console.log("📋 STAGE 4B: DECISION MEMO");
-  console.log("-".repeat(40));
-
-  const stage4bSystem = buildSystemPrompt(STAGE_4B_MARKET_PROMPT);
-  const stage4bUserPrompt = `${userPrompt}
-
-## Previous Stage Outputs:
-
-### Stage 2 (Buyer Categories):
-${outputs.stage2.substring(0, 2500)}
-
-### Stage 3B (Deal Structure):
-${outputs.stage3b.substring(0, 1500)}
-
-## Selected Categories for Comparison:
-Please generate a decision memo comparing the TOP 2 buyer categories from Stage 2.`;
-
-  outputs.stage4b = await callAPI(stage4bSystem, stage4bUserPrompt);
-
-  console.log("\n--- OUTPUT (truncated) ---");
-  console.log(outputs.stage4b.substring(0, 2000) + "...\n");
-
-  const stage4bResults = runChecklist(outputs.stage4b, stage4bChecklist);
-  console.log(`✅ PASSED: ${stage4bResults.passed}/${stage4bChecklist.length}`);
-  if (stage4bResults.failed.length > 0) {
-    console.log(`❌ FAILED: ${stage4bResults.failed.join(", ")}`);
-  }
-  console.log();
-
-  // ========== SUMMARY ==========
-  console.log("=" .repeat(80));
-  console.log("SUMMARY");
-  console.log("=" .repeat(80));
-
-  const totalPassed =
-    stage2Results.passed +
-    stage3aResults.passed +
-    stage3bResults.passed +
-    stage4aResults.passed +
-    stage4bResults.passed;
-
-  const totalChecks =
-    stage2Checklist.length +
-    stage3aChecklist.length +
-    stage3bChecklist.length +
-    stage4aChecklist.length +
-    stage4bChecklist.length;
-
-  console.log(`
-Stage 2 (Buyer Categories):  ${stage2Results.passed}/${stage2Checklist.length} ${stage2Results.failed.length === 0 ? "✅" : "⚠️"}
-Stage 3A (Prep Roadmap):     ${stage3aResults.passed}/${stage3aChecklist.length} ${stage3aResults.failed.length === 0 ? "✅" : "⚠️"}
-Stage 3B (Deal Structure):   ${stage3bResults.passed}/${stage3bChecklist.length} ${stage3bResults.failed.length === 0 ? "✅" : "⚠️"}
-Stage 4A (Deep Dive):        ${stage4aResults.passed}/${stage4aChecklist.length} ${stage4aResults.failed.length === 0 ? "✅" : "⚠️"}
-Stage 4B (Decision Memo):    ${stage4bResults.passed}/${stage4bChecklist.length} ${stage4bResults.failed.length === 0 ? "✅" : "⚠️"}
-
-TOTAL: ${totalPassed}/${totalChecks} checks passed
-`);
-
-  if (totalPassed === totalChecks) {
-    console.log("🎉 ALL TESTS PASSED!");
+  // Determine which companies to test
+  let keysToTest: string[];
+  if (companyKey) {
+    if (!TEST_COMPANIES[companyKey]) {
+      console.error(`Unknown company: "${companyKey}". Available: ${getTestCompanyKeys().join(", ")}`);
+      process.exit(1);
+    }
+    keysToTest = [companyKey];
   } else {
-    console.log("⚠️  Some checks failed - review outputs above");
+    keysToTest = getTestCompanyKeys();
   }
+
+  console.log("╔" + "═".repeat(58) + "╗");
+  console.log("║  EXIT CLARITY — PROMPT TEST HARNESS" + " ".repeat(21) + "║");
+  console.log("╠" + "═".repeat(58) + "╣");
+  console.log(`║  Companies: ${keysToTest.join(", ").padEnd(45)}║`);
+  console.log(`║  Stages: ${allStages ? "ALL (2, 3A, 3B, 4A, 4B)" : "Stage 2 only"}`.padEnd(59) + "║");
+  console.log("╚" + "═".repeat(58) + "╝");
+
+  const allResults: Record<string, Record<string, { checks: Check[]; duration: string; error?: string }>> = {};
+
+  for (const key of keysToTest) {
+    allResults[key] = await testCompany(key, TEST_COMPANIES[key], allStages);
+  }
+
+  // ==========================================================================
+  // Summary report
+  // ==========================================================================
+  console.log("\n\n" + "=".repeat(60));
+  console.log("SUMMARY REPORT");
+  console.log("=".repeat(60));
+
+  let totalChecks = 0;
+  let passedChecks = 0;
+
+  for (const [ck, stages] of Object.entries(allResults)) {
+    console.log(`\n  ${TEST_COMPANIES[ck].name}:`);
+    for (const [stage, data] of Object.entries(stages)) {
+      const passed = data.checks.filter((c) => c.passed).length;
+      const total = data.checks.length;
+      totalChecks += total;
+      passedChecks += passed;
+
+      const status = passed === total ? "✅" : "⚠️";
+      console.log(`    ${status} ${stage}: ${passed}/${total} checks passed (${data.duration})`);
+
+      // Show failures
+      data.checks
+        .filter((c) => !c.passed)
+        .forEach((c) => {
+          console.log(`       ❌ ${c.name}${c.detail ? ` — ${c.detail}` : ""}`);
+        });
+
+      if (data.error) {
+        console.log(`       💥 Error: ${data.error}`);
+      }
+    }
+  }
+
+  console.log("\n" + "-".repeat(60));
+  console.log(`TOTAL: ${passedChecks}/${totalChecks} checks passed`);
+
+  if (passedChecks === totalChecks) {
+    console.log("🎉 ALL CHECKS PASSED");
+  } else {
+    console.log(`⚠️  ${totalChecks - passedChecks} checks failed`);
+  }
+
+  console.log("");
 }
 
-// Run the test
-runTest().catch(console.error);
+main().catch((e) => {
+  console.error("Test harness failed:", e);
+  process.exit(1);
+});

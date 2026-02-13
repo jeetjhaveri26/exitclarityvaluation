@@ -12,12 +12,13 @@
 // =============================================================================
 
 import {
-  MA_SYSTEM_PROMPT,
   buildBuyerCategoriesPrompt,
   buildPrepRoadmapPrompt,
+  buildBuyerThesisPrompt,
   buildCoreValueDriversPrompt,
   buildMarketContextPrompt,
   buildDealStructureCoachingPrompt,
+  buildDecisionMemoPrompt,
 } from "./ai-prompts";
 
 import {
@@ -43,18 +44,22 @@ interface BuyerCategoryAI {
   fitScoreRationale: string;
   strengths: string[];
   gaps: string[];
+  solvesFounderConstraint?: string;
   exampleBuyers: Array<{
     name: string;
     strategicSituation: string;
     recentActivity: string;
     internalChampion: string;
+    dealSizeRange?: string;
+    founderFitNote?: string;
   }>;
-  businessLineFocus: {
+  businessLineFocus?: {
     emphasize: string[];
     deEmphasize: string[];
     rationale: string;
   };
   archetypeId: string;
+  realisticVsAspirational?: string;
 }
 
 interface PrepRoadmapItemAI {
@@ -67,6 +72,13 @@ interface PrepRoadmapItemAI {
   whyItMatters?: string;
   whatToBuild?: string;
   mentorTip?: string;
+  // Spec fields for targets and type
+  buyer_category?: string;
+  improve?: string;
+  target_good?: string;
+  target_minimum_viable?: string;
+  current_state?: string | null;
+  type?: "Gap" | "Strength" | "Table Stakes";
 }
 
 interface PrepRoadmapResponseAI {
@@ -125,6 +137,60 @@ interface DealStructureCoachingResponseAI {
   mentorAdvice: string;
 }
 
+// Decision Memo response (Stage 4B)
+interface DecisionMemoResponseAI {
+  executiveSummary: string;
+  categories: Array<{
+    name: string;
+    fitScore: number;
+    expectedStructure: string;
+    timeline: string;
+    keyStrength: string;
+    keyRisk: string;
+    fitAndLikelihood: string;
+    speedAndStructure: string;
+    whatYouGiveUp: string;
+  }>;
+  tradeoffMatrix: Array<{
+    priority: string;
+    bestPath: string;
+    why: string;
+  }>;
+  tensionsToResolve: Array<{
+    tension: string;
+    affectsCategories: string[];
+    whyItMatters: string;
+  }>;
+  recommendation: string;
+  nextSteps: string[];
+}
+
+// =============================================================================
+// DEBUG LOGGING
+// =============================================================================
+
+import { writeFileSync, mkdirSync, existsSync } from "fs";
+import { join } from "path";
+
+const DEBUG_AI = process.env.DEBUG_AI_CALLS === "true";
+let debugCallCounter = 0;
+
+function debugLog(label: string, data: string) {
+  if (!DEBUG_AI) return;
+
+  const dir = join(process.cwd(), ".debug");
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+
+  debugCallCounter++;
+  const ts = new Date().toISOString().replace(/[:.]/g, "-");
+  const safeLabel = label.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const filename = `${debugCallCounter}_${ts}_${safeLabel}.txt`;
+  const filepath = join(dir, filename);
+
+  writeFileSync(filepath, data, "utf-8");
+  console.log(`[DEBUG AI] Wrote ${data.length} chars → .debug/${filename}`);
+}
+
 // =============================================================================
 // MAIN AI CALL FUNCTION
 // =============================================================================
@@ -142,12 +208,24 @@ async function callAnthropicAPI(
   }
 
   console.log("[AI Service] Starting API call...");
+  console.log(`[AI Service] System prompt: ${systemPrompt.length} chars, User prompt: ${userPrompt.length} chars, max_tokens: ${maxTokens}`);
   const startTime = Date.now();
+
+  // Debug: log full prompts
+  if (DEBUG_AI) {
+    debugLog("system_prompt", systemPrompt);
+    debugLog("user_prompt", userPrompt);
+    console.log("[DEBUG AI] === SYSTEM PROMPT (first 500 chars) ===");
+    console.log(systemPrompt.substring(0, 500));
+    console.log("[DEBUG AI] === USER PROMPT (first 500 chars) ===");
+    console.log(userPrompt.substring(0, 500));
+    console.log("[DEBUG AI] ====================================");
+  }
 
   try {
     // Add timeout using AbortController
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 55000); // 55 second timeout
+    const timeoutId = setTimeout(() => controller.abort(), 180000); // 180 second timeout (Opus can take 60-150s)
 
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
@@ -175,14 +253,33 @@ async function callAnthropicAPI(
     if (!response.ok) {
       const error = await response.text();
       console.error("[AI Service] Anthropic API error:", error);
+      if (DEBUG_AI) debugLog("api_error", error);
       return null;
     }
 
     const data = await response.json();
     const duration = Date.now() - startTime;
-    console.log(`[AI Service] API call completed in ${duration}ms`);
+    const rawText = data.content?.[0]?.text || "";
 
-    return data.content?.[0]?.text || null;
+    console.log(`[AI Service] API call completed in ${duration}ms`);
+    console.log(`[AI Service] stop_reason: ${data.stop_reason}, input_tokens: ${data.usage?.input_tokens}, output_tokens: ${data.usage?.output_tokens}`);
+    console.log(`[AI Service] Response: ${rawText.length} chars`);
+
+    // Debug: log full response
+    if (DEBUG_AI) {
+      debugLog("api_response", JSON.stringify({
+        stop_reason: data.stop_reason,
+        usage: data.usage,
+        duration_ms: duration,
+        response_length: rawText.length,
+        response_text: rawText,
+      }, null, 2));
+      console.log("[DEBUG AI] === RESPONSE (first 500 chars) ===");
+      console.log(rawText.substring(0, 500));
+      console.log("[DEBUG AI] ====================================");
+    }
+
+    return rawText || null;
   } catch (error) {
     const duration = Date.now() - startTime;
     if (error instanceof Error && error.name === 'AbortError') {
@@ -190,6 +287,7 @@ async function callAnthropicAPI(
     } else {
       console.error(`[AI Service] Error after ${duration}ms:`, error);
     }
+    if (DEBUG_AI) debugLog("api_exception", `Error after ${duration}ms: ${error}`);
     return null;
   }
 }
@@ -241,7 +339,8 @@ export async function generateBuyerCategoriesWithAI(
   const userPrompt = buildBuyerCategoriesPrompt(companyName, ctx);
   // Stage 2: Buyer Categories - concatenate master + stage prompt
   const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
-  const response = await callAnthropicAPI(systemPrompt, userPrompt);
+  // Buyer categories need more tokens — Opus generates verbose JSON with 4-5 categories + example buyers
+  const response = await callAnthropicAPI(systemPrompt, userPrompt, 8000);
 
   if (!response) return null;
 
@@ -250,6 +349,8 @@ export async function generateBuyerCategoriesWithAI(
 }
 
 // Transform AI response to database format
+// Preserves all rich AI fields including solvesFounderConstraint, businessLineFocus,
+// realisticVsAspirational, dealSizeRange, and founderFitNote
 export function transformAICategoriesToDB(
   aiCategories: BuyerCategoryAI[]
 ): Array<{
@@ -259,9 +360,21 @@ export function transformAICategoriesToDB(
   fitReasoning: string;
   strengths: string[];
   gaps: string[];
-  exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string; verified?: boolean }>;
+  exampleBuyers: Array<{
+    name: string;
+    rationale: string;
+    maActivity?: string;
+    verified?: boolean;
+    dealSizeRange?: string;
+    founderFitNote?: string;
+  }>;
   archetypeId: string;
   qualifierIds: string[];
+  metadata: {
+    solvesFounderConstraint?: string;
+    businessLineFocus?: { emphasize: string[]; deEmphasize: string[]; rationale: string };
+    realisticVsAspirational?: string;
+  };
 }> {
   return aiCategories.map((cat) => ({
     name: cat.name,
@@ -274,10 +387,47 @@ export function transformAICategoriesToDB(
       name: buyer.name,
       rationale: `${buyer.strategicSituation}. Champion: ${buyer.internalChampion}`,
       maActivity: buyer.recentActivity,
+      dealSizeRange: buyer.dealSizeRange,
+      founderFitNote: buyer.founderFitNote,
     })),
     archetypeId: cat.archetypeId || "capability-unlock",
     qualifierIds: [],
+    metadata: {
+      solvesFounderConstraint: cat.solvesFounderConstraint,
+      businessLineFocus: cat.businessLineFocus,
+      realisticVsAspirational: cat.realisticVsAspirational,
+    },
   }));
+}
+
+// =============================================================================
+// BUYER THESIS GENERATION (AI-powered deep dive)
+// =============================================================================
+
+export async function generateBuyerThesisWithAI(
+  companyName: string,
+  categoryName: string,
+  ctx: Record<string, string>,
+  fitScore: number,
+  strengths: string[],
+  gaps: string[],
+  exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>,
+  categoryDescription: string
+): Promise<string | null> {
+  const userPrompt = buildBuyerThesisPrompt(
+    companyName, categoryName, ctx, fitScore,
+    strengths, gaps, exampleBuyers, categoryDescription
+  );
+  // Use MASTER_PROMPT + Stage 4A for deep dive context
+  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
+  // Lower max_tokens since thesis is ~500 words
+  const response = await callAnthropicAPI(systemPrompt, userPrompt, 2000);
+
+  if (!response) return null;
+
+  // Response is raw markdown, not JSON — return as-is
+  // Strip any accidental code fences
+  return response.replace(/^```(?:markdown)?\n?/g, "").replace(/\n?```$/g, "").trim();
 }
 
 // =============================================================================
@@ -433,7 +583,8 @@ export async function generatePrepRoadmapWithAI(
 
 // Transform AI response to database format
 export function transformAIPrepRoadmapToDB(
-  aiRoadmap: PrepRoadmapResponseAI
+  aiRoadmap: PrepRoadmapResponseAI,
+  buyerCategoryName?: string
 ): Array<{
   action: string;
   priority: "high" | "medium" | "low";
@@ -442,6 +593,12 @@ export function transformAIPrepRoadmapToDB(
   whyItMatters?: string;
   whatToBuild?: string;
   mentorTip?: string;
+  buyerCategory?: string;
+  improve?: string;
+  targetGood?: string;
+  targetMinimumViable?: string;
+  currentState?: string | null;
+  type?: string;
 }> {
   return aiRoadmap.prepRoadmap.map((item) => ({
     action: item.action,
@@ -453,6 +610,13 @@ export function transformAIPrepRoadmapToDB(
     whyItMatters: item.whyItMatters,
     whatToBuild: item.whatToBuild,
     mentorTip: item.mentorTip,
+    // Spec fields: targets, type, buyer category
+    buyerCategory: item.buyer_category || buyerCategoryName,
+    improve: item.improve || item.action,
+    targetGood: item.target_good,
+    targetMinimumViable: item.target_minimum_viable,
+    currentState: item.current_state,
+    type: item.type,
   }));
 }
 
@@ -528,6 +692,52 @@ export async function generateDealStructureCoachingWithAI(
   if (!response) return null;
 
   return parseAIResponse<DealStructureCoachingResponseAI>(response);
+}
+
+// =============================================================================
+// DECISION MEMO GENERATION (Stage 4B)
+// =============================================================================
+
+export async function generateDecisionMemoWithAI(
+  companyName: string,
+  selectedCategories: Array<{
+    name: string;
+    fitScore: number;
+    description: string;
+    strengths: string[];
+    gaps: string[];
+    dealStructure?: {
+      cashEquitySplit?: string;
+      earnoutNorms?: string;
+      employmentTerms?: string;
+    };
+    tensions?: Array<{
+      statement: string;
+      whyItMatters: string;
+      options: string[];
+      rank: number;
+      severity?: string;
+    }>;
+    leverage?: {
+      have: string[];
+      against: string[];
+      canBuild: string[];
+    };
+  }>,
+  founderContext: {
+    energyLevel?: string | null;
+    timeHorizon?: string | null;
+    dealBreakers?: string | null;
+    dealPreferences?: string | null;
+  }
+): Promise<DecisionMemoResponseAI | null> {
+  const userPrompt = buildDecisionMemoPrompt(companyName, selectedCategories, founderContext);
+  const systemPrompt = buildSystemPrompt(STAGE_4B_MARKET_PROMPT);
+  const response = await callAnthropicAPI(systemPrompt, userPrompt, 6000);
+
+  if (!response) return null;
+
+  return parseAIResponse<DecisionMemoResponseAI>(response);
 }
 
 // =============================================================================

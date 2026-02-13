@@ -6,6 +6,7 @@ import {
   generatePrepRoadmapWithAI,
   transformAIPrepRoadmapToDB,
   generateDealStructureCoachingWithAI,
+  generateBuyerThesisWithAI,
   shouldUseAI,
 } from "@/lib/ai-service";
 
@@ -72,7 +73,7 @@ export async function GET(
       let generatedContent;
 
       if (shouldUseAI()) {
-        console.log("Using AI generation for prep roadmap and deal structure coaching...");
+        console.log("Using AI generation for buyer thesis, prep roadmap, and deal structure coaching...");
 
         // Build founder context for deal structure coaching
         const founderContextForAI = {
@@ -82,13 +83,27 @@ export async function GET(
           dealPreferences: intakeContext["deal-preferences"] || null,
         };
 
-        // Run AI calls in parallel
-        const [aiRoadmap, aiDealStructure] = await Promise.all([
+        const categoryStrengths = category.strengths as string[] || [];
+        const categoryGaps = category.gaps as string[] || [];
+        const categoryBuyers = category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [];
+
+        // Run ALL AI calls in parallel (thesis + roadmap + deal structure)
+        const [aiBuyerThesis, aiRoadmap, aiDealStructure] = await Promise.all([
+          generateBuyerThesisWithAI(
+            category.company.name,
+            category.name,
+            intakeContext,
+            category.fitScore,
+            categoryStrengths,
+            categoryGaps,
+            categoryBuyers,
+            category.description
+          ),
           generatePrepRoadmapWithAI(
             category.company.name,
             category.name,
             intakeContext,
-            category.gaps as string[] || []
+            categoryGaps
           ),
           generateDealStructureCoachingWithAI(
             category.company.name,
@@ -98,29 +113,30 @@ export async function GET(
           ),
         ]);
 
-        // Get base content for buyer thesis and recent deals
+        // Get base content as fallback for buyer thesis and recent deals
         const baseContent = generateContextualDeepDive(
           category.name,
           category.company.name,
           category.description,
           category.fitScore,
-          category.strengths as string[] || [],
-          category.gaps as string[] || [],
-          category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [],
+          categoryStrengths,
+          categoryGaps,
+          categoryBuyers,
           intakeContext,
           category.company.founderContext
         );
 
         generatedContent = {
           ...baseContent,
+          // Use AI-generated buyer thesis if available, otherwise fall back to rule-based
+          buyerThesis: aiBuyerThesis || baseContent.buyerThesis,
           // Use AI-generated prep roadmap if available
-          prepRoadmap: aiRoadmap ? transformAIPrepRoadmapToDB(aiRoadmap) : baseContent.prepRoadmap,
+          prepRoadmap: aiRoadmap ? transformAIPrepRoadmapToDB(aiRoadmap, category.name) : baseContent.prepRoadmap,
           // Use AI-generated deal structure coaching if available
-          dealStructure: aiDealStructure ? transformAIDealStructureToDB(aiDealStructure) : baseContent.dealStructure,
+          dealStructure: aiDealStructure ? transformAIDealStructureToDB(aiDealStructure, category.name) : baseContent.dealStructure,
         };
 
-        if (aiRoadmap) console.log("AI generated prep roadmap successfully");
-        if (aiDealStructure) console.log("AI generated deal structure coaching successfully");
+        console.log(`[Deep Dive] AI results: thesis=${aiBuyerThesis ? `${aiBuyerThesis.length} chars` : 'FAILED (using fallback)'}, roadmap=${aiRoadmap ? 'OK' : 'FAILED (using fallback)'}, dealStructure=${aiDealStructure ? 'OK' : 'FAILED (using fallback)'}`);
       } else {
         console.log("AI not enabled, using rule-based generation");
         generatedContent = generateContextualDeepDive(
@@ -158,12 +174,37 @@ export async function GET(
         alternativeApproach: string;
         severity: string;
       }>;
+      tensions?: Array<{
+        statement: string;
+        whyItMatters: string;
+        options: string[];
+        rank: number;
+        founderPreference?: string;
+        realityCheck?: string;
+        alternativeApproach?: string;
+        severity?: string;
+      }>;
       negotiationLeverage?: {
         strengths: string[];
         weaknesses: string[];
         tacticalAdvice: string;
       };
+      leverage?: {
+        have: string[];
+        against: string[];
+        canBuild: string[];
+        strengths?: string[];
+        weaknesses?: string[];
+        tacticalAdvice?: string;
+      };
       mentorAdvice?: string;
+      structures?: Array<{
+        buyerType: string;
+        upfrontCashRange: string;
+        earnoutLikelihood: string;
+        retentionExpectation: string;
+        rationale: string;
+      }>;
     } || {};
 
     return NextResponse.json({
@@ -172,22 +213,40 @@ export async function GET(
         categoryName: category.name,
         companyName: category.company.name,
         fitScore: category.fitScore,
+        fitReasoning: category.fitReasoning,
         buyerThesis: deepDive.buyerThesis,
         dealStructure: {
           cashEquitySplit: dealStructureData.cashEquitySplit || "",
           earnoutNorms: dealStructureData.earnoutNorms || "",
           employmentTerms: dealStructureData.employmentTerms || "",
         },
-        // Enhanced deal coaching (if generated by AI)
+        // Spec-aligned structured data
+        structures: dealStructureData.structures || [],
+        tensions: dealStructureData.tensions || (dealStructureData.tensionsWithPreferences || []).map((t, i) => ({
+          statement: t.founderPreference,
+          whyItMatters: t.realityCheck,
+          options: [t.alternativeApproach],
+          rank: i + 1,
+          severity: t.severity,
+        })),
+        leverage: dealStructureData.leverage || (dealStructureData.negotiationLeverage ? {
+          have: dealStructureData.negotiationLeverage.strengths,
+          against: dealStructureData.negotiationLeverage.weaknesses,
+          canBuild: [],
+        } : { have: [], against: [], canBuild: [] }),
+        // Legacy deal coaching format (backwards compat)
         dealCoaching: dealStructureData.tensionsWithPreferences ? {
           tensionsWithPreferences: dealStructureData.tensionsWithPreferences,
           negotiationLeverage: dealStructureData.negotiationLeverage,
           mentorAdvice: dealStructureData.mentorAdvice,
         } : null,
+        mentorAdvice: dealStructureData.mentorAdvice || null,
         prepRoadmap: deepDive.prepRoadmap || [],
         recentDeals: deepDive.recentDeals || [],
         strengths: category.strengths || [],
         gaps: category.gaps || [],
+        exampleBuyers: category.exampleBuyers || [],
+        description: category.description,
       },
     });
   } catch (error) {
@@ -328,25 +387,10 @@ function transformAIDealStructureToDB(
       tacticalAdvice: string;
     };
     mentorAdvice: string;
-  }
-): {
-  cashEquitySplit: string;
-  earnoutNorms: string;
-  employmentTerms: string;
-  tensionsWithPreferences?: Array<{
-    founderPreference: string;
-    realityCheck: string;
-    alternativeApproach: string;
-    severity: string;
-  }>;
-  negotiationLeverage?: {
-    strengths: string[];
-    weaknesses: string[];
-    tacticalAdvice: string;
-  };
-  mentorAdvice?: string;
-} {
-  // Build the cash/equity split with rationale
+  },
+  buyerTypeName?: string
+) {
+  // Build the cash/equity split with rationale (legacy flat format)
   const cashEquitySplit = `**Likely Structure:** ${aiCoaching.likelyStructure.cashEquitySplit}\n\n${aiCoaching.likelyStructure.rationale}`;
 
   // Build earnout section with likelihood
@@ -357,13 +401,47 @@ function transformAIDealStructureToDB(
   // Build employment terms with retention expectation
   const employmentTerms = `**Typical Retention:** ${aiCoaching.likelyStructure.retentionExpectation}\n\n**Mentor Advice:** ${aiCoaching.mentorAdvice}`;
 
+  // Map tensions to spec format with ranking
+  const tensions = aiCoaching.tensionsWithPreferences.map((t, i) => ({
+    statement: t.founderPreference,
+    whyItMatters: t.realityCheck,
+    options: [t.alternativeApproach],
+    rank: i + 1,
+    founderPreference: t.founderPreference,
+    realityCheck: t.realityCheck,
+    alternativeApproach: t.alternativeApproach,
+    severity: t.severity,
+  }));
+
+  // Map leverage to spec format
+  const leverage = {
+    have: aiCoaching.negotiationLeverage.strengths,
+    against: aiCoaching.negotiationLeverage.weaknesses,
+    canBuild: [] as string[],
+    strengths: aiCoaching.negotiationLeverage.strengths,
+    weaknesses: aiCoaching.negotiationLeverage.weaknesses,
+    tacticalAdvice: aiCoaching.negotiationLeverage.tacticalAdvice,
+  };
+
+  // Build per-buyer-type structure entry
+  const structureEntry = {
+    buyerType: buyerTypeName || "This Buyer Type",
+    upfrontCashRange: aiCoaching.likelyStructure.cashEquitySplit,
+    earnoutLikelihood: aiCoaching.likelyStructure.earnoutLikelihood,
+    retentionExpectation: aiCoaching.likelyStructure.retentionExpectation,
+    rationale: aiCoaching.likelyStructure.rationale,
+  };
+
   return {
     cashEquitySplit,
     earnoutNorms,
     employmentTerms,
     tensionsWithPreferences: aiCoaching.tensionsWithPreferences,
+    tensions,
     negotiationLeverage: aiCoaching.negotiationLeverage,
+    leverage,
     mentorAdvice: aiCoaching.mentorAdvice,
+    structures: [structureEntry],
   };
 }
 
@@ -385,7 +463,16 @@ function generateContextualDeepDive(
   // NEW fields FIRST, then legacy fallbacks (order matters for the new intake flow!)
   const businessModel = intakeContext["company-description"] || intakeContext["business-model"] || "";
   const financialProfile = intakeContext["financial-profile"] || "";
-  const traction = financialProfile || intakeContext["traction-metrics"] || "";
+  // Build traction: include arr-revenue field so metric extraction works
+  const arrRevenue = intakeContext["arr-revenue"] || "";
+  let traction = financialProfile || intakeContext["traction-metrics"] || "";
+  // Prepend ARR if it's stored separately and not already in the financial profile text
+  if (arrRevenue && !traction.toLowerCase().includes("arr")) {
+    const arrNum = parseFloat(arrRevenue);
+    if (arrNum >= 1000000) traction = `ARR: $${(arrNum / 1000000).toFixed(1)}M. ${traction}`;
+    else if (arrNum >= 1000) traction = `ARR: $${Math.round(arrNum / 1000)}K. ${traction}`;
+    else traction = `ARR: $${arrNum}. ${traction}`;
+  }
   const defensibility = intakeContext["defensibility"] || "";
   const competitive = defensibility || intakeContext["competitive-position"] || "";
   const uniqueAssets = defensibility || intakeContext["unique-assets"] || "";
@@ -545,9 +632,22 @@ function generateBuyerThesis(
   // SECTION 3: The constraint flip (this is the insight)
   if (constraint) {
     thesis += `## The Constraint Flip\n\n`;
-    const constraintClean = constraint.split('\n')[0].toLowerCase().trim();
-    thesis += `Your biggest challenge—**${constraintClean}**—is exactly what makes you attractive. `;
-    thesis += `The right acquirer has already solved this problem at scale. `;
+    // Summarize the constraint rather than dumping raw intake text
+    const constraintLower = constraint.toLowerCase();
+    let constraintSummary = "scaling the business";
+    if (constraintLower.includes("distribution") || constraintLower.includes("sales cycle") || constraintLower.includes("carrier")) {
+      constraintSummary = "distribution and long sales cycles";
+    } else if (constraintLower.includes("capital") || constraintLower.includes("funding") || constraintLower.includes("dilution")) {
+      constraintSummary = "growth capital constraints";
+    } else if (constraintLower.includes("team") || constraintLower.includes("hiring") || constraintLower.includes("capacity")) {
+      constraintSummary = "team capacity limitations";
+    } else if (constraintLower.includes("regulation") || constraintLower.includes("compliance") || constraintLower.includes("licens")) {
+      constraintSummary = "regulatory and compliance overhead";
+    } else if (constraintLower.includes("energy") || constraintLower.includes("burn") || constraintLower.includes("exhaust")) {
+      constraintSummary = "founder bandwidth and operational fatigue";
+    }
+    thesis += `Your biggest challenge—**${constraintSummary}**—is exactly what makes you attractive to the right buyer. `;
+    thesis += `They've already solved this problem at scale. `;
     thesis += `They get your product and proven execution. You get their infrastructure and resources.\n\n`;
   }
 

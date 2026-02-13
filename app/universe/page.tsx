@@ -12,6 +12,9 @@ import {
   Users,
   Building2,
   Sparkles,
+  ClipboardCheck,
+  Scale,
+  FileText,
 } from "lucide-react";
 
 interface ExampleBuyer {
@@ -89,7 +92,7 @@ export default function UniversePage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <AppHeader stepLabel="Step 3 of 4: Buyer Universe" />
+      <AppHeader stepLabel="Buyer Categories" />
 
       <main className="container mx-auto px-4 py-8">
         <div className="max-w-5xl mx-auto space-y-6">
@@ -106,14 +109,26 @@ export default function UniversePage() {
                 {categories.length} buyer categories identified for {data?.companyName}
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="default"
-              className="w-full sm:w-auto sm:h-9"
-              onClick={() => router.push("/memo")}
-            >
-              Skip to Memo
-            </Button>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <Button
+                variant="outline"
+                size="default"
+                className="flex-1 sm:flex-none sm:h-9"
+                onClick={() => router.push("/prep")}
+              >
+                <ClipboardCheck className="h-4 w-4 mr-1.5" />
+                Compare Prep
+              </Button>
+              <Button
+                variant="outline"
+                size="default"
+                className="flex-1 sm:flex-none sm:h-9"
+                onClick={() => router.push("/deal-structure")}
+              >
+                <Scale className="h-4 w-4 mr-1.5" />
+                Compare Deals
+              </Button>
+            </div>
           </div>
 
           {/* Error display */}
@@ -216,6 +231,22 @@ export default function UniversePage() {
                           Examples: {category.exampleBuyers.slice(0, 3).map(b => b.name).join(', ')}
                         </span>
                       </div>
+
+                      {/* Per-category action hints */}
+                      <div className="flex items-center gap-3 mt-3 text-[10px] sm:text-xs text-muted-foreground/70">
+                        <span className="flex items-center gap-1">
+                          <FileText className="h-3 w-3" />
+                          Deep Dive
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <ClipboardCheck className="h-3 w-3" />
+                          Prep Roadmap
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Scale className="h-3 w-3" />
+                          Deal Structure
+                        </span>
+                      </div>
                     </div>
 
                     {/* Arrow */}
@@ -233,7 +264,7 @@ export default function UniversePage() {
                 <div className="flex items-start sm:items-center gap-2">
                   <Sparkles className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5 sm:mt-0" />
                   <span className="text-xs sm:text-sm text-muted-foreground">
-                    Click any category above to explore deal structure, preparation roadmap, and buyer-specific coaching.
+                    Click any category for its deep dive, prep roadmap, and deal structure. Or compare all paths in the Decision Memo.
                   </span>
                 </div>
                 <div className="flex gap-2">
@@ -250,7 +281,8 @@ export default function UniversePage() {
                     className="flex-1 sm:flex-none sm:h-9"
                     onClick={() => router.push("/memo")}
                   >
-                    Generate Memo
+                    <FileText className="h-4 w-4 mr-1.5" />
+                    Decision Memo
                   </Button>
                 </div>
               </div>

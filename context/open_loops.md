@@ -6,13 +6,14 @@
 
 ## Active Work
 
-### Uncommitted Changes (2026-01-31 Session)
-Significant changes ready for review and commit:
-- **Memo redesign**: 5-page PDF structure, "Bottom Line" section, punchy content
-- **Onboarding simplification**: Removed company name field, visual flow preview
-- **AI fallbacks**: Never show "AI not available", intelligent intake extraction
-- **Bug fixes**: 401 redirects, TypeScript errors, PDF cover cutoff
-- **New files**: `scripts/reset-company-data.ts`, `context/` directory
+### Uncommitted Changes (2026-02-11 Session)
+Major UI wiring work ready for review and commit:
+- **7-phase UI wiring**: All AI outputs now displayed on dedicated frontend screens
+- **New screens**: `/prep` (Stage 3A), `/deal-structure` (Stage 3B), rebuilt `/memo` (Stage 4B)
+- **Rebuilt screens**: `/universe/[categoryId]` deep dive as PDF document, `/memo` as Decision Memo with category selection
+- **Navigation overhaul**: Buyer Categories as hub, AppHeader with all screen links, Dashboard quick links
+- **AI additions**: `buildDecisionMemoPrompt()`, `generateDecisionMemoWithAI()` for Stage 4B
+- **PDF export**: html2pdf.js on all document screens (prep, deal-structure, deep dive, memo)
 
 ---
 
@@ -47,8 +48,8 @@ Significant changes ready for review and commit:
 ## Feature Gaps
 
 ### 1. Memo PDF Styling
-**Status**: ✅ RESOLVED (2026-01-31)
-**Resolution**: Complete redesign with 5-page PDF structure, dark branded cover, proper page breaks, insight cards. See decisions.md for details.
+**Status**: ✅ RESOLVED (2026-02-11)
+**Resolution**: Decision Memo with 4-page PDF structure, dark cover, comparison tables, tradeoff matrix. All screens (Prep, Deal Structure, Deep Dive, Memo) now use consistent PDF document pattern with html2pdf.js export.
 
 ### 2. Progress Persistence
 **Status**: currentStep tracks high-level progress
@@ -144,5 +145,5 @@ Significant changes ready for review and commit:
 
 ---
 
-*Last updated: 2026-01-31*
+*Last updated: 2026-02-11*
 *Add new items with timestamps when discovered*

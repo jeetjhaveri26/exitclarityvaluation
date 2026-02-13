@@ -107,6 +107,43 @@ export function AppHeader({
                       >
                         Edit Intake
                       </button>
+                      <button
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
+                        onClick={() => {
+                          router.push("/universe");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        Buyer Categories
+                      </button>
+                      <button
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
+                        onClick={() => {
+                          router.push("/prep");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        Prep Roadmap
+                      </button>
+                      <button
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
+                        onClick={() => {
+                          router.push("/deal-structure");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        Deal Structure
+                      </button>
+                      <div className="border-t my-1" />
+                      <button
+                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted text-muted-foreground"
+                        onClick={() => {
+                          router.push("/admin");
+                          setMenuOpen(false);
+                        }}
+                      >
+                        Admin / Debug
+                      </button>
                       <div className="border-t my-1" />
                       <button
                         className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted text-red-600"

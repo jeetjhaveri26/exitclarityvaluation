@@ -187,7 +187,7 @@ export const authOptions: NextAuthOptions = {
     },
   },
   secret: process.env.NEXTAUTH_SECRET,
-  debug: true, // Enable debug logging
+  debug: false,
   logger: {
     error(code, metadata) {
       console.error("[NextAuth Error]", code, metadata);

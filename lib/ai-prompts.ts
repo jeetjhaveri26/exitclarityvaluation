@@ -65,18 +65,33 @@ function buildBusinessModelContext(ctx: Record<string, string>): string {
 }
 
 function buildCustomerContext(ctx: Record<string, string>): string {
-  // New structure: top-customers contains customer details
-  // Customer type is now inferred from company-description
+  // Customer info is now consolidated into company-description
+  // Extract customer-relevant sections from it
+  const description = ctx["company-description"] || "";
+  const financials = ctx["financial-profile"] || "";
+
+  // Try legacy fields first for backwards compat
   const topCustomers = ctx["top-customers"] || "";
-
-  // Legacy fallback
   const legacyCustomers = ctx["target-customers"] || "";
+  if (topCustomers) return topCustomers;
+  if (legacyCustomers) return legacyCustomers;
 
-  if (topCustomers) {
-    return topCustomers;
+  // Extract from company-description
+  if (description) {
+    // Look for customer-specific sentences (mentions of customers, accounts, clients, B2B, B2C)
+    const lines = description.split(/\n+/);
+    const customerLines = lines.filter(l =>
+      /customer|client|account|b2b|b2c|enterprise|smb|mid-market|consumer|user|buyer/i.test(l)
+    );
+    if (customerLines.length > 0) {
+      const extra = financials ? `\nFinancial context: ${financials}` : "";
+      return customerLines.join("\n") + extra;
+    }
+    // If no specific customer lines, return the full description (it likely contains customer info)
+    return description;
   }
 
-  return legacyCustomers || "Not provided";
+  return "Not provided";
 }
 
 function buildTractionContext(ctx: Record<string, string>): string {
@@ -159,18 +174,14 @@ function buildFounderContext(ctx: Record<string, string>): string {
 }
 
 function buildBuyerContext(ctx: Record<string, string>): string {
-  // New structure: potential-acquirers (includes ecosystem, warm buyers, inbound)
+  // Buyer intel is now consolidated into why-exit-now and company-description
+  // Legacy fields first
   const potentialAcquirers = ctx["potential-acquirers"] || "";
-
-  // Legacy fallbacks
   const ecosystem = ctx["ecosystem-peers"] || "";
   const warmBuyers = ctx["warm-buyers"] || "";
   const inbound = ctx["inbound-interest"] || "";
 
-  if (potentialAcquirers) {
-    return potentialAcquirers;
-  }
-
+  if (potentialAcquirers) return potentialAcquirers;
   if (ecosystem || warmBuyers || inbound) {
     const parts = [];
     if (ecosystem) parts.push(`Ecosystem: ${ecosystem}`);
@@ -179,7 +190,38 @@ function buildBuyerContext(ctx: Record<string, string>): string {
     return parts.join("\n\n");
   }
 
-  return "Not provided";
+  // Extract from new consolidated fields
+  const whyExitNow = ctx["why-exit-now"] || "";
+  const description = ctx["company-description"] || "";
+  const geography = ctx["geography-and-market"] || "";
+
+  const parts = [];
+
+  // why-exit-now often mentions acquirer interest, board dynamics, inbound
+  if (whyExitNow) {
+    const buyerLines = whyExitNow.split(/\n+/).filter(l =>
+      /acquir|buyer|interest|reach\s?out|corp\s?dev|inbound|board|strategic|partner/i.test(l)
+    );
+    if (buyerLines.length > 0) parts.push(buyerLines.join("\n"));
+  }
+
+  // company-description may mention competitors or ecosystem peers
+  if (description) {
+    const ecosystemLines = description.split(/\n+/).filter(l =>
+      /competitor|indirect|ecosystem|peer|alternative|vs\.|versus/i.test(l)
+    );
+    if (ecosystemLines.length > 0) parts.push(ecosystemLines.join("\n"));
+  }
+
+  // geography may mention competitive landscape
+  if (geography) {
+    const competitorLines = geography.split(/\n+/).filter(l =>
+      /competitor|share|position|leader|player/i.test(l)
+    );
+    if (competitorLines.length > 0) parts.push(competitorLines.join("\n"));
+  }
+
+  return parts.length > 0 ? parts.join("\n\n") : "Not provided";
 }
 
 function getExitTimeline(ctx: Record<string, string>): string {
@@ -227,40 +269,40 @@ function buildGeographyContext(ctx: Record<string, string>): string {
 }
 
 function buildIPContext(ctx: Record<string, string>): string {
+  // IP info is now consolidated into defensibility field
+  // Legacy fields first
   const ipAssets = ctx["ip-and-assets"] || "";
   const unfairAdvantage = ctx["unfair-advantage"] || "";
+  if (ipAssets) return ipAssets;
+  if (unfairAdvantage) return unfairAdvantage;
 
-  if (ipAssets) {
-    return ipAssets;
-  }
-
-  // Try to extract IP-related info from unfair advantage
-  if (unfairAdvantage) {
-    const ipKeywords = ["patent", "license", "proprietary", "trademark", "data"];
-    const hasIP = ipKeywords.some(kw => unfairAdvantage.toLowerCase().includes(kw));
-    if (hasIP) {
-      return unfairAdvantage;
-    }
+  // Extract from defensibility (the new consolidated field)
+  const defensibility = ctx["defensibility"] || "";
+  if (defensibility) {
+    return defensibility;
   }
 
   return "Not provided";
 }
 
 function buildDealConstraintsContext(ctx: Record<string, string>): string {
+  // Deal constraints are now consolidated into why-exit-now
+  // Legacy fields first
   const dealConstraints = ctx["deal-constraints"] || "";
   const dealBreakers = ctx["deal-breakers"] || "";
   const dealPreferences = ctx["deal-preferences"] || "";
-
-  if (dealConstraints) {
-    return dealConstraints;
-  }
-
-  // Legacy fallback
+  if (dealConstraints) return dealConstraints;
   if (dealBreakers || dealPreferences) {
     const parts = [];
     if (dealBreakers) parts.push(`Dealbreakers: ${dealBreakers}`);
     if (dealPreferences) parts.push(`Preferences: ${dealPreferences}`);
     return parts.join(". ");
+  }
+
+  // Extract from why-exit-now (the new consolidated field)
+  const whyExitNow = ctx["why-exit-now"] || "";
+  if (whyExitNow) {
+    return whyExitNow;
   }
 
   return "Not provided";
@@ -357,21 +399,33 @@ function extractPrimaryConstraint(ctx: Record<string, string>): string {
 // Helper to extract customer logos for buyer intelligence
 function extractCustomerLogos(ctx: Record<string, string>): string[] {
   const description = ctx["company-description"] || "";
-
-  // Common patterns: "Top customers: X, Y, Z" or "Customers: X ($amount), Y ($amount)"
   const logos: string[] = [];
 
-  // Look for customer section
-  const customerMatch = description.match(/(?:top\s+)?customers?[:\s]+([^.]+)/i);
+  // Try specific patterns first (Top customers, Key accounts), then generic
+  // Pattern 1: "Top customers: Aflac ($500K/yr), Blue Shield CA ($400K/yr)"
+  // Pattern 2: "Key accounts: X ($amount), Y ($amount)"
+  // Pattern 3: "Customers: X, Y, Z" (generic fallback)
+  const customerMatch =
+    description.match(/(?:top|key|major|largest)\s+(?:customers?|accounts?|clients?)[:\s]+([^\n]+)/i) ||
+    description.match(/(?:customers?|accounts?|clients?)[:\s]+([^\n]+)/i);
   if (customerMatch) {
-    // Extract company names - look for capitalized words that aren't common words
     const customerText = customerMatch[1];
-    const potentialLogos = customerText.match(/[A-Z][a-zA-Z]+(?:\s+[A-Z][a-zA-Z]+)?/g) || [];
-    const commonWords = ["Top", "Key", "Main", "Primary", "Our", "The", "Revenue", "Pricing", "Growing", "All", "Bank", "Insurance"];
-    logos.push(...potentialLogos.filter(l => !commonWords.includes(l) && l.length > 2));
+    // Split by comma and extract the name part (before any parenthetical)
+    const segments = customerText.split(/,\s*/);
+    for (const segment of segments) {
+      // Extract name before ($...) or other parenthetical
+      const nameMatch = segment.trim().match(/^([A-Z][A-Za-z\s&.]+?)(?:\s*\(|\s*-\s*\$|\s*$)/);
+      if (nameMatch) {
+        const name = nameMatch[1].trim();
+        const commonWords = ["Top", "Key", "Main", "Primary", "Our", "The", "Revenue", "Pricing", "Growing", "All"];
+        if (!commonWords.includes(name) && name.length > 2) {
+          logos.push(name);
+        }
+      }
+    }
   }
 
-  return logos.slice(0, 6); // Return top 6 logos
+  return logos.slice(0, 6);
 }
 
 export function buildBuyerCategoriesPrompt(
@@ -624,14 +678,21 @@ Return valid JSON only, no markdown code blocks:
 {
   "prepRoadmap": [{
     "action": "Clear action title (2-5 words)",
+    "improve": "What dimension of the business to strengthen (one line)",
     "priority": "high",
     "timeline": "1-2 weeks",
-    "whyItMatters": "2-3 sentences explaining WHY this matters to THIS buyer type. What question does it answer? How does it change their perception? Why is this the #1/#2/#3 thing they'll ask for?",
-    "whatToBuild": "Specific deliverable details - format, contents, data to include. Be concrete: 'Excel model with 4 tabs showing X, Y, Z' not 'document your metrics'",
-    "mentorTip": "Tactical advice from deal experience. Start with 'Pro tip:' or 'From experience:'. Something a founder wouldn't know without having done this before.",
+    "whyItMatters": "2-3 sentences explaining WHY this matters to THIS buyer type. What question does it answer? How does it change their perception?",
+    "target_good": "The benchmark that would be considered strong by this buyer type. Be specific and measurable.",
+    "target_minimum_viable": "The floor. Below this, the deal gets harder or terms get worse.",
+    "current_state": "Where the company appears to be now based on intake data, or null if not inferable",
+    "type": "Gap",
+    "whatToBuild": "Specific deliverable details - format, contents, data to include. Be concrete.",
+    "mentorTip": "Tactical advice from deal experience. Something a founder wouldn't know without having done this before.",
     "rationale": "Brief summary for backwards compatibility",
     "deliverable": "The specific output format for backwards compatibility"
   }],
+
+  Valid "type" values: "Gap" (weakness to fix), "Strength" (to amplify/prove), "Table Stakes" (baseline expectation).
   "businessLineFocus": {
     "emphasize": ["Business line - valuation rationale"],
     "deEmphasize": ["Business line - why it distracts or devalues"],
@@ -721,6 +782,65 @@ Return valid JSON only, no markdown code blocks:
   "blocker": "2-3 sentence constraint analysis",
   "unlock": "2-3 sentence opportunity framing"
 }`;
+}
+
+// =============================================================================
+// BUYER THESIS PROMPT (AI-generated, per-category deep dive)
+// =============================================================================
+
+export function buildBuyerThesisPrompt(
+  companyName: string,
+  categoryName: string,
+  ctx: Record<string, string>,
+  fitScore: number,
+  strengths: string[],
+  gaps: string[],
+  exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>,
+  categoryDescription: string
+): string {
+  const buyerNames = exampleBuyers.slice(0, 2).map(b => b.name).join(" or ");
+  const strengthsList = strengths.map(s => `- ${s}`).join("\n");
+  const gapsList = gaps.map(g => `- ${g}`).join("\n");
+
+  return `Generate a buyer thesis for why "${categoryName}" would acquire ${companyName}. This will be shown to the founder as the deep dive analysis for this buyer category.
+
+=== COMPANY CONTEXT ===
+Company: ${companyName}
+Business Model: ${buildBusinessModelContext(ctx)}
+Financial Profile: ${buildFinancialContext(ctx)}
+Defensibility: ${buildDefensibilityContext(ctx)}
+Why Exit Now: ${buildFounderContext(ctx)}
+Exit Timeline: ${getExitTimeline(ctx)}
+
+=== BUYER CATEGORY CONTEXT ===
+Category: ${categoryName}
+Strategic Logic: ${categoryDescription}
+Fit Score: ${fitScore}
+Example Buyers: ${buyerNames}
+Strengths (for this buyer type):
+${strengthsList}
+Gaps (from this buyer's perspective):
+${gapsList}
+
+=== OUTPUT FORMAT ===
+Write in markdown with these EXACT section headers (## prefix). Each section should be 2-4 sentences, specific to THIS company and THIS buyer type.
+
+## The Acquisition Case
+Lead with the most compelling metric from the intake. Why is this company acquisition-ready? What makes the numbers attractive?
+
+## Why ${categoryName} Specifically
+Why would THIS buyer type need to acquire vs. build/partner? What's their strategic constraint? Reference real industry dynamics. If example buyers are available, name them and explain why they'd care.
+
+## The Constraint Flip
+The founder's biggest challenge is often exactly what makes them attractive to the right buyer. Name the founder's constraint and show how this buyer type solves it. If no clear constraint, skip this section.
+
+## What They're Buying
+Bullet list (use - prefix) of 3-5 specific assets/capabilities this buyer type would value. Not generic — mapped to what THIS buyer cares about.
+
+## Bottom Line
+1-2 sentences. Honest assessment tied to the fit score. If score is 80+, say it's strong and why. If 65-79, name what needs to fall into place. If <65, be direct about the gaps.
+
+Return ONLY the markdown text, no JSON wrapper, no code blocks.`;
 }
 
 // =============================================================================
@@ -969,5 +1089,116 @@ Return valid JSON only, no markdown code blocks:
     "tacticalAdvice": "Specific tactical advice on how to position this deal"
   },
   "mentorAdvice": "2-3 sentences of direct, honest advice. If they're burned out, acknowledge it. If timeline is unrealistic, say so. Be the mentor who tells them what they need to hear."
+}`;
+}
+
+// =============================================================================
+// DECISION MEMO PROMPT (Stage 4B)
+// =============================================================================
+
+export function buildDecisionMemoPrompt(
+  companyName: string,
+  selectedCategories: Array<{
+    name: string;
+    fitScore: number;
+    description: string;
+    strengths: string[];
+    gaps: string[];
+    dealStructure?: {
+      cashEquitySplit?: string;
+      earnoutNorms?: string;
+      employmentTerms?: string;
+    };
+    tensions?: Array<{
+      statement: string;
+      whyItMatters: string;
+      options: string[];
+      rank: number;
+      severity?: string;
+    }>;
+    leverage?: {
+      have: string[];
+      against: string[];
+      canBuild: string[];
+    };
+  }>,
+  founderContext: {
+    energyLevel?: string | null;
+    timeHorizon?: string | null;
+    dealBreakers?: string | null;
+    dealPreferences?: string | null;
+  }
+): string {
+  const categorySummaries = selectedCategories.map((cat) => {
+    const tensionsSummary = (cat.tensions || [])
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 3)
+      .map((t) => `  - #${t.rank} [${t.severity || "medium"}]: ${t.statement} → ${t.whyItMatters}`)
+      .join("\n");
+
+    const leverageSummary = cat.leverage
+      ? `  Have: ${cat.leverage.have.join("; ")}\n  Against: ${cat.leverage.against.join("; ")}`
+      : "  No leverage data";
+
+    return `
+--- CATEGORY: ${cat.name} (Fit: ${cat.fitScore}/100) ---
+Description: ${cat.description}
+Strengths: ${cat.strengths.join("; ")}
+Gaps: ${cat.gaps.join("; ")}
+Deal Structure:
+  Cash/Equity: ${cat.dealStructure?.cashEquitySplit || "Not specified"}
+  Earnout: ${cat.dealStructure?.earnoutNorms || "Not specified"}
+  Employment: ${cat.dealStructure?.employmentTerms || "Not specified"}
+Top Tensions:
+${tensionsSummary || "  None identified"}
+Leverage:
+${leverageSummary}`;
+  }).join("\n");
+
+  return `Generate a Decision Memo for ${companyName} comparing ${selectedCategories.length} buyer categories.
+
+=== FOUNDER CONTEXT ===
+Energy: ${founderContext.energyLevel || "Not specified"}
+Timeline: ${founderContext.timeHorizon || "Not specified"}
+Deal Preferences: ${founderContext.dealPreferences || "Not specified"}
+Deal Breakers: ${founderContext.dealBreakers || "Not specified"}
+
+=== CATEGORIES TO COMPARE ===
+${categorySummaries}
+
+=== OUTPUT FORMAT ===
+Return valid JSON with this structure:
+{
+  "executiveSummary": "2-3 sentence situation summary + the decision to be made + bottom line recommendation/framework",
+  "categories": [
+    {
+      "name": "Category Name",
+      "fitScore": 85,
+      "expectedStructure": "Summary of cash/equity/earnout structure",
+      "timeline": "Expected timeline range",
+      "keyStrength": "1-2 sentences on primary strength, may use inline (a), (b) lists",
+      "keyRisk": "1-2 sentences on primary risk",
+      "fitAndLikelihood": "2-3 sentences on fit and realistic probability",
+      "speedAndStructure": "2-3 sentences on timeline and deal terms",
+      "whatYouGiveUp": "2-3 sentences on tradeoffs connected to founder preferences"
+    }
+  ],
+  "closingSummary": "2-3 sentences summarizing the core tradeoff between paths",
+  "tradeoffMatrix": [
+    {
+      "priority": "Maximum upfront cash",
+      "bestPath": "Category Name",
+      "why": "One line reason"
+    }
+  ],
+  "tensionsToResolve": [
+    {
+      "tension": "Tension statement",
+      "affectsCategories": ["Category A", "Category B"],
+      "whyItMatters": "Why resolving this unlocks progress"
+    }
+  ],
+  "recommendation": "Clear recommendation or decision framework (use one of: clear winner, conditional, or values decision framing)",
+  "nextSteps": ["Align stakeholders on path", "Reference per-category deep dive for execution", "For outreach strategy and transaction support, contact help@exitvelocity.me"]
 }`;
 }

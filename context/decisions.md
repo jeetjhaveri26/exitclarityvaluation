@@ -24,16 +24,17 @@
 ## AI Provider
 
 ### Decision: Anthropic Claude (Primary), OpenAI (Fallback Support)
-**Date:** Initial commit
+**Date:** Initial commit → upgraded 2026-02-09
 **Rationale:**
 - Claude produces higher quality M&A-style reasoning in testing
-- Model: `claude-sonnet-4-20250514`
-- 4000-token max response, 55-second timeout
+- Model: `claude-opus-4-20250514` (upgraded from sonnet for better reasoning)
+- 4000-6000 token max response (6000 for Decision Memo), 55-second timeout
 - OpenAI SDK included for potential fallback
 
 **Trade-offs:**
 - Anthropic has no streaming in current implementation
 - Timeout extended to 60s in Vercel for AI-heavy routes
+- Opus is more expensive per token but produces significantly better M&A analysis
 
 ---
 
@@ -74,16 +75,21 @@
 
 ## Flow Design
 
-### Decision: Linear Step-Based Flow
-**Date:** Initial commit
+### Decision: Hub-Based Flow (Updated from Linear)
+**Date:** Initial commit → updated 2026-02-11
 **Rationale:**
 - Progressive disclosure prevents overwhelm
-- Each step builds on previous (intake → rationale → universe → memo)
-- `currentStep` field tracks progress: `intake` → `rationale` → `universe` → `complete`
+- Rationale step removed (added friction without value)
+- Buyer Categories serves as hub — users explore in any order
+- `currentStep` field tracks progress: `intake` → `universe` → `complete`
 
 **Flow:**
 ```
-Onboarding → Intake (6 questions) → Rationale Review → Buyer Universe → [Deep Dive] → Memo
+Onboarding → Intake (6 questions) → Buyer Categories (hub)
+                                       ├── Prep Roadmap (Stage 3A)
+                                       ├── Deal Structure (Stage 3B)
+                                       ├── Category Deep Dive (Stage 4A)
+                                       └── Decision Memo (Stage 4B)
 ```
 
 ---
@@ -290,6 +296,103 @@ Onboarding → Intake (6 questions) → Rationale Review → Buyer Universe → 
 - Simple 1px dividers
 - Black buttons without rounded corners
 - Generous whitespace for authority
+
+---
+
+## AI Model Upgrade
+
+### Decision: Claude Opus 4 (`claude-opus-4-20250514`)
+**Date:** 2026-02-09
+**Rationale:**
+- Upgraded from `claude-sonnet-4-20250514` for higher quality M&A reasoning
+- Opus produces more nuanced deal structure analysis and tension identification
+- Max tokens increased to 6000 for Decision Memo (complex multi-category comparisons)
+
+---
+
+## 6-Prompt Architecture
+
+### Decision: MASTER_PROMPT + Stage-Specific Prompts
+**Date:** 2026-02-09
+**Rationale:**
+- Single MASTER_PROMPT defines expert M&A strategist persona shared across all AI calls
+- Stage prompts focus on specific analysis tasks without repeating persona context
+- Composition: `buildSystemPrompt(stagePrompt) = MASTER_PROMPT + stagePrompt`
+
+**Stages:**
+- Stage 2: Buyer category identification
+- Stage 3A: Preparation roadmap
+- Stage 3B: Deal structure coaching
+- Stage 4A: Full category deep dive
+- Stage 4B: Decision Memo (comparing 2-3 categories)
+
+**Trade-offs:**
+- Longer system prompts increase token usage
+- Benefit: consistent voice and reasoning framework across all outputs
+
+---
+
+## Rationale Step Removal
+
+### Decision: Skip Rationale Review, Go Directly to Buyer Categories
+**Date:** 2026-02-09
+**Rationale:**
+- The separate "rationale review/edit" step added friction without clear value
+- Founders want to see buyer analysis, not review an intermediate summary
+- Flow simplified: Intake → Buyer Categories → [sub-screens] → Decision Memo
+- `currentStep` now tracks: `intake` → `universe` → `complete`
+
+---
+
+## PDF Export with html2pdf.js
+
+### Decision: Replace @react-pdf/renderer with html2pdf.js
+**Date:** 2026-02-11
+**Rationale:**
+- @react-pdf/renderer requires a separate component tree duplicating the screen layout
+- html2pdf.js renders the exact screen content as PDF (WYSIWYG)
+- Multi-page support via canvas-per-page with `addPage/addImage` pattern
+- Same visual output on screen and in exported PDF
+
+**Implementation:**
+- `.pdf-page` elements rendered on screen
+- On export: add `.pdf-export-page` class (sets exact 8.5x11 dimensions)
+- Each page rendered to canvas at 2x scale, then added to jsPDF document
+
+---
+
+## Buyer Categories as Navigation Hub
+
+### Decision: Universe Page as Central Hub for All Analysis
+**Date:** 2026-02-11
+**Rationale:**
+- Buyer Categories is the natural organizing principle — all analysis is per-category
+- Hub pattern: categories listed with links to Prep Roadmap, Deal Structure, Decision Memo
+- Removes need for a linear step-based flow after intake
+- Users can explore in any order: deep dive a single category, compare in memo, or check prep status
+
+**Navigation:**
+- Top buttons: Prep Roadmap, Deal Structure
+- Bottom CTA: Decision Memo
+- Category cards: click for Deep Dive
+- AppHeader dropdown: all screens accessible from anywhere
+
+---
+
+## Decision Memo with Category Selection
+
+### Decision: User Selects 2-3 Categories Before Memo Generation
+**Date:** 2026-02-11
+**Rationale:**
+- Decision Memo compares exit paths — comparing all 5 categories would be unfocused
+- Minimum 2, maximum 3 categories keeps the memo Board-ready and actionable
+- Selection UI pre-checks top categories by fit score, user can adjust
+- Memo stored as JSON in `Memo.narrativeText` (backward-compatible: legacy markdown detected by JSON parse failure)
+
+**Implementation:**
+- Two-phase UI: Category Selection → Document View
+- POST `/api/memo/generate` with `categoryIds[]`
+- AI generates structured comparison with tradeoff matrix, tensions, recommendation
 
 ---
 

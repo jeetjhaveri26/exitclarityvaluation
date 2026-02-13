@@ -4,15 +4,18 @@
 
 ---
 
-## Overall Status: **MVP Complete**
+## Overall Status: **UI Wiring Complete**
 
-The core ExitClarity flow is implemented and functional:
+The full ExitClarity flow is implemented with all AI outputs wired to frontend screens:
 - Email magic link authentication
 - 6-question intake with auto-save
-- AI-generated acquisition rationale
-- Buyer universe with 3-5 categories
-- Category deep dives with prep roadmaps
-- Memo generation with narrative
+- AI-generated buyer categories (Stage 2)
+- Buyer Categories hub with navigation to all sub-screens
+- Prep Roadmap screen (Stage 3A) — PDF document format
+- Deal Structure screen (Stage 3B) — PDF document format
+- Category Deep Dive (Stage 4A) — PDF document format
+- Decision Memo (Stage 4B) — category selection + PDF document format
+- PDF export via html2pdf.js on all document screens
 
 ---
 
@@ -23,103 +26,57 @@ The core ExitClarity flow is implemented and functional:
 | Email Auth (Magic Link) | Complete | Resend HTTP API, dev mode with credentials |
 | Company Onboarding | Complete | Name, sector, stage capture |
 | Intake Form | Complete | 6 questions, auto-save on blur |
-| AI Rationale Generation | Complete | Claude-powered, editable output |
-| Buyer Universe | Complete | 3-5 categories with fit scores |
-| Category Deep Dive | Complete | On-demand generation, cached |
-| Prep Roadmap | Complete | 5-6 actions with mentor tips |
-| Deal Structure Coaching | Complete | Tensions with founder preferences |
-| Memo Generation | Complete | Narrative + buyer map + guidance |
-| PDF Export | Partial | react-pdf/renderer integrated |
+| Buyer Categories (Stage 2) | Complete | 3-5 categories with fit scores, hub navigation |
+| Prep Roadmap (Stage 3A) | Complete | PDF document, aggregated across categories |
+| Deal Structure (Stage 3B) | Complete | PDF document, tensions + leverage per category |
+| Category Deep Dive (Stage 4A) | Complete | PDF document, on-demand AI generation, cached |
+| Decision Memo (Stage 4B) | Complete | Category selection UI (2-3), comparison PDF document |
+| PDF Export | Complete | html2pdf.js, multi-page canvas, all document screens |
+| 6-Prompt AI Architecture | Complete | MASTER_PROMPT + 5 Stage prompts |
+| Navigation Hub | Complete | Buyer Categories as central hub with sub-screen links |
 | 5 Archetypes Framework | Complete | Hidden from users, powers AI reasoning |
 
 ---
 
-## Recent Changes (2026-01-31)
+## Recent Changes (2026-02-11)
 
-### Committed
-1. Increased Vercel function timeout to 60s for AI routes
-2. Fixed magic link auth with Resend HTTP API
-3. Improved intake UX (blur-based auto-save)
-4. Added AI-powered M&A intelligence generation
-5. Enhanced archetype selection UI with signals
+### UI Wiring — 7-Phase Implementation (Uncommitted)
 
-### Session Work (Uncommitted)
+**Phase 1: Data Transform Layer**
+- Fixed data transforms to preserve all AI-generated fields through API → frontend pipeline
+- Fields like `tensions[]`, `leverage{}`, `structures[]`, `mentorAdvice` now flow correctly
 
-**Memo Redesign:**
-- Complete PDF-ready memo with 5-page structure
-- Removed clickable elements (buyer universe was breaking in PDF)
-- Added "The Bottom Line" section with direct advice
-- Removed generic "Positioning Guidance" and "Process Considerations"
-- New functions: `buildPunchyExecutiveSummary()`, `buildBottomLine()`, `buildWhatWeDoFallback()`
+**Phase 2: Prep Roadmap Screen (`/prep`)**
+- New API route `/api/prep` aggregates prep actions across all categories
+- PDF document format with dark cover page, per-category action cards
+- Download as PDF via html2pdf.js
 
-**Onboarding Simplification:**
-- Removed company name input field
-- Added 4-step visual flow with numbers/labels
-- Added mock memo preview on right side
-- Single "Start Your Intake" CTA
+**Phase 3: Deal Structure Screen (`/deal-structure`)**
+- New API route `/api/deal-structure` aggregates deal data across categories
+- PDF document with deal structure overview, tensions (sorted by rank/severity), leverage assessment
+- Download as PDF via html2pdf.js
 
-**AI Content Quality:**
-- Intelligent fallbacks that never show "AI not available" to users
-- `buildCoreValueDriversText()` and `buildMarketContextText()` extract from intake
-- Fixed generic text in deal structure coaching
+**Phase 4: Category Deep Dive Rebuild (`/universe/[categoryId]`)**
+- Transformed from card-based dashboard to 4-page PDF document format
+- Pages: Cover (with fit score badge) → Thesis + Example Buyers → Deal Structure + Tensions + Leverage → Prep Roadmap + CTA
+- `parseBuyerThesis()` splits markdown thesis into structured sections
 
-**Bug Fixes:**
-- Added 401 redirect handling in universe pages
-- Fixed TypeScript errors (missing function parameters, regex flags)
-- Fixed PDF cover page content cutoff (`min-height: 400px`)
+**Phase 5: Decision Memo (`/memo`)**
+- Two-phase UI: Category Selection (min 2, max 3) → Decision Memo Document
+- 4-page PDF: Cover with executive summary → Comparison table → Per-category tradeoffs + closing → Tradeoff matrix + tensions + recommendation + next steps
+- Category selection cards with fit score badges and pre-selection of top categories
 
-**New Files:**
-- `scripts/reset-company-data.ts` - Database cleanup script
-- `components/ui/badge.tsx` - Badge component
-- `context/` directory - Project knowledge base (7 files)
+**Phase 6: AI Service for Decision Memo**
+- New `buildDecisionMemoPrompt()` in `ai-prompts.ts`
+- New `generateDecisionMemoWithAI()` in `ai-service.ts`
+- Stores memo as JSON in `Memo.narrativeText` (backward-compatible with legacy markdown)
 
----
-
-## Recent Changes (2026-02-01)
-
-### Frontend Design System Overhaul
-
-**Adopted Anthropic Frontend Design Skill:**
-- Initial implementation: "Refined Luxury Editorial" (dark slate, amber accents, Playfair Display)
-- **PIVOTED** to "Minimalist, Authoritative, Edgy" based on user feedback
-- Created `/context/SKILL_FRONTEND_DESIGN.md` documenting the design skill
-
-**Current Design Direction: Minimalist/Authoritative**
-- Reference: Bloomberg Terminal meets The Economist
-- White backgrounds, near-black typography
-- No rounded corners, no gradients, no decoration
-- Sharp, confident simplicity
-
-**Typography:**
-- Inter (sans-serif) for all text - clean, confident, no decoration
-- JetBrains Mono for metrics/data
-- Removed Playfair Display serif
-
-**Color Palette:**
-- Pure white background
-- Near-black (#171717) for text and primary actions
-- Neutral grays for hierarchy
-- Semantic colors only for fit scores (emerald/blue/gray)
-- No accent colors (removed amber)
-
-**Updated Files:**
-- `app/globals.css` - Simplified design system, neutral palette, sharp components
-- `app/page.tsx` - Minimalist landing page with numbered sections, black buttons
-- `tailwind.config.ts` - Simplified font families, removed amber colors, removed display font
-
-**Custom CSS Components:**
-- `.ec-card` - Sharp card style (no rounded corners)
-- `.ec-btn-primary` - Solid black button
-- `.ec-btn-secondary` - Outline button
-- `.ec-badge-strong/good/exploratory` - Fit score badges (minimal)
-- `.ec-section-label` - Uppercase tracking labels
-- `.ec-insight-card` - Left-border accent cards
-- `.ec-divider` - Simple 1px lines
-
-**Animations:**
-- `animate-fade-in` - Basic fade (faster: 0.4s)
-- `animate-fade-in-up` - Fade with upward motion (0.5s)
-- `animate-delay-100` through `500` - Staggered timing
+**Phase 7: Navigation Update**
+- Buyer Categories page is now the central hub
+- Top action buttons: Prep Roadmap, Deal Structure
+- Bottom CTA: Decision Memo (replaces old "Skip to Memo")
+- AppHeader dropdown: Dashboard, Edit Intake, Buyer Categories, Prep Roadmap, Deal Structure
+- Dashboard quick links updated with all screens
 
 ---
 
@@ -173,4 +130,4 @@ Required env vars:
 
 ---
 
-*Last updated: 2026-02-01*
+*Last updated: 2026-02-11*

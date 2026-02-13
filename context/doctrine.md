@@ -48,11 +48,13 @@ The AI prompts teach methodology, not sector-specific trivia. We reason about ea
 
 2. **Editable AI outputs** — AI generates theses, categories, roadmaps. Founders can edit anything.
 
-3. **Progressive disclosure** — Start with intake → rationale → buyer universe → deep dive → memo. Don't overwhelm upfront.
+3. **Hub-based exploration** — After intake, Buyer Categories is the hub. Users explore Prep Roadmap, Deal Structure, Deep Dives, and Decision Memo in any order.
 
 4. **Autosave everywhere** — Never lose work. Debounced saves on every input.
 
-5. **Memo as deliverable** — The end product is a board-ready document with narrative + buyer map + 6-month guidance.
+5. **Decision Memo as deliverable** — The end product is a board-ready comparison of 2-3 exit paths with tradeoffs, tensions, and a clear recommendation.
+
+6. **PDF-ready documents** — Every analysis screen is a printable PDF document with a branded cover page. What you see is what exports.
 
 ---
 
@@ -76,4 +78,4 @@ Each archetype includes signals, qualifiers, and self-reflection prompts.
 
 ---
 
-*Last updated: 2026-01-31*
+*Last updated: 2026-02-11*

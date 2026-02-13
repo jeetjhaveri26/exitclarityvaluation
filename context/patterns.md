@@ -110,43 +110,32 @@ await prisma.intakeResponse.upsert({
 
 ---
 
-## AI Call Pattern
+## AI Call Pattern (6-Prompt Architecture)
 
-Structured prompt → Claude → JSON parse → Database save:
+MASTER_PROMPT + Stage prompt → Claude → JSON parse → Database save:
 
 ```typescript
-import Anthropic from "@anthropic-ai/sdk";
-import { buildSomePrompt, MA_SYSTEM_PROMPT } from "@/lib/ai-prompts";
+import { callAnthropicAPI, parseAIResponse, buildSystemPrompt } from "@/lib/ai-service";
+import { STAGE_4A_BUYER_PROMPT } from "@/lib/prompts";
 
-const anthropic = new Anthropic();
+async function generateDeepDive(companyName: string, category: BuyerCategory) {
+  const userPrompt = buildDeepDivePrompt(companyName, category);
+  const systemPrompt = buildSystemPrompt(STAGE_4A_BUYER_PROMPT);
 
-async function generateSomething(ctx: Record<string, string>) {
-  const prompt = buildSomePrompt(companyName, ctx);
+  // callAnthropicAPI uses claude-opus-4-20250514, 55s timeout
+  const response = await callAnthropicAPI(systemPrompt, userPrompt, 4000);
+  if (!response) return null;
 
-  const response = await anthropic.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 4000,
-    system: MA_SYSTEM_PROMPT,
-    messages: [{ role: "user", content: prompt }],
-  });
-
-  // Extract text content
-  const textContent = response.content.find((c) => c.type === "text");
-  if (!textContent || textContent.type !== "text") {
-    throw new Error("No text response from AI");
-  }
-
-  // Parse JSON (prompts request JSON output)
-  const result = JSON.parse(textContent.text);
-
-  // Save to database
-  await prisma.someModel.create({
-    data: { ...result, companyId },
-  });
-
-  return result;
+  return parseAIResponse<DeepDiveResponseAI>(response);
 }
 ```
+
+### Stage Prompt Composition
+```
+buildSystemPrompt(stagePrompt) = MASTER_PROMPT + "\n\n" + stagePrompt
+```
+
+Stages: 2 (Buyers), 3A (Prep), 3B (Deal), 4A (Deep Dive), 4B (Decision Memo)
 
 ---
 
@@ -406,4 +395,56 @@ const fetchData = async () => {
 
 ---
 
-*Last updated: 2026-01-31*
+## PDF Document Pattern
+
+All deliverable screens (Prep, Deal Structure, Deep Dive, Memo) use a consistent PDF document structure:
+
+```tsx
+// Container
+<div className="pdf-document">
+  {/* Dark cover page */}
+  <div className="pdf-page pdf-cover-page">
+    <div className="pdf-cover-content">
+      <h1>Document Title</h1>
+      <p>Company Name</p>
+    </div>
+    <div className="pdf-page-footer">ExitClarity · Confidential</div>
+  </div>
+
+  {/* Content pages */}
+  <div className="pdf-page">
+    <div className="pdf-page-break">
+      {/* Page content */}
+    </div>
+    <div className="pdf-page-footer">Page 2</div>
+  </div>
+</div>
+```
+
+### PDF Export (html2pdf.js)
+```typescript
+const pages = documentRef.current.querySelectorAll('.pdf-page');
+pages.forEach(page => page.classList.add('pdf-export-page')); // 8.5x11 sizing
+
+const pdf = new jsPDF('p', 'mm', 'letter');
+for (let i = 0; i < pages.length; i++) {
+  const canvas = await html2canvas(pages[i], { scale: 2 });
+  const imgData = canvas.toDataURL('image/png');
+  if (i > 0) pdf.addPage();
+  pdf.addImage(imgData, 'PNG', 0, 0, 215.9, 279.4);
+}
+pdf.save('document.pdf');
+```
+
+### CSS Classes
+- `.pdf-document` — Container with max-width, centered
+- `.pdf-page` — Single page with min-height for screen, exact height for export
+- `.pdf-cover-page` — Dark background (#1a1a2e), white text
+- `.pdf-page-break` — Content wrapper within page
+- `.pdf-export-page` — Added during export for exact 8.5x11 dimensions
+- `.pdf-page-footer` — Bottom-aligned footer per page
+- Screen-specific prefixes: `dd-` (deep dive), `dm-` (decision memo), `pr-` (prep), `ds-` (deal structure)
+
+---
+
+*Last updated: 2026-02-11*
