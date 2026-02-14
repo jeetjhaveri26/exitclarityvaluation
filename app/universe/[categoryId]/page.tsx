@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 
 interface ExampleBuyer {
   name: string;
@@ -203,27 +204,14 @@ export default function CategoryDeepDivePage() {
 
   if (isLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <style>{`@keyframes ec-spin { to { transform: rotate(360deg) } }`}</style>
-          <div
-            style={{
-              width: 32,
-              height: 32,
-              border: "3px solid #E4E4E7",
-              borderTopColor: "#18181B",
-              borderRadius: "50%",
-              animation: "ec-spin 0.8s linear infinite",
-              margin: "0 auto 1rem",
-            }}
-          />
-          <p style={{ fontSize: "1rem", fontWeight: 500, color: "#52525B", marginBottom: "0.5rem" }}>
-            Building your deep dive analysis...
-          </p>
-          <p style={{ fontSize: "0.8125rem", fontWeight: 500, color: "#A1A1AA" }}>
-            First load generates AI analysis (may take 30-60 seconds)
-          </p>
-        </div>
+      <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
+        <AppHeader />
+        <LoadingSkeleton
+          message={`Researching buyer category`}
+          subMessage="Generating strategic analysis and buyer intelligence"
+          variant="deepDive"
+          isLoading={isLoading}
+        />
       </div>
     );
   }

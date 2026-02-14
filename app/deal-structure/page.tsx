@@ -2,21 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
 import { PlanningNav } from "@/components/planning-nav";
 import { useCompany } from "@/components/providers/company-provider";
-import {
-  DollarSign,
-  AlertTriangle,
-  TrendingUp,
-  TrendingDown,
-  AlertCircle,
-  CheckCircle2,
-  Sparkles,
-  Scale,
-} from "lucide-react";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 
 interface StructureEntry {
   buyerType: string;
@@ -83,7 +72,6 @@ export default function DealStructurePage() {
       const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
       const response = await fetch(`/api/deal-structure${params}`);
       const result = await response.json();
-
       if (response.ok && result.data) {
         setData(result.data);
         if (result.data.categories.length > 0) {
@@ -105,12 +93,15 @@ export default function DealStructurePage() {
 
   if (isLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          <div style={{ width: "32px", height: "32px", border: "3px solid var(--ec-border)", borderTopColor: "var(--text-primary)", borderRadius: "50%", margin: "0 auto 1rem", animation: "spin 1s linear infinite" }} />
-          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>Loading deal structure analysis...</p>
-        </div>
+      <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
+        <AppHeader />
+        <PlanningNav />
+        <LoadingSkeleton
+          message="Analyzing deal structures"
+          subMessage="Modeling terms and negotiation dynamics for each buyer type"
+          variant="dealStructure"
+          isLoading={isLoading}
+        />
       </div>
     );
   }
@@ -118,266 +109,229 @@ export default function DealStructurePage() {
   const activeCategory = data?.categories.find((c) => c.id === selectedCategory);
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+    <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
       <AppHeader />
       <PlanningNav />
 
-      <main className="ec-content">
-        <div className="space-y-6">
-          {/* Header */}
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <DollarSign className="h-5 w-5 text-muted-foreground" />
-              <h2 className="font-semibold" style={{ fontSize: "1.75rem" }}>Deal Structure</h2>
-            </div>
-            <p className="text-base text-muted-foreground">
-              Expected deal terms by buyer type for {data?.companyName}
-            </p>
+      <div style={{ maxWidth: 880, margin: "0 auto", padding: "0 2rem 5rem" }}>
+        {/* Page Header */}
+        <div style={{ padding: "2rem 0 2rem", borderBottom: "1px solid #E4E4E7", marginBottom: "2.5rem" }}>
+          <h1 style={{ fontSize: "1.75rem", fontWeight: 700, letterSpacing: "-0.03em", color: "#18181B", margin: 0 }}>
+            Deal Structure
+          </h1>
+          <div style={{ fontSize: "0.9375rem", color: "#A1A1AA", marginTop: "0.25rem" }}>
+            Expected deal terms by buyer type for {data?.companyName}
           </div>
+        </div>
 
-          {error && (
-            <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
-              {error}
-            </div>
-          )}
+        {error && (
+          <div style={{ padding: "0.875rem 1rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 8, fontSize: "1rem", fontWeight: 500, color: "#52525B", marginBottom: "2rem" }}>
+            {error}
+          </div>
+        )}
 
-          {!data?.hasData && (
-            <Card>
-              <CardContent className="p-6 text-center">
-                <p className="text-muted-foreground">
-                  No deal structure data available yet. Click into a buyer category to generate the analysis.
-                </p>
-                <Button className="mt-4" onClick={() => router.push("/universe")}>
-                  Go to Buyer Categories
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+        {!data?.hasData && (
+          <div style={{ padding: "2rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 10, textAlign: "center" }}>
+            <p style={{ fontSize: "1rem", color: "#A1A1AA", marginBottom: "1rem" }}>
+              No deal structure data available yet. Click into a buyer category to generate the analysis.
+            </p>
+            <button
+              onClick={() => router.push("/universe")}
+              style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "0.9375rem", fontWeight: 600, color: "#FAFAFA", background: "#18181B", border: "none", padding: "0.625rem 1.25rem", borderRadius: 8, cursor: "pointer" }}
+            >
+              Go to Buyer Categories
+            </button>
+          </div>
+        )}
 
-          {data?.hasData && (
-            <>
-              {/* Category Toggle */}
-              <div className="flex flex-wrap gap-2">
-                {data.categories.map((cat) => (
-                  <Button
+        {data?.hasData && (
+          <>
+            {/* Category Tabs */}
+            <div style={{ display: "flex", gap: "0.25rem", marginBottom: "2.75rem" }}>
+              {data.categories.map((cat) => {
+                const isActive = selectedCategory === cat.id;
+                return (
+                  <button
                     key={cat.id}
-                    variant={selectedCategory === cat.id ? "default" : "outline"}
-                    size="sm"
                     onClick={() => setSelectedCategory(cat.id)}
+                    style={{
+                      fontFamily: "'DM Sans', sans-serif",
+                      fontSize: "0.875rem",
+                      fontWeight: isActive ? 600 : 500,
+                      color: isActive ? "#18181B" : "#A1A1AA",
+                      background: isActive ? "#F4F4F3" : "none",
+                      border: "none",
+                      padding: "0.5rem 0.875rem",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                      transition: "all 0.15s",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "0.5rem",
+                    }}
+                    onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.color = "#52525B"; }}
+                    onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.color = "#A1A1AA"; }}
                   >
                     {cat.name}
-                    <span className="ml-2 text-xs opacity-70">{cat.fitScore}</span>
-                  </Button>
-                ))}
-              </div>
+                    <span style={{
+                      fontFamily: "'JetBrains Mono', monospace",
+                      fontSize: "0.75rem",
+                      fontWeight: 500,
+                      color: isActive ? "#52525B" : "#A1A1AA",
+                      opacity: 0.7,
+                    }}>
+                      {cat.fitScore}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-              {activeCategory && (
-                <div className="space-y-6">
-                  {/* Structure Cards */}
-                  <div>
-                    <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ fontSize: "1.125rem" }}>
-                      <Scale className="h-5 w-5 text-muted-foreground" />
-                      Expected Structure: {activeCategory.name}
-                    </h3>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                      <Card>
-                        <CardHeader className="pb-2">
-                          <CardTitle className="text-[0.9375rem] font-semibold text-muted-foreground">
-                            Cash vs. Equity
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <p className="text-base whitespace-pre-line">
-                            {activeCategory.structures[0]?.upfrontCashRange || activeCategory.dealStructure.cashEquitySplit || "Varies by deal"}
-                          </p>
-                        </CardContent>
-                      </Card>
-                      <Card>
-                        <CardHeader className="pb-2">
-                          <CardTitle className="text-[0.9375rem] font-semibold text-muted-foreground">
-                            Earnout Expectations
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <p className="text-base whitespace-pre-line">
-                            {activeCategory.structures[0]?.earnoutLikelihood
-                              ? `Likelihood: ${activeCategory.structures[0].earnoutLikelihood}`
-                              : activeCategory.dealStructure.earnoutNorms || "Depends on risk allocation"}
-                          </p>
-                        </CardContent>
-                      </Card>
-                      <Card>
-                        <CardHeader className="pb-2">
-                          <CardTitle className="text-[0.9375rem] font-semibold text-muted-foreground">
-                            Retention & Transition
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                          <p className="text-base whitespace-pre-line">
-                            {activeCategory.structures[0]?.retentionExpectation || activeCategory.dealStructure.employmentTerms || "Negotiated case-by-case"}
-                          </p>
-                        </CardContent>
-                      </Card>
+            {activeCategory && (
+              <>
+                {/* Deal Structure Card */}
+                <div style={{ marginBottom: "2.75rem" }}>
+                  <div style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "1rem", letterSpacing: "-0.02em", color: "#18181B" }}>
+                    Expected Structure: {activeCategory.name}
+                  </div>
+                  <div style={{
+                    display: "grid",
+                    gridTemplateColumns: "1fr 1fr 1fr",
+                    gap: 0,
+                    background: "#FFFFFF",
+                    border: "1px solid #E4E4E7",
+                    borderRadius: 10,
+                    overflow: "hidden",
+                  }}>
+                    {/* Cash vs. Equity */}
+                    <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
+                      <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
+                        Cash vs. Equity
+                      </div>
+                      <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                        {activeCategory.structures[0]?.upfrontCashRange || activeCategory.dealStructure.cashEquitySplit || "Varies by deal"}
+                      </div>
                     </div>
-                    {activeCategory.structures[0]?.rationale && (
-                      <p className="text-sm text-muted-foreground mt-3 italic">
-                        {activeCategory.structures[0].rationale}
-                      </p>
-                    )}
+                    {/* Earnout */}
+                    <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
+                      <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
+                        Earnout
+                      </div>
+                      <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                        {activeCategory.structures[0]?.earnoutLikelihood || activeCategory.dealStructure.earnoutNorms || "Depends on risk allocation"}
+                      </div>
+                    </div>
+                    {/* Retention */}
+                    <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column" }}>
+                      <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
+                        Retention
+                      </div>
+                      <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                        {activeCategory.structures[0]?.retentionExpectation || activeCategory.dealStructure.employmentTerms || "Negotiated case-by-case"}
+                      </div>
+                    </div>
                   </div>
 
-                  {/* Tensions */}
-                  {activeCategory.tensions.length > 0 && (
-                    <div>
-                      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ fontSize: "1.125rem" }}>
-                        <AlertTriangle className="h-5 w-5 text-muted-foreground" />
-                        Tensions to Navigate
-                      </h3>
-                      <div className="space-y-3">
-                        {activeCategory.tensions
-                          .sort((a, b) => a.rank - b.rank)
-                          .map((tension, i) => (
-                            <Card key={i} className="border-2">
-                              <CardContent className="p-4">
-                                <div className="flex items-start gap-3">
-                                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-muted flex items-center justify-center text-xs font-mono font-semibold">
-                                    #{tension.rank}
-                                  </div>
-                                  <div className="flex-1 space-y-2">
-                                    <div className="font-semibold text-base flex items-center gap-2">
-                                      {tension.statement}
-                                      {tension.severity && (
-                                        <span
-                                          className="ec-tag"
-                                          style={{
-                                            border: tension.severity === "high"
-                                              ? "1px solid var(--text-primary)"
-                                              : "1px solid var(--ec-border)",
-                                            color: tension.severity === "high"
-                                              ? "var(--text-primary)"
-                                              : "var(--text-muted)",
-                                          }}
-                                        >
-                                          {tension.severity}
-                                        </span>
-                                      )}
-                                    </div>
-                                    <p className="text-[0.8125rem] text-muted-foreground">
-                                      {tension.whyItMatters}
-                                    </p>
-                                    {tension.options.length > 0 && (
-                                      <div className="pt-2 border-t space-y-1">
-                                        <span className="text-xs font-semibold text-muted-foreground">Options:</span>
-                                        {tension.options.map((opt, j) => (
-                                          <div key={j} className="flex items-start gap-2 text-xs text-muted-foreground">
-                                            <CheckCircle2 className="h-3 w-3 mt-0.5 flex-shrink-0" />
-                                            <span>{opt}</span>
-                                          </div>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              </CardContent>
-                            </Card>
-                          ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Leverage Assessment */}
-                  {(activeCategory.leverage.have.length > 0 || activeCategory.leverage.against.length > 0) && (
-                    <div>
-                      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ fontSize: "1.125rem" }}>
-                        <TrendingUp className="h-5 w-5 text-muted-foreground" />
-                        Your Leverage Position
-                      </h3>
-                      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                        <Card>
-                          <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-sm">
-                              <TrendingUp className="h-4 w-4" style={{ color: "var(--sage)" }} />
-                              What You Have
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <ul className="space-y-1.5">
-                              {activeCategory.leverage.have.map((s, i) => (
-                                <li key={i} className="text-base flex items-start gap-2">
-                                  <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--sage)" }} />
-                                  {s}
-                                </li>
-                              ))}
-                            </ul>
-                          </CardContent>
-                        </Card>
-                        <Card>
-                          <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-sm">
-                              <TrendingDown className="h-4 w-4" style={{ color: "var(--amber)" }} />
-                              Working Against You
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <ul className="space-y-1.5">
-                              {activeCategory.leverage.against.map((w, i) => (
-                                <li key={i} className="text-base flex items-start gap-2">
-                                  <AlertCircle className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--amber)" }} />
-                                  {w}
-                                </li>
-                              ))}
-                            </ul>
-                          </CardContent>
-                        </Card>
-                      </div>
-                      {activeCategory.leverage.canBuild.length > 0 && (
-                        <Card className="mt-3">
-                          <CardHeader className="pb-2">
-                            <CardTitle className="flex items-center gap-2 text-sm">
-                              <Sparkles className="h-4 w-4 text-muted-foreground" />
-                              What You Can Build Before Going to Market
-                            </CardTitle>
-                          </CardHeader>
-                          <CardContent>
-                            <ul className="space-y-1.5">
-                              {activeCategory.leverage.canBuild.map((c, i) => (
-                                <li key={i} className="text-base flex items-start gap-2">
-                                  <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                                  {c}
-                                </li>
-                              ))}
-                            </ul>
-                          </CardContent>
-                        </Card>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Mentor Advice */}
-                  {activeCategory.mentorAdvice && (
-                    <Card className="bg-muted/30">
-                      <CardContent className="pt-4">
-                        <div className="flex items-start gap-3">
-                          <Sparkles className="h-5 w-5 text-muted-foreground mt-0.5" />
-                          <div>
-                            <div className="font-semibold text-base mb-1">Mentor Advice</div>
-                            <p className="text-[0.9375rem] text-muted-foreground">{activeCategory.mentorAdvice}</p>
-                          </div>
-                        </div>
-                      </CardContent>
-                    </Card>
+                  {/* Rationale */}
+                  {activeCategory.structures[0]?.rationale && (
+                    <p style={{ fontSize: "0.875rem", color: "#A1A1AA", marginTop: "0.75rem", fontStyle: "italic", lineHeight: 1.5 }}>
+                      {activeCategory.structures[0].rationale}
+                    </p>
                   )}
                 </div>
-              )}
-            </>
-          )}
 
-          {/* Footer note */}
-          <p className="text-[0.8125rem] text-center text-muted-foreground pt-4">
-            Deal structures vary by buyer type. Each category shows what to expect in negotiations.
-          </p>
-        </div>
-      </main>
+                {/* Tensions */}
+                {activeCategory.tensions.length > 0 && (
+                  <div style={{ marginBottom: "2.75rem" }}>
+                    <div style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "1rem", letterSpacing: "-0.02em", color: "#18181B" }}>
+                      Tensions to Navigate
+                    </div>
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
+                      {[...activeCategory.tensions]
+                        .sort((a, b) => a.rank - b.rank)
+                        .map((tension, i) => (
+                          <div
+                            key={i}
+                            style={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: "1rem",
+                              padding: "1.125rem 1.25rem",
+                              background: "#FFFFFF",
+                              border: "1px solid #E4E4E7",
+                              borderRadius: 8,
+                              borderLeft: "3px solid #A18343",
+                            }}
+                          >
+                            {/* Numbered badge */}
+                            <div style={{
+                              fontFamily: "'JetBrains Mono', monospace",
+                              fontSize: "0.8125rem",
+                              fontWeight: 600,
+                              color: "#A18343",
+                              background: "rgba(161, 131, 67, 0.06)",
+                              width: 28,
+                              height: 28,
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              borderRadius: 6,
+                              flexShrink: 0,
+                              marginTop: "0.0625rem",
+                            }}>
+                              {tension.rank}
+                            </div>
+                            <div style={{ flex: 1 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                                <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                                  {tension.statement}
+                                </div>
+                                {tension.severity && (
+                                  <span style={{
+                                    fontSize: "0.6875rem",
+                                    fontWeight: 600,
+                                    padding: "0.1rem 0.375rem",
+                                    borderRadius: 4,
+                                    color: tension.severity.toLowerCase() === "high" ? "#A18343" : "#A1A1AA",
+                                    background: tension.severity.toLowerCase() === "high" ? "rgba(161, 131, 67, 0.06)" : "#F4F4F3",
+                                    textTransform: "uppercase" as const,
+                                    letterSpacing: "0.03em",
+                                  }}>
+                                    {tension.severity}
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: "0.875rem", color: "#A1A1AA", marginTop: "0.25rem", lineHeight: 1.5 }}>
+                                {tension.whyItMatters}
+                              </div>
+
+                              {/* Options */}
+                              {tension.options.length > 0 && (
+                                <div style={{ marginTop: "0.625rem", paddingTop: "0.5rem", borderTop: "1px solid #F0F0F0" }}>
+                                  <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "#A1A1AA", marginBottom: "0.375rem", letterSpacing: "0.03em" }}>
+                                    Options:
+                                  </div>
+                                  <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                                    {tension.options.map((opt, j) => (
+                                      <div key={j} style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", fontSize: "0.8125rem", color: "#52525B", lineHeight: 1.5 }}>
+                                        <span style={{ color: "#A1A1AA", flexShrink: 0, marginTop: "0.125rem" }}>&rarr;</span>
+                                        <span>{opt}</span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

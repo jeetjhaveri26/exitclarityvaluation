@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { useCompany } from "@/components/providers/company-provider";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 
 interface BuyerCategory {
   id: string;
@@ -84,23 +85,21 @@ export default function UniversePage() {
     }
   };
 
+  const categories = data?.categories || [];
+
   if (isLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          <div style={{
-            width: 32, height: 32, border: "3px solid var(--ec-border)",
-            borderTopColor: "var(--text-primary)", borderRadius: "50%",
-            margin: "0 auto 1rem", animation: "spin 1s linear infinite",
-          }} />
-          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>Analyzing your buyer universe...</p>
-        </div>
+      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+        <AppHeader />
+        <LoadingSkeleton
+          message="Analyzing your company"
+          subMessage="Building buyer categories based on your profile"
+          variant="categories"
+          isLoading={isLoading}
+        />
       </div>
     );
   }
-
-  const categories = data?.categories || [];
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)" }}>

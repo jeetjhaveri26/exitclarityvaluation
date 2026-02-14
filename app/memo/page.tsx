@@ -1,22 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
 import { PlanningNav } from "@/components/planning-nav";
 import { useCompany } from "@/components/providers/company-provider";
-import {
-  FileText,
-  Download,
-  CheckCircle2,
-  AlertTriangle,
-  ArrowRight,
-  TrendingUp,
-  TrendingDown,
-  Scale,
-} from "lucide-react";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 
 interface CategoryOption {
   id: string;
@@ -60,16 +49,36 @@ interface DecisionMemoData {
   nextSteps: string[];
 }
 
-function getFitScoreClass(score: number): string {
-  if (score >= 75) return "ec-score ec-score-high";
-  if (score >= 60) return "ec-score ec-score-mid";
-  return "ec-score ec-score-low";
+function getScoreBadgeStyle(score: number): React.CSSProperties {
+  const base: React.CSSProperties = {
+    fontFamily: "'JetBrains Mono', monospace",
+    fontSize: "0.9375rem",
+    fontWeight: 600,
+    minWidth: 38,
+    height: 38,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    flexShrink: 0,
+  };
+  if (score >= 75) return { ...base, background: "rgba(77, 124, 91, 0.06)", color: "#4D7C5B" };
+  if (score >= 60) return { ...base, background: "rgba(161, 131, 67, 0.06)", color: "#A18343" };
+  return { ...base, background: "#F4F4F3", color: "#A1A1AA" };
 }
 
-function getFitScoreLabel(score: number): string {
-  if (score >= 80) return "Strong Fit";
-  if (score >= 60) return "Good Fit";
-  return "Exploratory";
+/** Strip markdown formatting: **bold**, *italic*, unescaped emoji, etc. */
+function renderPlainText(text: string): string {
+  if (!text) return "";
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/\*(.+?)\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/_(.+?)_/g, "$1")
+    .replace(/`(.+?)`/g, "$1")
+    .replace(/^#+\s+/gm, "")
+    .replace(/^[-*]\s+/gm, "")
+    .trim();
 }
 
 export default function MemoPage() {
@@ -78,13 +87,7 @@ export default function MemoPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isGenerating, setIsGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Category selection state
   const [categories, setCategories] = useState<CategoryOption[]>([]);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [showSelection, setShowSelection] = useState(false);
-
-  // Decision memo data
   const [memo, setMemo] = useState<{
     companyName: string;
     generatedAt: string;
@@ -103,23 +106,24 @@ export default function MemoPage() {
       const response = await fetch(`/api/memo${params}`);
       const data = await response.json();
 
-      // Always capture categories for re-generation
       if (data.categories) {
         setCategories(data.categories);
       }
 
       if (response.ok && data.memo?.decisionMemo) {
         setMemo(data.memo);
-      } else if (response.ok && data.memo?.isLegacy) {
-        // Legacy memo — show selection UI to regenerate
-        setShowSelection(true);
-      } else if (response.status === 404 && data.needsGeneration) {
-        setShowSelection(true);
-        if (data.categories) {
-          setCategories(data.categories);
-          // Pre-select top categories
-          const preSelected = data.categories.slice(0, 3).map((c: CategoryOption) => c.id);
-          setSelectedIds(new Set(preSelected));
+      } else if (
+        (response.ok && data.memo?.isLegacy) ||
+        (response.status === 404 && data.needsGeneration)
+      ) {
+        // Auto-generate with top 3 categories
+        if (data.categories && data.categories.length >= 2) {
+          const topIds = data.categories.slice(0, 3).map((c: CategoryOption) => c.id);
+          await autoGenerate(topIds);
+        } else if (response.status === 404 && !data.categories?.length) {
+          router.push("/universe");
+        } else {
+          setError("Need at least 2 buyer categories. Generate deep dives first.");
         }
       } else if (response.status === 404) {
         router.push("/universe");
@@ -133,64 +137,35 @@ export default function MemoPage() {
     }
   };
 
-  const toggleCategory = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else if (next.size < 3) {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const generateMemo = async () => {
-    if (selectedIds.size < 2) {
-      setError("Please select at least 2 buyer categories to compare.");
-      return;
-    }
-
+  const autoGenerate = async (categoryIds: string[]) => {
     setIsGenerating(true);
     setError(null);
-    setShowSelection(false);
-
     try {
       const response = await fetch("/api/memo/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          categoryIds: Array.from(selectedIds),
+          categoryIds,
           companyId: selectedCompany?.id,
         }),
       });
-
       const data = await response.json();
-
       if (response.ok && data.memo?.decisionMemo) {
         setMemo(data.memo);
       } else {
         setError(data.error || "Failed to generate memo");
-        setShowSelection(true);
       }
     } catch {
       setError("Network error. Please try again.");
-      setShowSelection(true);
     } finally {
       setIsGenerating(false);
     }
-  };
-
-  const handleRegenerate = () => {
-    setShowSelection(true);
-    setMemo(null);
   };
 
   const handleDownloadPDF = async () => {
     if (!memo?.decisionMemo) return;
     const { pdf } = await import("@react-pdf/renderer");
     const { DecisionMemoPdf } = await import("@/lib/pdf/decision-memo-pdf");
-
     const dm = memo.decisionMemo;
     const pdfData = {
       companyName: dm.companyName,
@@ -202,7 +177,6 @@ export default function MemoPage() {
       recommendation: dm.recommendation,
       nextSteps: dm.nextSteps,
     };
-
     const blob = await pdf(<DecisionMemoPdf data={pdfData} />).toBlob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -212,363 +186,491 @@ export default function MemoPage() {
     URL.revokeObjectURL(url);
   };
 
+  // Filter next steps to remove marketing CTAs
+  const filteredNextSteps = useMemo(() => {
+    if (!memo?.decisionMemo?.nextSteps) return [];
+    return memo.decisionMemo.nextSteps.filter(
+      (step) => !step.toLowerCase().includes("contact help@") && !step.toLowerCase().includes("exitvelocity")
+    );
+  }, [memo]);
+
+  // Loading / generating state
   if (isLoading || isGenerating) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          <div style={{ width: "32px", height: "32px", border: "3px solid var(--ec-border)", borderTopColor: "var(--text-primary)", borderRadius: "50%", margin: "0 auto 1rem", animation: "spin 1s linear infinite" }} />
-          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>
-            {isGenerating
-              ? "Generating your Decision Memo..."
-              : "Loading..."}
+      <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
+        <AppHeader />
+        <PlanningNav />
+        <LoadingSkeleton
+          message="Preparing your decision memo"
+          subMessage="Comparing your top buyer categories side by side"
+          variant="memo"
+          isLoading={isLoading || isGenerating}
+        />
+      </div>
+    );
+  }
+
+  // If no memo, show error state
+  if (!memo?.decisionMemo) {
+    return (
+      <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
+        <AppHeader />
+        <PlanningNav />
+        <div style={{ maxWidth: 880, margin: "0 auto", padding: "2.5rem 2rem 5rem", textAlign: "center" }}>
+          {error && (
+            <div style={{ padding: "0.875rem 1rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 8, fontSize: "1rem", fontWeight: 500, color: "#52525B", marginBottom: "2rem" }}>
+              {error}
+            </div>
+          )}
+          <p style={{ fontSize: "1rem", color: "#A1A1AA", marginBottom: "1rem" }}>
+            Could not load or generate the decision memo. Make sure you have at least 2 buyer categories with deep dives.
           </p>
+          <button
+            onClick={() => router.push("/universe")}
+            style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "0.9375rem", fontWeight: 600, color: "#FAFAFA", background: "#18181B", border: "none", padding: "0.625rem 1.25rem", borderRadius: 8, cursor: "pointer" }}
+          >
+            Go to Buyer Categories
+          </button>
         </div>
       </div>
     );
   }
 
-  // CATEGORY SELECTION VIEW
-  if (showSelection || !memo?.decisionMemo) {
-    return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
-        <AppHeader />
-        <PlanningNav />
-
-        <main className="ec-content">
-          <div className="space-y-6">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <Scale className="h-5 w-5 text-muted-foreground" />
-                <h2 className="font-semibold" style={{ fontSize: "1.75rem" }}>
-                  Decision Memo
-                </h2>
-              </div>
-              <p className="text-base text-muted-foreground">
-                Select 2-3 buyer categories to compare in a board-ready
-                decision document.
-              </p>
-            </div>
-
-            {error && (
-              <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
-                {error}
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {categories.map((cat) => {
-                const isSelected = selectedIds.has(cat.id);
-                return (
-                  <Card
-                    key={cat.id}
-                    className={`cursor-pointer transition-all ${
-                      isSelected
-                        ? "border-2 border-primary bg-primary/5"
-                        : "hover:border-primary/50"
-                    }`}
-                    onClick={() => toggleCategory(cat.id)}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-5 h-5 rounded border-2 flex items-center justify-center flex-shrink-0 ${
-                            isSelected
-                              ? "bg-primary border-primary text-primary-foreground"
-                              : "border-muted-foreground/30"
-                          }`}
-                        >
-                          {isSelected && (
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2">
-                            <span className="font-semibold text-sm">
-                              {cat.name}
-                            </span>
-                            <span
-                              className={getFitScoreClass(cat.fitScore)}
-                              style={{ fontSize: "0.75rem", padding: "0.125rem 0.5rem" }}
-                            >
-                              {cat.fitScore}
-                            </span>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
-                            {cat.description}
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center justify-between pt-2">
-              <span className="text-xs text-muted-foreground">
-                {selectedIds.size} of {Math.min(3, categories.length)} selected
-                (min 2, max 3)
-              </span>
-              <Button
-                onClick={generateMemo}
-                disabled={selectedIds.size < 2}
-              >
-                Generate Decision Memo
-              </Button>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
-  }
-
-  // DECISION MEMO DOCUMENT VIEW
   const dm = memo.decisionMemo;
+  const maxFitScore = Math.max(...dm.categories.map((c) => c.fitScore));
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
-      {/* Web-only header */}
+    <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
       <div className="no-print">
         <AppHeader />
         <PlanningNav />
       </div>
 
-      {/* Action bar */}
-      <div className="no-print border-b bg-muted/30">
-        <div className="container mx-auto px-4 py-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <FileText className="h-4 w-4" />
-              <span>Exit Path Decision Memo</span>
-            </div>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                size="default"
-                className="flex-1 sm:flex-none sm:h-9"
-                onClick={handleRegenerate}
-              >
-                Regenerate
-              </Button>
-              <Button
-                size="default"
-                className="flex-1 sm:flex-none sm:h-9"
-                onClick={handleDownloadPDF}
-              >
-                <Download className="h-4 w-4 mr-2" />
-                <span className="hidden sm:inline">Download </span>PDF
-              </Button>
+      <div style={{ maxWidth: 880, margin: "0 auto", padding: "0 2rem 5rem" }}>
+        {/* Page Header */}
+        <div style={{
+          padding: "2rem 0 2rem",
+          borderBottom: "1px solid #E4E4E7",
+          marginBottom: "2.5rem",
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+        }}>
+          <div>
+            <h1 style={{ fontSize: "1.75rem", fontWeight: 700, letterSpacing: "-0.03em", lineHeight: 1.3, color: "#18181B", margin: 0 }}>
+              Exit Path Decision Memo
+            </h1>
+            <div style={{ fontSize: "0.9375rem", color: "#A1A1AA", marginTop: "0.25rem" }}>
+              Comparing {dm.categories.length} buyer categories for {dm.companyName}
             </div>
           </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginTop: "0.5rem" }}>
+            <button
+              onClick={handleDownloadPDF}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: "0.9375rem",
+                fontWeight: 600,
+                color: "#FAFAFA",
+                background: "#18181B",
+                border: "none",
+                padding: "0.625rem 1.25rem",
+                borderRadius: 8,
+                cursor: "pointer",
+                transition: "opacity 0.15s",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
+            >
+              &darr; Download PDF
+            </button>
+          </div>
         </div>
-      </div>
 
-      {error && (
-        <div className="no-print container mx-auto px-4 py-4">
-          <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
+        {error && (
+          <div style={{ padding: "0.875rem 1rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 8, fontSize: "1rem", fontWeight: 500, color: "#52525B", marginBottom: "2rem" }}>
             {error}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Web content */}
-      <main className="ec-content">
-        <div className="space-y-8">
-          {/* Executive Summary */}
-          <div className="p-4 bg-muted/30 border rounded-lg">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Executive Summary</h3>
-            <p className="text-base text-foreground leading-relaxed">{dm.executiveSummary}</p>
+        {/* ================================================================
+            EXECUTIVE SUMMARY
+            ================================================================ */}
+        <div style={{ marginBottom: "2.75rem" }}>
+          <div style={{
+            background: "#FFFFFF",
+            border: "1px solid #E4E4E7",
+            borderRadius: 10,
+            padding: "1.5rem 1.75rem",
+          }}>
+            <div style={{
+              fontSize: "0.6875rem",
+              fontWeight: 600,
+              color: "#A1A1AA",
+              letterSpacing: "0.06em",
+              textTransform: "uppercase" as const,
+              marginBottom: "0.625rem",
+            }}>
+              Executive Summary
+            </div>
+            <p style={{ fontSize: "1.0625rem", color: "#52525B", lineHeight: 1.75, margin: 0 }}>
+              {renderPlainText(dm.executiveSummary)}
+            </p>
           </div>
-
-          {/* Comparison Table */}
-          <section>
-            <h2 className="font-bold mb-4" style={{ fontSize: "1.125rem" }}>Buyer Categories Under Consideration</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm border-collapse">
-                <thead>
-                  <tr style={{ background: "var(--ec-muted)" }}>
-                    <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Category</th>
-                    <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Fit</th>
-                    <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Structure</th>
-                    <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Timeline</th>
-                    <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Strength</th>
-                    <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Risk</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dm.categories.map((cat, i) => (
-                    <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                      <td className="p-2 font-semibold">{cat.name}</td>
-                      <td className="p-2">
-                        <span className={getFitScoreClass(cat.fitScore)} style={{ fontSize: "0.75rem", padding: "0.125rem 0.5rem", fontWeight: 700 }}>
-                          {cat.fitScore}
-                        </span>
-                      </td>
-                      <td className="p-2 text-muted-foreground">{cat.expectedStructure}</td>
-                      <td className="p-2 text-muted-foreground">{cat.timeline}</td>
-                      <td className="p-2 text-muted-foreground">{cat.keyStrength}</td>
-                      <td className="p-2 text-muted-foreground">{cat.keyRisk}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          {/* Tradeoffs */}
-          <section>
-            <h2 className="font-bold mb-4" style={{ fontSize: "1.125rem" }}>What You Get vs. What You Give Up</h2>
-            {dm.categories.map((cat, i) => (
-              <div key={i} className="mb-6 pb-6 border-b last:border-b-0">
-                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Category {String.fromCharCode(65 + i)}</div>
-                <h3 className="font-bold text-base mt-1 mb-3">{cat.name}</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="p-3 bg-muted/30 rounded-lg border">
-                    <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1 mb-1" style={{ color: "var(--sage)" }}>
-                      <TrendingUp className="h-3.5 w-3.5" /> Fit & Likelihood
-                    </div>
-                    <p className="text-[0.9375rem] text-muted-foreground">{cat.fitAndLikelihood}</p>
-                  </div>
-                  <div className="p-3 bg-muted/30 rounded-lg border">
-                    <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1 mb-1" style={{ color: "var(--text-secondary)" }}>
-                      <Scale className="h-3.5 w-3.5" /> Speed & Structure
-                    </div>
-                    <p className="text-[0.9375rem] text-muted-foreground">{cat.speedAndStructure}</p>
-                  </div>
-                  <div className="p-3 sm:col-span-2" style={{ background: "var(--surface)", border: "1px solid var(--ec-border)", borderLeft: "3px solid var(--amber)", borderRadius: "8px" }}>
-                    <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1 mb-1" style={{ color: "var(--amber)" }}>
-                      <TrendingDown className="h-3.5 w-3.5" /> What You Give Up
-                    </div>
-                    <p className="text-[0.9375rem] text-muted-foreground">{cat.whatYouGiveUp}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
-            {dm.closingSummary && (
-              <div className="p-3 bg-muted/30 border-l-4 border-l-slate-800 rounded-r-lg">
-                <p className="text-[0.9375rem] leading-relaxed">{dm.closingSummary}</p>
-              </div>
-            )}
-          </section>
-
-          {/* Decision Framework */}
-          <section>
-            <h2 className="font-bold mb-4" style={{ fontSize: "1.125rem" }}>Decision Framework</h2>
-
-            {dm.tradeoffMatrix.length > 0 && (
-              <div className="mb-6">
-                <h3 className="text-base font-semibold mb-2 flex items-center gap-2">
-                  <Scale className="h-4 w-4 text-muted-foreground" />
-                  If You Prioritize...
-                </h3>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm border-collapse">
-                    <thead>
-                      <tr style={{ background: "var(--ec-muted)" }}>
-                        <th className="text-left p-2 font-semibold text-xs uppercase">Priority</th>
-                        <th className="text-left p-2 font-semibold text-xs uppercase">Best Path</th>
-                        <th className="text-left p-2 font-semibold text-xs uppercase">Why</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {dm.tradeoffMatrix.map((row, i) => (
-                        <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
-                          <td className="p-2 font-semibold">{row.priority}</td>
-                          <td className="p-2 font-semibold" style={{ color: "var(--sage)" }}>{row.bestPath}</td>
-                          <td className="p-2 text-muted-foreground">{row.why}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {dm.tensionsToResolve.length > 0 && (
-              <div className="mb-6">
-                <h3 className="text-base font-semibold mb-2 flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-                  Key Tensions to Resolve
-                </h3>
-                <div className="space-y-2">
-                  {dm.tensionsToResolve.map((t, i) => (
-                    <div key={i} className="flex gap-3 p-3 bg-muted/20 border rounded-lg">
-                      <div className="flex-shrink-0 w-6 h-6 rounded-full bg-muted flex items-center justify-center text-xs font-bold">{i + 1}</div>
-                      <div>
-                        <div className="text-sm font-semibold">
-                          {t.tension}
-                          {t.affectsCategories.length > 0 && (
-                            <span className="font-normal text-muted-foreground"> — affects {t.affectsCategories.join(", ")}</span>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">{t.whyItMatters}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Recommendation */}
-            <div className="mb-4" style={{ background: "var(--surface)", border: "1px solid var(--ec-border)", borderLeft: "3px solid var(--sage)", borderRadius: "8px", padding: "1rem" }}>
-              <div className="flex items-center gap-2 mb-2" style={{ color: "var(--sage)" }}>
-                <CheckCircle2 className="h-5 w-5" />
-                <h3 className="font-bold text-sm">Recommendation</h3>
-              </div>
-              <p className="text-base leading-relaxed">{dm.recommendation}</p>
-            </div>
-
-            {/* Next Steps */}
-            <div>
-              <h4 className="text-sm font-semibold text-muted-foreground mb-2">Next Steps</h4>
-              <ul className="space-y-1.5">
-                {dm.nextSteps.map((step, i) => (
-                  <li key={i} className="text-base flex items-start gap-2">
-                    <ArrowRight className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                    {step}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </section>
         </div>
-      </main>
 
-      {/* Web-only footer */}
-      <div className="no-print ec-content">
-        <div>
-          <div className="border-2 rounded-lg p-6 bg-muted/30">
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="flex items-start gap-4">
-                <CheckCircle2 className="h-6 w-6 text-primary mt-0.5 flex-shrink-0" />
-                <div>
-                  <h3 className="font-semibold">
-                    Decision memo ready
-                  </h3>
-                  <p className="text-[0.9375rem] text-muted-foreground mt-1">
-                    Download the PDF to share with your board or advisors.
-                  </p>
+        {/* ================================================================
+            COMPARISON CARDS
+            ================================================================ */}
+        <div style={{ marginBottom: "2.75rem" }}>
+          <div style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "1rem", letterSpacing: "-0.02em", color: "#18181B" }}>
+            Paths Under Consideration
+          </div>
+          <div style={{
+            display: "grid",
+            gridTemplateColumns: dm.categories.length === 2 ? "1fr 1fr" : "repeat(3, 1fr)",
+            gap: "0.75rem",
+          }}>
+            {dm.categories.map((cat, i) => {
+              const isRecommended = cat.fitScore === maxFitScore;
+              return (
+                <div
+                  key={i}
+                  style={{
+                    background: "#FFFFFF",
+                    border: isRecommended ? "2px solid rgba(77, 124, 91, 0.2)" : "1px solid #E4E4E7",
+                    borderRadius: 10,
+                    padding: "1.25rem 1.375rem",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 0,
+                    position: "relative",
+                  }}
+                >
+                  {/* Recommended badge */}
+                  {isRecommended && (
+                    <span style={{
+                      position: "absolute",
+                      top: "-0.5rem",
+                      right: "1rem",
+                      fontSize: "0.6875rem",
+                      fontWeight: 600,
+                      color: "#4D7C5B",
+                      background: "#F3F7F4",
+                      padding: "0.125rem 0.5rem",
+                      borderRadius: 4,
+                      letterSpacing: "0.03em",
+                      textTransform: "uppercase" as const,
+                    }}>
+                      Recommended
+                    </span>
+                  )}
+
+                  {/* Header: name + score */}
+                  <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: "0.75rem", marginBottom: "1rem" }}>
+                    <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.35, flex: 1 }}>
+                      {cat.name}
+                    </div>
+                    <div style={getScoreBadgeStyle(cat.fitScore)}>
+                      {cat.fitScore}
+                    </div>
+                  </div>
+
+                  {/* Details */}
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", paddingTop: "0.875rem", borderTop: "1px solid #F0F0F0" }}>
+                    {/* Deal */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
+                      <span style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.05em", textTransform: "uppercase" as const }}>Deal</span>
+                      <span style={{ fontSize: "0.875rem", color: "#52525B", lineHeight: 1.45 }}>{renderPlainText(cat.expectedStructure)}</span>
+                    </div>
+
+                    {/* Timeline */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: "0.125rem" }}>
+                      <span style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.05em", textTransform: "uppercase" as const }}>Timeline</span>
+                      <span style={{ fontSize: "0.875rem", color: "#52525B", lineHeight: 1.45 }}>{renderPlainText(cat.timeline)}</span>
+                    </div>
+
+                    {/* Strength */}
+                    <div style={{ fontSize: "0.8125rem", lineHeight: 1.45, display: "flex", alignItems: "flex-start", gap: "0.375rem", color: "#4D7C5B" }}>
+                      <span style={{ fontWeight: 700, flexShrink: 0 }}>+</span>
+                      <span>{renderPlainText(cat.keyStrength)}</span>
+                    </div>
+
+                    {/* Risk */}
+                    <div style={{ fontSize: "0.8125rem", lineHeight: 1.45, display: "flex", alignItems: "flex-start", gap: "0.375rem", color: "#A18343" }}>
+                      <span style={{ fontWeight: 700, flexShrink: 0 }}>&ndash;</span>
+                      <span>{renderPlainText(cat.keyRisk)}</span>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Section divider */}
+        <div style={{ height: 1, background: "#F0F0F0", marginBottom: "2.75rem" }} />
+
+        {/* ================================================================
+            DECISION FRAMEWORK TABLE
+            ================================================================ */}
+        {dm.tradeoffMatrix.length > 0 && (
+          <div style={{ marginBottom: "2.75rem" }}>
+            <div style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "1rem", letterSpacing: "-0.02em", color: "#18181B" }}>
+              Decision Framework
+            </div>
+            <div style={{
+              background: "#FFFFFF",
+              border: "1px solid #E4E4E7",
+              borderRadius: 10,
+              overflow: "hidden",
+            }}>
+              {/* Table header */}
+              <div style={{
+                display: "grid",
+                gridTemplateColumns: "28% 38% 34%",
+                background: "#F4F4F3",
+                borderBottom: "1px solid #E4E4E7",
+              }}>
+                <div style={{ padding: "0.875rem 1.25rem", fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.05em", textTransform: "uppercase" as const }}>
+                  If You Prioritize...
+                </div>
+                <div style={{ padding: "0.875rem 1.25rem", fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.05em", textTransform: "uppercase" as const }}>
+                  Best Path
+                </div>
+                <div style={{ padding: "0.875rem 1.25rem", fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.05em", textTransform: "uppercase" as const }}>
+                  Why
                 </div>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => router.push("/universe")}
-                >
-                  Buyer Categories
-                </Button>
-                <Button size="sm" onClick={handleDownloadPDF}>
-                  <Download className="h-4 w-4 mr-2" />
-                  Download PDF
-                </Button>
-              </div>
+              {/* Rows */}
+              {dm.tradeoffMatrix.map((row, i) => {
+                // Find the category to link to deep dive
+                const matchedCat = categories.find((c) => c.name === row.bestPath);
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "28% 38% 34%",
+                      borderBottom: i < dm.tradeoffMatrix.length - 1 ? "1px solid #F0F0F0" : "none",
+                    }}
+                  >
+                    <div style={{ padding: "1rem 1.25rem", fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.5 }}>
+                      {renderPlainText(row.priority)}
+                    </div>
+                    <div style={{ padding: "1rem 1.25rem", fontSize: "0.9375rem", lineHeight: 1.5 }}>
+                      {matchedCat ? (
+                        <button
+                          onClick={() => router.push(`/universe/${matchedCat.id}`)}
+                          style={{
+                            fontFamily: "'DM Sans', sans-serif",
+                            fontSize: "0.9375rem",
+                            fontWeight: 500,
+                            color: "#4D7C5B",
+                            background: "none",
+                            border: "none",
+                            padding: 0,
+                            cursor: "pointer",
+                            textDecoration: "none",
+                            textAlign: "left",
+                          }}
+                          onMouseEnter={(e) => { e.currentTarget.style.textDecoration = "underline"; }}
+                          onMouseLeave={(e) => { e.currentTarget.style.textDecoration = "none"; }}
+                        >
+                          {renderPlainText(row.bestPath)}
+                        </button>
+                      ) : (
+                        <span style={{ color: "#4D7C5B", fontWeight: 500 }}>{renderPlainText(row.bestPath)}</span>
+                      )}
+                    </div>
+                    <div style={{ padding: "1rem 1.25rem", fontSize: "0.875rem", color: "#A1A1AA", lineHeight: 1.5 }}>
+                      {renderPlainText(row.why)}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            KEY TENSIONS TO RESOLVE
+            ================================================================ */}
+        {dm.tensionsToResolve.length > 0 && (
+          <div style={{ marginBottom: "2.75rem" }}>
+            <div style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "1rem", letterSpacing: "-0.02em", color: "#18181B" }}>
+              Key Tensions to Resolve
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
+              {dm.tensionsToResolve.map((t, i) => (
+                <div
+                  key={i}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "1rem",
+                    padding: "1.125rem 1.25rem",
+                    background: "#FFFFFF",
+                    border: "1px solid #E4E4E7",
+                    borderRadius: 8,
+                    borderLeft: "3px solid #A18343",
+                  }}
+                >
+                  <div style={{
+                    fontFamily: "'JetBrains Mono', monospace",
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#A18343",
+                    background: "rgba(161, 131, 67, 0.06)",
+                    width: 28,
+                    height: 28,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 6,
+                    flexShrink: 0,
+                    marginTop: "0.0625rem",
+                  }}>
+                    {i + 1}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                      {renderPlainText(t.tension)}
+                    </div>
+                    <div style={{ fontSize: "0.875rem", color: "#A1A1AA", marginTop: "0.25rem", lineHeight: 1.5 }}>
+                      {renderPlainText(t.whyItMatters)}
+                    </div>
+                    {t.affectsCategories.length > 0 && (
+                      <div style={{ fontSize: "0.75rem", color: "#A1A1AA", marginTop: "0.375rem", fontStyle: "italic" }}>
+                        Affects: {t.affectsCategories.join(", ")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Section divider */}
+        <div style={{ height: 1, background: "#F0F0F0", marginBottom: "2.75rem" }} />
+
+        {/* ================================================================
+            RECOMMENDATION
+            ================================================================ */}
+        {dm.recommendation && (
+          <div style={{ marginBottom: "2.75rem" }}>
+            <div style={{
+              background: "#F9F7F2",
+              border: "1px solid #EDE8DC",
+              borderRadius: 12,
+              padding: "1.75rem 2rem",
+            }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.625rem", marginBottom: "0.875rem" }}>
+                <div style={{
+                  width: 32,
+                  height: 32,
+                  background: "rgba(77, 124, 91, 0.1)",
+                  borderRadius: 8,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "1rem",
+                  color: "#4D7C5B",
+                }}>
+                  &#x2713;
+                </div>
+                <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#4D7C5B" }}>
+                  Recommendation
+                </div>
+              </div>
+              <p style={{ fontSize: "1rem", color: "#52525B", lineHeight: 1.75, margin: 0 }}>
+                {renderPlainText(dm.recommendation)}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            NEXT STEPS
+            ================================================================ */}
+        {filteredNextSteps.length > 0 && (
+          <div style={{ marginBottom: "2.75rem" }}>
+            <div style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "1rem", letterSpacing: "-0.02em", color: "#18181B" }}>
+              Next Steps
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              {filteredNextSteps.map((step, i) => (
+                <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: "0.75rem", fontSize: "0.9375rem", color: "#52525B", lineHeight: 1.5 }}>
+                  <span style={{ color: "#4D7C5B", fontSize: "1rem", marginTop: "0.125rem", flexShrink: 0 }}>&rarr;</span>
+                  <span>{renderPlainText(step)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================
+            FOOTER
+            ================================================================ */}
+        <div className="no-print" style={{
+          marginTop: "3rem",
+          padding: "1.5rem 0",
+          borderTop: "1px solid #E4E4E7",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}>
+          <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B" }}>
+            Decision memo ready
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <button
+              onClick={() => router.push("/universe")}
+              style={{
+                fontSize: "0.875rem",
+                fontWeight: 500,
+                color: "#A1A1AA",
+                textDecoration: "none",
+                cursor: "pointer",
+                border: "none",
+                background: "none",
+                fontFamily: "'DM Sans', sans-serif",
+                transition: "color 0.15s",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.color = "#52525B"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.color = "#A1A1AA"; }}
+            >
+              Buyer Categories
+            </button>
+            <button
+              onClick={handleDownloadPDF}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: "0.9375rem",
+                fontWeight: 600,
+                color: "#FAFAFA",
+                background: "#18181B",
+                border: "none",
+                padding: "0.625rem 1.25rem",
+                borderRadius: 8,
+                cursor: "pointer",
+                transition: "opacity 0.15s",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
+            >
+              &darr; Download PDF
+            </button>
           </div>
         </div>
       </div>
-
     </div>
   );
 }

@@ -2,20 +2,10 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
 import { PlanningNav } from "@/components/planning-nav";
 import { useCompany } from "@/components/providers/company-provider";
-import {
-  Clock,
-  Target,
-  Lightbulb,
-  Sparkles,
-  Layers,
-  ArrowUpDown,
-  Download,
-} from "lucide-react";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 
 interface PrepItem {
   buyerCategory: string;
@@ -47,74 +37,20 @@ interface PrepData {
 
 type GroupMode = "priority" | "category";
 
-function getTypeBadgeStyle(_type: string): React.CSSProperties {
-  return {
-    fontSize: "0.8125rem",
-    padding: "0.2rem 0.5rem",
-    background: "var(--ec-muted)",
-    borderRadius: "4px",
-    color: "var(--text-muted)",
-    border: "1px solid var(--ec-border)",
-  };
-}
-
-function getPriorityStyle(priority: string): React.CSSProperties {
-  switch (priority.toLowerCase()) {
-    case "high":
-      return {
-        fontSize: "0.8125rem",
-        padding: "0.2rem 0.5rem",
-        background: "var(--ec-muted)",
-        borderRadius: "4px",
-        color: "var(--text-primary)",
-        border: "1px solid var(--text-primary)",
-      };
-    case "medium":
-      return {
-        fontSize: "0.8125rem",
-        padding: "0.2rem 0.5rem",
-        background: "var(--ec-muted)",
-        borderRadius: "4px",
-        color: "var(--text-muted)",
-        border: "1px solid var(--ec-border)",
-      };
-    case "low":
-      return {
-        fontSize: "0.8125rem",
-        padding: "0.2rem 0.5rem",
-        background: "var(--ec-muted)",
-        borderRadius: "4px",
-        color: "var(--text-muted)",
-        border: "1px solid var(--ec-border)",
-      };
-    default:
-      return {};
-  }
-}
-
 const priorityOrder: Record<string, number> = { high: 0, medium: 1, low: 2 };
 
-/**
- * Deduplicate prep items that have very similar "improve" text across categories.
- * When duplicates are found, merge their buyerCategory fields.
- */
 function deduplicateItems(items: PrepItem[]): PrepItem[] {
   const seen = new Map<string, PrepItem>();
-
   for (const item of items) {
-    // Normalize: lowercase, trim, strip punctuation for matching
     const key = (item.improve || item.action)
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9\s]/g, "");
-
     if (seen.has(key)) {
-      // Merge: append buyer category if different
       const existing = seen.get(key)!;
       if (!existing.buyerCategory.includes(item.buyerCategory)) {
         existing.buyerCategory = `${existing.buyerCategory}, ${item.buyerCategory}`;
       }
-      // Keep higher priority
       if (
         (priorityOrder[item.priority.toLowerCase()] ?? 2) <
         (priorityOrder[existing.priority.toLowerCase()] ?? 2)
@@ -125,134 +61,67 @@ function deduplicateItems(items: PrepItem[]): PrepItem[] {
       seen.set(key, { ...item });
     }
   }
-
   return Array.from(seen.values());
 }
 
-function PrepItemCard({
-  item,
-  isExpanded,
-  onToggle,
-  showCategory,
-}: {
-  item: PrepItem;
-  isExpanded: boolean;
-  onToggle: () => void;
-  showCategory: boolean;
-}) {
-  const hasDetails = item.whatToBuild || item.mentorTip || item.targetGood;
+function getPriorityBadgeStyle(priority: string): React.CSSProperties {
+  if (priority.toLowerCase() === "high") {
+    return {
+      fontSize: "0.75rem",
+      fontWeight: 600,
+      padding: "0.15rem 0.5rem",
+      borderRadius: 4,
+      color: "#A18343",
+      background: "rgba(161, 131, 67, 0.06)",
+      letterSpacing: "0.03em",
+      textTransform: "uppercase",
+    };
+  }
+  return {
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    padding: "0.15rem 0.5rem",
+    borderRadius: 4,
+    color: "#A1A1AA",
+    background: "#F4F4F3",
+    letterSpacing: "0.03em",
+    textTransform: "uppercase",
+  };
+}
 
-  return (
-    <Card
-      className={`transition-all ${hasDetails ? "cursor-pointer hover:border-primary/50" : ""}`}
-      onClick={() => hasDetails && onToggle()}
-    >
-      <CardContent className="p-5">
-        {/* Title — most prominent */}
-        <div className="font-semibold text-base leading-snug mb-2">
-          {item.improve || item.action}
-        </div>
-
-        {/* Why It Matters */}
-        {item.whyItMatters && (
-          <p
-            className={`text-[0.9375rem] text-muted-foreground leading-relaxed ${isExpanded ? "" : "line-clamp-2"}`}
-          >
-            {item.whyItMatters}
-          </p>
-        )}
-
-        {/* Meta row — badges and timeline */}
-        <div className="flex flex-wrap items-center gap-2 mt-3">
-          <span style={getPriorityStyle(item.priority)}>
-            {item.priority.toUpperCase()}
-          </span>
-          <span style={getTypeBadgeStyle(item.type)}>
-            {item.type}
-          </span>
-          {item.timeline && (
-            <span className="text-xs text-muted-foreground flex items-center gap-1">
-              <Clock className="h-3 w-3" />
-              {item.timeline}
-            </span>
-          )}
-          {showCategory && (
-            <span className="text-xs text-muted-foreground/70 ml-auto">
-              {item.buyerCategory}
-            </span>
-          )}
-        </div>
-
-        {/* Targets */}
-        {(item.targetGood ||
-          item.targetMinimumViable ||
-          item.currentState) && (
-          <div className="mt-4 p-3 bg-muted/30 rounded-lg border border-muted">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {item.targetGood && (
-                <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-0.5" style={{ color: "var(--sage)" }}>
-                    Target (Good)
-                  </div>
-                  <div className="text-xs text-foreground/80">
-                    {item.targetGood}
-                  </div>
-                </div>
-              )}
-              {item.targetMinimumViable && (
-                <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-0.5" style={{ color: "var(--amber)" }}>
-                    Minimum Viable
-                  </div>
-                  <div className="text-xs text-foreground/80">
-                    {item.targetMinimumViable}
-                  </div>
-                </div>
-              )}
-              {item.currentState && (
-                <div>
-                  <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">
-                    Current State
-                  </div>
-                  <div className="text-xs text-foreground/80">
-                    {item.currentState}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Expanded Details */}
-        {isExpanded && (
-          <div className="mt-4 space-y-3">
-            {item.whatToBuild && (
-              <div className="p-3 bg-muted/30 rounded-lg">
-                <div className="flex items-center gap-2 mb-1">
-                  <Lightbulb className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm font-semibold">What to Build</span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {item.whatToBuild}
-                </p>
-              </div>
-            )}
-            {item.mentorTip && (
-              <div className="p-3 bg-muted/50 rounded-lg border">
-                <div className="flex items-center gap-2 mb-1">
-                  <Sparkles className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm font-semibold">Mentor Tip</span>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  {item.mentorTip}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
+function getTypeBadgeStyle(type: string): React.CSSProperties {
+  const t = type.toLowerCase();
+  if (t === "strength" || t === "strengths") {
+    return {
+      fontSize: "0.75rem",
+      fontWeight: 600,
+      padding: "0.15rem 0.5rem",
+      borderRadius: 4,
+      color: "#4D7C5B",
+      background: "rgba(77, 124, 91, 0.06)",
+      letterSpacing: "0.03em",
+    };
+  }
+  if (t === "gap" || t === "gaps") {
+    return {
+      fontSize: "0.75rem",
+      fontWeight: 600,
+      padding: "0.15rem 0.5rem",
+      borderRadius: 4,
+      color: "#A18343",
+      background: "rgba(161, 131, 67, 0.06)",
+      letterSpacing: "0.03em",
+    };
+  }
+  return {
+    fontSize: "0.75rem",
+    fontWeight: 600,
+    padding: "0.15rem 0.5rem",
+    borderRadius: 4,
+    color: "#A1A1AA",
+    background: "#F4F4F3",
+    letterSpacing: "0.03em",
+  };
 }
 
 export default function PrepRoadmapPage() {
@@ -262,7 +131,7 @@ export default function PrepRoadmapPage() {
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<PrepData | null>(null);
   const [groupMode, setGroupMode] = useState<GroupMode>("priority");
-  const [expandedItem, setExpandedItem] = useState<string | null>(null);
+  const [expandedReadiness, setExpandedReadiness] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     fetchPrep();
@@ -275,7 +144,6 @@ export default function PrepRoadmapPage() {
       const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
       const response = await fetch(`/api/prep${params}`);
       const result = await response.json();
-
       if (response.ok && result.data) {
         setData(result.data);
       } else if (response.status === 401) {
@@ -292,7 +160,6 @@ export default function PrepRoadmapPage() {
     }
   };
 
-  // Collect all prep items across all categories
   const allItems = useMemo(() => {
     if (!data?.categories) return [];
     const items: PrepItem[] = [];
@@ -304,7 +171,6 @@ export default function PrepRoadmapPage() {
     return items;
   }, [data]);
 
-  // Deduplicated items sorted by priority
   const consolidatedItems = useMemo(() => {
     const deduped = deduplicateItems(allItems);
     return deduped.sort(
@@ -314,7 +180,6 @@ export default function PrepRoadmapPage() {
     );
   }, [allItems]);
 
-  // Group items
   const groupedItems = useMemo(() => {
     if (groupMode === "priority") {
       const groups: Record<string, PrepItem[]> = {};
@@ -325,7 +190,6 @@ export default function PrepRoadmapPage() {
         if (!groups[label]) groups[label] = [];
         groups[label].push(item);
       }
-      // Return in priority order
       const ordered: Array<{ label: string; items: PrepItem[] }> = [];
       for (const label of ["High Priority", "Medium Priority", "Low Priority"]) {
         if (groups[label]?.length) {
@@ -334,9 +198,7 @@ export default function PrepRoadmapPage() {
       }
       return ordered;
     } else {
-      // Group by category
       const groups: Record<string, PrepItem[]> = {};
-      // Use original (non-deduped) items for category grouping
       const sorted = [...allItems].sort(
         (a, b) =>
           (priorityOrder[a.priority.toLowerCase()] ?? 2) -
@@ -349,7 +211,6 @@ export default function PrepRoadmapPage() {
           groups[cat].push(item);
         }
       }
-      // Order by the category's fitScore (if we have it)
       const catOrder = data?.categories.map((c) => c.name) || [];
       return Object.entries(groups)
         .sort(([a], [b]) => {
@@ -361,21 +222,13 @@ export default function PrepRoadmapPage() {
     }
   }, [groupMode, consolidatedItems, allItems, data]);
 
-  // Summary counts
-  const highCount = consolidatedItems.filter(
-    (i) => i.priority.toLowerCase() === "high"
-  ).length;
-  const mediumCount = consolidatedItems.filter(
-    (i) => i.priority.toLowerCase() === "medium"
-  ).length;
-  const lowCount = consolidatedItems.filter(
-    (i) => i.priority.toLowerCase() === "low"
-  ).length;
+  const highCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "high").length;
+  const mediumCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "medium").length;
 
   const handleDownloadPDF = async () => {
     const { pdf } = await import("@react-pdf/renderer");
     const { PrepRoadmapPdf } = await import("@/lib/pdf/prep-roadmap-pdf");
-
+    const lowCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "low").length;
     const pdfData = {
       companyName: data?.companyName || "ExitClarity",
       categoryCount: data?.categories.length || 0,
@@ -384,7 +237,6 @@ export default function PrepRoadmapPage() {
       mediumCount,
       lowCount,
     };
-
     const blob = await pdf(<PrepRoadmapPdf data={pdfData} />).toBlob();
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -394,169 +246,283 @@ export default function PrepRoadmapPage() {
     URL.revokeObjectURL(url);
   };
 
+  const toggleReadiness = (key: string) => {
+    setExpandedReadiness((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
   if (isLoading) {
     return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div style={{ textAlign: "center" }}>
-          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
-          <div style={{ width: "32px", height: "32px", border: "3px solid var(--ec-border)", borderTopColor: "var(--text-primary)", borderRadius: "50%", margin: "0 auto 1rem", animation: "spin 1s linear infinite" }} />
-          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>
-            Loading preparation roadmap...
-          </p>
-        </div>
+      <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
+        <AppHeader />
+        <PlanningNav />
+        <LoadingSkeleton
+          message="Building your preparation roadmap"
+          subMessage="Identifying gaps and priorities across all buyer categories"
+          variant="prep"
+          isLoading={isLoading}
+        />
       </div>
     );
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+    <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
       <AppHeader />
       <PlanningNav />
 
-      <main className="ec-content">
-        <div className="space-y-6">
-          {/* Header */}
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <Target className="h-5 w-5 text-muted-foreground" />
-              <h2 className="font-semibold" style={{ fontSize: "1.75rem" }}>
-                Prep Roadmap
-              </h2>
-            </div>
-            <p className="text-base text-muted-foreground">
-              Consolidated preparation actions across all buyer categories for{" "}
-              {data?.companyName}
-            </p>
+      <div style={{ maxWidth: 880, margin: "0 auto", padding: "0 2rem 5rem" }}>
+        {/* Page Header */}
+        <div style={{ padding: "2rem 0 2rem", borderBottom: "1px solid #E4E4E7", marginBottom: "2.5rem" }}>
+          <h1 style={{ fontSize: "1.75rem", fontWeight: 700, letterSpacing: "-0.03em", color: "#18181B", margin: 0 }}>
+            Prep Roadmap
+          </h1>
+          <div style={{ fontSize: "0.9375rem", color: "#A1A1AA", marginTop: "0.25rem" }}>
+            Consolidated preparation actions across all buyer categories for {data?.companyName}
           </div>
+        </div>
 
-          {error && (
-            <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
-              {error}
-            </div>
-          )}
+        {error && (
+          <div style={{ padding: "0.875rem 1rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 8, fontSize: "1rem", fontWeight: 500, color: "#52525B", marginBottom: "2rem" }}>
+            {error}
+          </div>
+        )}
 
-          {!data?.hasData && (
-            <Card>
-              <CardContent className="p-6 text-center">
-                <p className="text-muted-foreground">
-                  No prep data available yet. Click into a buyer category to
-                  generate the deep dive analysis first.
-                </p>
-                <Button
-                  className="mt-4"
-                  onClick={() => router.push("/universe")}
+        {!data?.hasData && (
+          <div style={{ padding: "2rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 10, textAlign: "center" }}>
+            <p style={{ fontSize: "1rem", color: "#A1A1AA", marginBottom: "1rem" }}>
+              No prep data available yet. Click into a buyer category to generate the deep dive analysis first.
+            </p>
+            <button
+              onClick={() => router.push("/universe")}
+              style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "0.9375rem", fontWeight: 600, color: "#FAFAFA", background: "#18181B", border: "none", padding: "0.625rem 1.25rem", borderRadius: 8, cursor: "pointer" }}
+            >
+              Go to Buyer Categories
+            </button>
+          </div>
+        )}
+
+        {data?.hasData && (
+          <>
+            {/* Stats Row */}
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.75rem", marginBottom: "2.75rem" }}>
+              <span style={{ fontSize: "0.875rem", color: "#A1A1AA" }}>
+                {consolidatedItems.length} prep items
+              </span>
+              <span style={{ fontSize: "0.75rem", fontWeight: 600, padding: "0.15rem 0.5rem", borderRadius: 4, color: "#A18343", background: "rgba(161, 131, 67, 0.06)" }}>
+                {highCount} High
+              </span>
+              <span style={{ fontSize: "0.75rem", fontWeight: 600, padding: "0.15rem 0.5rem", borderRadius: 4, color: "#A1A1AA", background: "#F4F4F3" }}>
+                {mediumCount} Medium
+              </span>
+              <span style={{ fontSize: "0.8125rem", color: "#A1A1AA" }}>
+                across {data.categories.length} categories
+              </span>
+
+              <div style={{ marginLeft: "auto", display: "flex", gap: "0.5rem" }}>
+                <button
+                  onClick={() => {
+                    setGroupMode(groupMode === "priority" ? "category" : "priority");
+                    setExpandedReadiness(new Set());
+                  }}
+                  style={{
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: "0.8125rem",
+                    fontWeight: 500,
+                    color: "#A1A1AA",
+                    background: "none",
+                    border: "1px solid #E4E4E7",
+                    padding: "0.375rem 0.75rem",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    transition: "color 0.15s",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.color = "#52525B"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.color = "#A1A1AA"; }}
                 >
-                  Go to Buyer Categories
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+                  {groupMode === "priority" ? "Group by Category" : "Group by Priority"}
+                </button>
+                <button
+                  onClick={handleDownloadPDF}
+                  style={{
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: "0.875rem",
+                    fontWeight: 600,
+                    color: "#FAFAFA",
+                    background: "#18181B",
+                    border: "none",
+                    padding: "0.5rem 1rem",
+                    borderRadius: 8,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "0.375rem",
+                    transition: "opacity 0.15s",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
+                >
+                  &darr; PDF
+                </button>
+              </div>
+            </div>
 
-          {data?.hasData && (
-            <>
-              {/* Summary Bar */}
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2 text-sm">
-                  <Layers className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-muted-foreground">
-                    {consolidatedItems.length} prep items
-                  </span>
+            {/* Grouped Items */}
+            {groupedItems.map((group) => (
+              <div key={group.label} style={{ marginBottom: "2.75rem" }}>
+                {/* Group Header */}
+                <div style={{
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  color: "#A1A1AA",
+                  letterSpacing: "0.05em",
+                  textTransform: "uppercase",
+                  marginBottom: "0.625rem",
+                }}>
+                  {group.label}
                 </div>
-                <span className="ec-tag" style={{ border: "1px solid var(--text-primary)", color: "var(--text-primary)" }}>
-                  {highCount} High
-                </span>
-                <span className="ec-tag" style={{ border: "1px solid var(--ec-border)" }}>
-                  {mediumCount} Medium
-                </span>
-                {lowCount > 0 && (
-                  <span className="ec-tag" style={{ border: "1px solid var(--ec-border)" }}>
-                    {lowCount} Low
-                  </span>
-                )}
-                <span className="text-xs text-muted-foreground">
-                  across {data.categories.length} categories
-                </span>
 
-                {/* Actions */}
-                <div className="ml-auto flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setGroupMode(
-                        groupMode === "priority" ? "category" : "priority"
-                      );
-                      setExpandedItem(null);
-                    }}
-                    className="text-xs gap-1.5"
-                  >
-                    <ArrowUpDown className="h-3.5 w-3.5" />
-                    {groupMode === "priority"
-                      ? "Group by Category"
-                      : "Group by Priority"}
-                  </Button>
-                  <Button
-                    size="sm"
-                    onClick={handleDownloadPDF}
-                    className="text-xs gap-1.5"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline">Download </span>PDF
-                  </Button>
+                <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                  {group.items.map((item, i) => {
+                    const cardKey = `${group.label}-${i}`;
+                    const isHigh = item.priority.toLowerCase() === "high";
+                    const hasReadiness = item.targetGood || item.targetMinimumViable || item.currentState;
+                    const isReadinessOpen = expandedReadiness.has(cardKey);
+
+                    return (
+                      <div
+                        key={cardKey}
+                        style={{
+                          padding: "1rem 1.25rem",
+                          borderRadius: 8,
+                          background: "#FFFFFF",
+                          borderTop: "1px solid #E4E4E7",
+                          borderRight: "1px solid #E4E4E7",
+                          borderBottom: "1px solid #E4E4E7",
+                          borderLeft: isHigh ? "3px solid #4D7C5B" : "1px solid #E4E4E7",
+                        }}
+                      >
+                        {/* Title */}
+                        <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", marginBottom: "0.375rem" }}>
+                          {item.improve || item.action}
+                        </div>
+
+                        {/* Description */}
+                        {item.whyItMatters && (
+                          <p style={{ fontSize: "0.875rem", color: "#A1A1AA", lineHeight: 1.5, margin: 0 }}>
+                            {item.whyItMatters}
+                          </p>
+                        )}
+
+                        {/* Meta row: badges + timeline + category */}
+                        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", marginTop: "0.625rem" }}>
+                          <span style={getPriorityBadgeStyle(item.priority)}>
+                            {item.priority.toUpperCase()}
+                          </span>
+                          <span style={getTypeBadgeStyle(item.type)}>
+                            {item.type}
+                          </span>
+                          {item.timeline && (
+                            <span style={{ fontSize: "0.75rem", color: "#A1A1AA" }}>
+                              {item.timeline}
+                            </span>
+                          )}
+                          {groupMode === "priority" && (
+                            <span style={{ fontSize: "0.75rem", color: "#A1A1AA", marginLeft: "auto" }}>
+                              {item.buyerCategory}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Readiness levels toggle */}
+                        {hasReadiness && (
+                          <>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleReadiness(cardKey);
+                              }}
+                              style={{
+                                fontFamily: "'DM Sans', sans-serif",
+                                fontSize: "0.75rem",
+                                fontWeight: 500,
+                                color: "#A1A1AA",
+                                background: "none",
+                                border: "none",
+                                padding: "0.375rem 0",
+                                marginTop: "0.5rem",
+                                cursor: "pointer",
+                                transition: "color 0.15s",
+                              }}
+                              onMouseEnter={(e) => { e.currentTarget.style.color = "#52525B"; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.color = "#A1A1AA"; }}
+                            >
+                              {isReadinessOpen ? "Hide readiness levels \u25B4" : "Show readiness levels \u25BE"}
+                            </button>
+
+                            {isReadinessOpen && (
+                              <div style={{
+                                marginTop: "0.5rem",
+                                padding: "0.875rem 1rem",
+                                background: "#F4F4F3",
+                                borderRadius: 8,
+                                display: "grid",
+                                gridTemplateColumns: "1fr 1fr 1fr",
+                                gap: "1rem",
+                              }}>
+                                {item.targetGood && (
+                                  <div>
+                                    <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#4D7C5B", letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: "0.25rem" }}>
+                                      Target (Good)
+                                    </div>
+                                    <div style={{ fontSize: "0.8125rem", color: "#52525B", lineHeight: 1.5 }}>
+                                      {item.targetGood}
+                                    </div>
+                                  </div>
+                                )}
+                                {item.targetMinimumViable && (
+                                  <div>
+                                    <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A18343", letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: "0.25rem" }}>
+                                      Minimum Viable
+                                    </div>
+                                    <div style={{ fontSize: "0.8125rem", color: "#52525B", lineHeight: 1.5 }}>
+                                      {item.targetMinimumViable}
+                                    </div>
+                                  </div>
+                                )}
+                                {item.currentState && (
+                                  <div>
+                                    <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.05em", textTransform: "uppercase", marginBottom: "0.25rem" }}>
+                                      Current State
+                                    </div>
+                                    <div style={{ fontSize: "0.8125rem", color: "#52525B", lineHeight: 1.5 }}>
+                                      {item.currentState}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
+            ))}
 
-              {/* Grouped Prep Items */}
-              {groupedItems.map((group, groupIdx) => {
-                const isHighPriority = group.label === "High Priority";
-                return (
-                  <div key={group.label} className={`space-y-4 ${groupIdx > 0 ? "mt-8" : ""}`}>
-                    <div className="flex items-baseline gap-3 pb-3 border-b-2" style={{ borderBottomColor: isHighPriority ? "var(--text-primary)" : "var(--ec-border)" }}>
-                      <h3 className="font-bold tracking-tight" style={{ fontSize: "1.125rem", color: "var(--text-primary)" }}>
-                        {group.label.toUpperCase()}
-                      </h3>
-                      <span className="text-sm text-muted-foreground">
-                        {group.items.length} {group.items.length === 1 ? "item" : "items"}
-                      </span>
-                    </div>
-                    {group.items.map((item, i) => {
-                      const key = `${group.label}-${i}`;
-                      return (
-                        <PrepItemCard
-                          key={key}
-                          item={item}
-                          isExpanded={expandedItem === key}
-                          onToggle={() =>
-                            setExpandedItem(
-                              expandedItem === key ? null : key
-                            )
-                          }
-                          showCategory={groupMode === "priority"}
-                        />
-                      );
-                    })}
-                  </div>
-                );
-              })}
-
-              {consolidatedItems.length === 0 && (
-                <Card>
-                  <CardContent className="p-6 text-center text-muted-foreground">
-                    No prep items found. Click into buyer categories in the
-                    Buyer Universe to generate the deep dive analysis.
-                  </CardContent>
-                </Card>
-              )}
-            </>
-          )}
-
-          {/* Footer note */}
-          <p className="text-[0.8125rem] text-center text-muted-foreground pt-4">
-            Preparation actions are tailored per buyer category based on what each buyer type evaluates.
-          </p>
-        </div>
-      </main>
-
+            {consolidatedItems.length === 0 && (
+              <div style={{ padding: "2rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 10, textAlign: "center", color: "#A1A1AA" }}>
+                No prep items found. Click into buyer categories in the Buyer Universe to generate the deep dive analysis.
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
