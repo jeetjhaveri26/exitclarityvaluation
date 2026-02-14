@@ -85,21 +85,8 @@ async function main() {
     };
 
     // Generate sequentially to avoid overwhelming the API
-    console.log("  📝 Generating buyer thesis...");
-    const startThesis = Date.now();
-    const aiBuyerThesis = await generateBuyerThesisWithAI(
-      company.name,
-      category.name,
-      intakeContext,
-      category.fitScore,
-      categoryStrengths,
-      categoryGaps,
-      categoryBuyers,
-      category.description
-    );
-    console.log(`     ${aiBuyerThesis ? `✅ ${aiBuyerThesis.length} chars (${((Date.now() - startThesis) / 1000).toFixed(1)}s)` : "❌ FAILED"}`);
-
-    console.log("  📋 Generating prep roadmap...");
+    // Stage 3A: Prep roadmap runs FIRST (its output feeds into buyer thesis)
+    console.log("  📋 Generating prep roadmap (Stage 3A)...");
     const startRoadmap = Date.now();
     const aiRoadmap = await generatePrepRoadmapWithAI(
       company.name,
@@ -109,7 +96,7 @@ async function main() {
     );
     console.log(`     ${aiRoadmap ? `✅ OK (${((Date.now() - startRoadmap) / 1000).toFixed(1)}s)` : "❌ FAILED"}`);
 
-    console.log("  💰 Generating deal structure...");
+    console.log("  💰 Generating deal structure (Stage 3B)...");
     const startDeal = Date.now();
     const aiDealStructure = await generateDealStructureCoachingWithAI(
       company.name,
@@ -118,6 +105,34 @@ async function main() {
       founderContextForAI
     );
     console.log(`     ${aiDealStructure ? `✅ OK (${((Date.now() - startDeal) / 1000).toFixed(1)}s)` : "❌ FAILED"}`);
+
+    // Stage 4A: Buyer thesis — now receives 3A prep roadmap as context
+    const prepDataForThesis = aiRoadmap
+      ? aiRoadmap.prepRoadmap.map((item) => ({
+          action: item.action,
+          improve: item.improve,
+          priority: item.priority,
+          timeline: item.timeline,
+          rationale: item.rationale,
+          whyItMatters: item.whyItMatters,
+          type: item.type,
+        }))
+      : undefined;
+
+    console.log("  📝 Generating buyer thesis (Stage 4A, with 3A context)...");
+    const startThesis = Date.now();
+    const aiBuyerThesis = await generateBuyerThesisWithAI(
+      company.name,
+      category.name,
+      intakeContext,
+      category.fitScore,
+      categoryStrengths,
+      categoryGaps,
+      categoryBuyers,
+      category.description,
+      prepDataForThesis
+    );
+    console.log(`     ${aiBuyerThesis ? `✅ ${aiBuyerThesis.length} chars (${((Date.now() - startThesis) / 1000).toFixed(1)}s)` : "❌ FAILED"}`);
 
     // Build the deep dive content
     const buyerThesis = aiBuyerThesis || `## Analysis\n\nDeep dive generation for ${category.name} is pending. Please try again.`;

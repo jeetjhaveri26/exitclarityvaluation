@@ -273,9 +273,18 @@ export function buildBuyerThesisPrompt(
   strengths: string[],
   gaps: string[],
   exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>,
-  categoryDescription: string
+  categoryDescription: string,
+  prepRoadmapData?: Array<{
+    action: string;
+    improve?: string;
+    priority: string;
+    timeline: string;
+    rationale: string;
+    whyItMatters?: string;
+    type?: string;
+  }>
 ): string {
-  return `Generate a buyer thesis for why this buyer category would acquire this company.
+  let prompt = `Generate a buyer thesis for why this buyer category would acquire this company.
 
 COMPANY: ${companyName}
 
@@ -290,4 +299,21 @@ ${gaps.map((g) => `- ${g}`).join("\n")}
 
 INTAKE DATA:
 ${formatIntakeData(ctx)}`;
+
+  if (prepRoadmapData && prepRoadmapData.length > 0) {
+    const prepSummary = prepRoadmapData
+      .map(
+        (item) =>
+          `- [${item.priority.toUpperCase()}] ${item.improve || item.action} (${item.type || "General"}, ${item.timeline}): ${item.whyItMatters || item.rationale}`
+      )
+      .join("\n");
+
+    prompt += `
+
+PREP ROADMAP FOR THIS CATEGORY (from Stage 3A analysis):
+The following preparation actions have been identified for this buyer category. Reference these when discussing what the company needs to build, fix, or demonstrate. The prep roadmap reveals specific buyer expectations and gaps.
+${prepSummary}`;
+  }
+
+  return prompt;
 }

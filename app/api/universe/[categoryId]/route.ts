@@ -87,18 +87,8 @@ export async function GET(
         const categoryGaps = category.gaps as string[] || [];
         const categoryBuyers = category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [];
 
-        // Run ALL AI calls in parallel (thesis + roadmap + deal structure)
-        const [aiBuyerThesis, aiRoadmap, aiDealStructure] = await Promise.all([
-          generateBuyerThesisWithAI(
-            category.company.name,
-            category.name,
-            intakeContext,
-            category.fitScore,
-            categoryStrengths,
-            categoryGaps,
-            categoryBuyers,
-            category.description
-          ),
+        // Run Stage 3A (prep roadmap) and 3B (deal structure) in parallel first
+        const [aiRoadmap, aiDealStructure] = await Promise.all([
           generatePrepRoadmapWithAI(
             category.company.name,
             category.name,
@@ -112,6 +102,32 @@ export async function GET(
             founderContextForAI
           ),
         ]);
+
+        // Build prep roadmap data to feed into buyer thesis (Stage 3A → 4A)
+        const prepDataForThesis = aiRoadmap
+          ? aiRoadmap.prepRoadmap.map((item) => ({
+              action: item.action,
+              improve: item.improve,
+              priority: item.priority,
+              timeline: item.timeline,
+              rationale: item.rationale,
+              whyItMatters: item.whyItMatters,
+              type: item.type,
+            }))
+          : undefined;
+
+        // Now run buyer thesis with Stage 3A output as context
+        const aiBuyerThesis = await generateBuyerThesisWithAI(
+          category.company.name,
+          category.name,
+          intakeContext,
+          category.fitScore,
+          categoryStrengths,
+          categoryGaps,
+          categoryBuyers,
+          category.description,
+          prepDataForThesis
+        );
 
         // Get base content as fallback for buyer thesis and recent deals
         const baseContent = generateContextualDeepDive(

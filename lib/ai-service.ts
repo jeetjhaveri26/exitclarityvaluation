@@ -438,11 +438,21 @@ export async function generateBuyerThesisWithAI(
   strengths: string[],
   gaps: string[],
   exampleBuyers: Array<{ name: string; rationale: string; maActivity?: string }>,
-  categoryDescription: string
+  categoryDescription: string,
+  prepRoadmapData?: Array<{
+    action: string;
+    improve?: string;
+    priority: string;
+    timeline: string;
+    rationale: string;
+    whyItMatters?: string;
+    type?: string;
+  }>
 ): Promise<string | null> {
   const userPrompt = buildBuyerThesisPrompt(
     companyName, categoryName, ctx, fitScore,
-    strengths, gaps, exampleBuyers, categoryDescription
+    strengths, gaps, exampleBuyers, categoryDescription,
+    prepRoadmapData
   );
   // Use MASTER_PROMPT + Stage 4A for deep dive context + schema
   const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT, CategoryDeepDiveResponseSchema);
