@@ -2,27 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
 import { useCompany } from "@/components/providers/company-provider";
-import {
-  ChevronRight,
-  TrendingUp,
-  TrendingDown,
-  Users,
-  Building2,
-  Sparkles,
-  ClipboardCheck,
-  Scale,
-  FileText,
-} from "lucide-react";
-
-interface ExampleBuyer {
-  name: string;
-  rationale: string;
-  maActivity?: string;
-}
 
 interface BuyerCategory {
   id: string;
@@ -32,7 +13,7 @@ interface BuyerCategory {
   fitReasoning: string;
   strengths: string[];
   gaps: string[];
-  exampleBuyers: ExampleBuyer[];
+  hasDeepDive: boolean;
 }
 
 interface UniverseData {
@@ -40,7 +21,29 @@ interface UniverseData {
   categories: BuyerCategory[];
 }
 
-function getFitScoreLabel(score: number): string {
+function getScoreStyle(score: number): React.CSSProperties {
+  const base: React.CSSProperties = {
+    fontFamily: "'JetBrains Mono', monospace",
+    fontSize: "1rem",
+    fontWeight: 500,
+    minWidth: 44,
+    height: 44,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 8,
+    flexShrink: 0,
+  };
+  if (score >= 75) {
+    return { ...base, background: "rgba(77, 124, 91, 0.06)", color: "#4D7C5B" };
+  }
+  if (score >= 60) {
+    return { ...base, background: "rgba(161, 131, 67, 0.06)", color: "#A18343" };
+  }
+  return { ...base, background: "#F4F4F3", color: "#A1A1AA" };
+}
+
+function getFitLabel(score: number): string {
   if (score >= 80) return "Strong Fit";
   if (score >= 60) return "Good Fit";
   return "Exploratory";
@@ -68,14 +71,13 @@ export default function UniversePage() {
       if (response.ok && result.data) {
         setData(result.data);
       } else if (response.status === 401) {
-        // Session expired - redirect to sign in
         router.push("/auth/signin");
       } else if (response.status === 404) {
-        router.push("/intake"); // No data found - go back to intake
+        router.push("/intake");
       } else {
         setError(result.error || "Failed to load buyer universe");
       }
-    } catch (err) {
+    } catch {
       setError("Network error. Please try again.");
     } finally {
       setIsLoading(false);
@@ -84,10 +86,15 @@ export default function UniversePage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto" />
-          <p className="text-muted-foreground">Analyzing your buyer universe...</p>
+      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center" }}>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+          <div style={{
+            width: 32, height: 32, border: "3px solid var(--ec-border)",
+            borderTopColor: "var(--text-primary)", borderRadius: "50%",
+            margin: "0 auto 1rem", animation: "spin 1s linear infinite",
+          }} />
+          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>Analyzing your buyer universe...</p>
         </div>
       </div>
     );
@@ -96,205 +103,301 @@ export default function UniversePage() {
   const categories = data?.categories || [];
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader stepLabel="Buyer Categories" />
+    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <AppHeader />
 
-      <main className="container mx-auto px-4 py-8">
-        <div className="max-w-5xl mx-auto space-y-6">
-          {/* Header */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <Users className="h-5 w-5 sm:h-6 sm:w-6 text-muted-foreground" />
-                <h2 className="text-xl sm:text-2xl font-semibold">
-                  Buyer Universe
-                </h2>
-              </div>
-              <p className="text-sm sm:text-base text-muted-foreground mt-1">
-                {categories.length} buyer categories identified for {data?.companyName}
-              </p>
-            </div>
-            <div className="flex gap-2 w-full sm:w-auto">
-              <Button
-                variant="outline"
-                size="default"
-                className="flex-1 sm:flex-none sm:h-9"
-                onClick={() => router.push("/prep")}
-              >
-                <ClipboardCheck className="h-4 w-4 mr-1.5" />
-                Compare Prep
-              </Button>
-              <Button
-                variant="outline"
-                size="default"
-                className="flex-1 sm:flex-none sm:h-9"
-                onClick={() => router.push("/deal-structure")}
-              >
-                <Scale className="h-4 w-4 mr-1.5" />
-                Compare Deals
-              </Button>
-            </div>
+      <div className="ec-content">
+        {/* Page header — title left, ghost buttons right */}
+        <div style={{
+          display: "flex",
+          alignItems: "flex-start",
+          justifyContent: "space-between",
+          marginBottom: "2rem",
+        }}>
+          <div>
+            <h2 style={{
+              fontSize: "1.75rem",
+              fontWeight: 700,
+              color: "var(--text-primary)",
+              letterSpacing: "-0.03em",
+              lineHeight: 1.3,
+            }}>
+              Buyer Universe
+            </h2>
+            <p style={{
+              fontSize: "0.9375rem",
+              color: "var(--text-muted)",
+              marginTop: "0.25rem",
+            }}>
+              {categories.length} buyer categor{categories.length === 1 ? "y" : "ies"} identified for {data?.companyName}
+            </p>
           </div>
-
-          {/* Error display */}
-          {error && (
-            <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
-              {error}
-            </div>
-          )}
-
-          {/* Quick Stats - Monochrome */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-4">
-            <Card>
-              <CardContent className="p-3 sm:pt-4 sm:pb-3">
-                <div className="text-xl sm:text-2xl font-semibold">
-                  {categories.filter(c => c.fitScore >= 80).length}
-                </div>
-                <div className="text-[10px] sm:text-xs text-muted-foreground">Strong Fit (80+)</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-muted/30">
-              <CardContent className="p-3 sm:pt-4 sm:pb-3">
-                <div className="text-xl sm:text-2xl font-semibold">
-                  {categories.filter(c => c.fitScore >= 60 && c.fitScore < 80).length}
-                </div>
-                <div className="text-[10px] sm:text-xs text-muted-foreground">Good Fit (60-79)</div>
-              </CardContent>
-            </Card>
-            <Card className="bg-muted/50">
-              <CardContent className="p-3 sm:pt-4 sm:pb-3">
-                <div className="text-xl sm:text-2xl font-semibold text-muted-foreground">
-                  {categories.filter(c => c.fitScore < 60).length}
-                </div>
-                <div className="text-[10px] sm:text-xs text-muted-foreground">Exploratory (&lt;60)</div>
-              </CardContent>
-            </Card>
+          <div style={{ display: "flex", gap: "0.5rem", flexShrink: 0, marginTop: "0.25rem" }}>
+            <button
+              onClick={() => router.push("/prep")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.375rem",
+                fontSize: "0.875rem",
+                fontWeight: 500,
+                color: "var(--text-secondary)",
+                padding: "0.5rem 0.875rem",
+                border: "1px solid var(--ec-border)",
+                borderRadius: "6px",
+                background: "var(--surface)",
+                cursor: "pointer",
+                fontFamily: "'DM Sans', sans-serif",
+                transition: "all 0.15s",
+              }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+                <rect x="9" y="3" width="6" height="4" rx="1" />
+                <path d="m9 14 2 2 4-4" />
+              </svg>
+              Compare Prep
+            </button>
+            <button
+              onClick={() => router.push("/deal-structure")}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.375rem",
+                fontSize: "0.875rem",
+                fontWeight: 500,
+                color: "var(--text-secondary)",
+                padding: "0.5rem 0.875rem",
+                border: "1px solid var(--ec-border)",
+                borderRadius: "6px",
+                background: "var(--surface)",
+                cursor: "pointer",
+                fontFamily: "'DM Sans', sans-serif",
+                transition: "all 0.15s",
+              }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 3v18" />
+                <path d="m8 8-4 4 4 4" />
+                <path d="m16 8 4 4-4 4" />
+              </svg>
+              Compare Deals
+            </button>
           </div>
-
-          {/* Buyer Category Cards */}
-          <div className="space-y-4">
-            {categories.map((category, index) => (
-              <Card
-                key={category.id}
-                className={`hover:border-primary/50 transition-colors cursor-pointer group ${
-                  category.fitScore >= 80 ? "border-l-4 border-l-indigo-400" : ""
-                }`}
-                onClick={() => router.push(`/universe/${category.id}`)}
-              >
-                <CardContent className="p-3 sm:p-4">
-                  <div className="flex items-start gap-2 sm:gap-4">
-                    {/* Rank Badge */}
-                    <div className="flex-shrink-0 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-muted flex items-center justify-center text-xs sm:text-sm font-mono text-muted-foreground">
-                      {index + 1}
-                    </div>
-
-                    {/* Main Content */}
-                    <div className="flex-1 min-w-0">
-                      {/* Header Row */}
-                      <div className="flex items-start justify-between gap-2 sm:gap-4">
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-sm sm:text-base group-hover:text-primary transition-colors">
-                            {category.name}
-                          </h3>
-                          <p className="text-xs sm:text-sm text-muted-foreground mt-1 line-clamp-2 sm:line-clamp-none">
-                            {category.description}
-                          </p>
-                        </div>
-
-                        {/* Fit Score - Plain number with border */}
-                        <div className="flex-shrink-0 text-right">
-                          <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full border-2 border-muted flex items-center justify-center">
-                            <span className="text-base sm:text-lg font-semibold">{category.fitScore}</span>
-                          </div>
-                          <div className="text-[10px] sm:text-xs text-muted-foreground mt-1">
-                            {getFitScoreLabel(category.fitScore)}
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Strengths & Gaps - Full text display */}
-                      <div className="mt-2 sm:mt-3 space-y-1 sm:space-y-1.5">
-                        {/* Top Strength */}
-                        <div className="flex items-start gap-2 text-xs sm:text-sm">
-                          <TrendingUp className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                          <span className="text-muted-foreground line-clamp-1 sm:line-clamp-none">{category.strengths[0]}</span>
-                        </div>
-
-                        {/* Top Gap */}
-                        {category.gaps[0] && (
-                          <div className="flex items-start gap-2 text-xs sm:text-sm">
-                            <TrendingDown className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
-                            <span className="text-muted-foreground line-clamp-1 sm:line-clamp-none">{category.gaps[0]}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Example Buyers Preview */}
-                      <div className="hidden sm:flex items-center gap-2 mt-3 text-xs text-muted-foreground">
-                        <Building2 className="h-3.5 w-3.5" />
-                        <span>
-                          Examples: {category.exampleBuyers.slice(0, 3).map(b => b.name).join(', ')}
-                        </span>
-                      </div>
-
-                      {/* Per-category action hints */}
-                      <div className="flex items-center gap-3 mt-3 text-[10px] sm:text-xs text-muted-foreground/70">
-                        <span className="flex items-center gap-1">
-                          <FileText className="h-3 w-3" />
-                          Deep Dive
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <ClipboardCheck className="h-3 w-3" />
-                          Prep Roadmap
-                        </span>
-                        <span className="flex items-center gap-1">
-                          <Scale className="h-3 w-3" />
-                          Deal Structure
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Arrow */}
-                    <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5 text-muted-foreground group-hover:text-primary transition-colors flex-shrink-0 mt-1 sm:mt-2" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-
-          {/* Navigation Footer */}
-          <Card className="border-2 border-muted">
-            <CardContent className="p-4 sm:pt-6">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start sm:items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-muted-foreground flex-shrink-0 mt-0.5 sm:mt-0" />
-                  <span className="text-xs sm:text-sm text-muted-foreground">
-                    Click any category for its deep dive, prep roadmap, and deal structure. Or compare all paths in the Decision Memo.
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="default"
-                    className="flex-1 sm:flex-none sm:h-9"
-                    onClick={() => router.push("/intake")}
-                  >
-                    Edit Intake
-                  </Button>
-                  <Button
-                    size="default"
-                    className="flex-1 sm:flex-none sm:h-9"
-                    onClick={() => router.push("/memo")}
-                  >
-                    <FileText className="h-4 w-4 mr-1.5" />
-                    Decision Memo
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
         </div>
-      </main>
+
+        {/* Error */}
+        {error && (
+          <div style={{
+            padding: "0.875rem 1rem", borderRadius: "8px",
+            border: "1px solid var(--ec-border)", background: "var(--surface)",
+            fontSize: "1rem", color: "var(--text-secondary)", marginBottom: "2rem",
+          }}>
+            {error}
+          </div>
+        )}
+
+        {/* Buyer Cards — no section header, just the list */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
+          {categories.map((category, index) => (
+            <div
+              key={category.id}
+              onClick={() => router.push(`/universe/${category.id}`)}
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: "1.125rem",
+                padding: "1.125rem 1.25rem",
+                background: "var(--surface)",
+                border: "1px solid var(--ec-border)",
+                borderRadius: 8,
+                cursor: "pointer",
+                transition: "all 0.2s",
+                textDecoration: "none",
+                color: "inherit",
+                // Deep dive cards get 3px sage left border
+                ...(category.hasDeepDive
+                  ? { borderLeft: "3px solid #4D7C5B" }
+                  : {}),
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.borderColor = "#C8C8CC";
+                e.currentTarget.style.boxShadow = "0 1px 4px rgba(0,0,0,0.03)";
+                if (category.hasDeepDive) {
+                  e.currentTarget.style.borderLeft = "3px solid #4D7C5B";
+                }
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.borderColor = "var(--ec-border)";
+                e.currentTarget.style.boxShadow = "none";
+                if (category.hasDeepDive) {
+                  e.currentTarget.style.borderLeft = "3px solid #4D7C5B";
+                }
+              }}
+            >
+              {/* Rank circle */}
+              <div style={{
+                fontSize: "0.75rem",
+                fontWeight: 600,
+                color: "#A1A1AA",
+                width: 24,
+                height: 24,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                background: "#F4F4F3",
+                borderRadius: "50%",
+                flexShrink: 0,
+                marginTop: "0.125rem",
+              }}>
+                {index + 1}
+              </div>
+
+              {/* Body: name, description, deep dive badge */}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{
+                  fontSize: "0.9375rem",
+                  fontWeight: 600,
+                  color: "var(--text-primary)",
+                  lineHeight: 1.4,
+                  marginBottom: "0.375rem",
+                }}>
+                  {category.name}
+                </div>
+                <div style={{
+                  fontSize: "0.875rem",
+                  color: "var(--text-secondary)",
+                  lineHeight: 1.55,
+                }}>
+                  {category.description}
+                </div>
+                {/* Deep dive badge — only shown on completed cards */}
+                {category.hasDeepDive && (
+                  <div style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.25rem",
+                    fontSize: "0.8125rem",
+                    fontWeight: 500,
+                    color: "#4D7C5B",
+                    marginTop: "0.5rem",
+                  }}>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                    Deep dive generated
+                  </div>
+                )}
+              </div>
+
+              {/* Right column: color-coded score + fit label + arrow */}
+              <div style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "0.375rem",
+                flexShrink: 0,
+                marginTop: "0.125rem",
+              }}>
+                {/* Color-coded score badge */}
+                <div style={getScoreStyle(category.fitScore)}>
+                  {category.fitScore}
+                </div>
+                {/* Fit label */}
+                <div style={{
+                  fontSize: "0.625rem",
+                  fontWeight: 500,
+                  color: "#A1A1AA",
+                  letterSpacing: "0.02em",
+                }}>
+                  {getFitLabel(category.fitScore)}
+                </div>
+                {/* Click arrow */}
+                <div style={{
+                  color: "#A1A1AA",
+                  fontSize: "1rem",
+                  marginTop: "0.25rem",
+                  transition: "color 0.15s",
+                }}>
+                  &#x203A;
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom signpost — single centered line, dot-separated links, NO arrows */}
+        <div style={{
+          marginTop: "2.5rem",
+          textAlign: "center",
+          fontSize: "0.875rem",
+          color: "#A1A1AA",
+          padding: "1.25rem 0",
+          borderTop: "1px solid #F0F0F0",
+        }}>
+          Ready to plan or compare?
+          <span style={{ color: "#E4E4E7", margin: "0 0.625rem" }}>&middot;</span>
+          <button
+            onClick={() => router.push("/prep")}
+            style={{
+              color: "#78716C",
+              textDecoration: "none",
+              fontWeight: 500,
+              border: "none",
+              background: "none",
+              cursor: "pointer",
+              borderBottom: "1px solid transparent",
+              fontSize: "0.875rem",
+              fontFamily: "'DM Sans', sans-serif",
+              transition: "all 0.15s",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderBottomColor = "#78716C"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderBottomColor = "transparent"; }}
+          >
+            Prep Roadmap
+          </button>
+          <span style={{ color: "#E4E4E7", margin: "0 0.625rem" }}>&middot;</span>
+          <button
+            onClick={() => router.push("/deal-structure")}
+            style={{
+              color: "#78716C",
+              textDecoration: "none",
+              fontWeight: 500,
+              border: "none",
+              background: "none",
+              cursor: "pointer",
+              borderBottom: "1px solid transparent",
+              fontSize: "0.875rem",
+              fontFamily: "'DM Sans', sans-serif",
+              transition: "all 0.15s",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderBottomColor = "#78716C"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderBottomColor = "transparent"; }}
+          >
+            Deal Structures
+          </button>
+          <span style={{ color: "#E4E4E7", margin: "0 0.625rem" }}>&middot;</span>
+          <button
+            onClick={() => router.push("/memo")}
+            style={{
+              color: "#78716C",
+              textDecoration: "none",
+              fontWeight: 500,
+              border: "none",
+              background: "none",
+              cursor: "pointer",
+              borderBottom: "1px solid transparent",
+              fontSize: "0.875rem",
+              fontFamily: "'DM Sans', sans-serif",
+              transition: "all 0.15s",
+            }}
+            onMouseEnter={(e) => { e.currentTarget.style.borderBottomColor = "#78716C"; }}
+            onMouseLeave={(e) => { e.currentTarget.style.borderBottomColor = "transparent"; }}
+          >
+            Decision Memo
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

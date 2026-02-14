@@ -1,166 +1,288 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { Button } from "@/components/ui/button";
 import { CompanySelector } from "@/components/company-selector";
+import { useCompany } from "@/components/providers/company-provider";
 
-interface AppHeaderProps {
-  stepLabel?: string;
-  showBackButton?: boolean;
-  backUrl?: string;
-  backLabel?: string;
-}
+const PLANNING_ITEMS = [
+  { label: "Prep Roadmap", href: "/prep" },
+  { label: "Deal Structures", href: "/deal-structure" },
+  { label: "Decision Memo", href: "/memo" },
+];
 
-export function AppHeader({
-  stepLabel,
-  showBackButton,
-  backUrl,
-  backLabel = "Back",
-}: AppHeaderProps) {
+export function AppHeader() {
   const router = useRouter();
+  const pathname = usePathname();
   const { data: session } = useSession();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const { selectedCompany } = useCompany();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [planDropdownOpen, setPlanDropdownOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const planDropdownRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Close menu when clicking outside
+  const hasBuyerCategories =
+    selectedCompany && selectedCompany._count.buyerCategories > 0;
+  const planningDisabled = !hasBuyerCategories;
+
+  const isPlanningActive = ["/prep", "/deal-structure", "/memo"].some((p) =>
+    pathname.startsWith(p)
+  );
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setMenuOpen(false);
+      if (
+        planDropdownRef.current &&
+        !planDropdownRef.current.contains(event.target as Node)
+      ) {
+        setPlanDropdownOpen(false);
+      }
+      if (
+        userMenuRef.current &&
+        !userMenuRef.current.contains(event.target as Node)
+      ) {
+        setUserMenuOpen(false);
       }
     };
-
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setPlanDropdownOpen(false);
+  }, [pathname]);
 
   const handleSignOut = async () => {
     await signOut({ callbackUrl: "/auth/signin" });
   };
 
   return (
-    <header className="border-b">
-      <div className="container mx-auto px-4 py-4">
-        <div className="flex justify-between items-center">
-          <h1
-            className="text-xl font-bold cursor-pointer hover:text-primary transition-colors"
+    <header>
+      {/* Desktop nav */}
+      <nav className="ec-nav hidden md:flex">
+        <div
+          className="ec-nav-logo"
+          onClick={() => router.push("/dashboard")}
+        >
+          ExitClarity
+        </div>
+
+        <div className="ec-nav-center">
+          <button
             onClick={() => router.push("/dashboard")}
+            className={`ec-nav-item ${pathname.startsWith("/dashboard") ? "active" : ""}`}
           >
-            ExitClarity
-          </h1>
-          <div className="flex items-center gap-4">
-            <CompanySelector />
-            {stepLabel && (
-              <div className="text-sm text-muted-foreground hidden sm:block">
-                {stepLabel}
-              </div>
-            )}
-            {showBackButton && backUrl && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => router.push(backUrl)}
+            Dashboard
+          </button>
+
+          <button
+            onClick={() => router.push("/universe")}
+            className={`ec-nav-item ${pathname.startsWith("/universe") ? "active" : ""}`}
+          >
+            Buyers
+          </button>
+
+          {/* Plan & Decide dropdown */}
+          <div className="relative" ref={planDropdownRef}>
+            <button
+              onClick={() => {
+                if (!planningDisabled) setPlanDropdownOpen(!planDropdownOpen);
+              }}
+              disabled={planningDisabled}
+              className={`ec-nav-item inline-flex items-center gap-1 ${
+                isPlanningActive ? "active" : ""
+              }`}
+            >
+              Plan &amp; Decide
+              <svg
+                className={`h-3 w-3 transition-transform ${planDropdownOpen ? "rotate-180" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
               >
-                {backLabel}
-              </Button>
-            )}
-            {session?.user?.email && (
-              <div className="relative" ref={menuRef}>
-                <Button
-                  variant="ghost"
-                  size="default"
-                  className="text-sm h-9 sm:h-9 px-2 sm:px-3"
-                  onClick={() => setMenuOpen(!menuOpen)}
-                >
-                  <span className="hidden sm:inline">{session.user.email}</span>
-                  <span className="sm:hidden">Menu</span>
-                  <svg
-                    className={`ml-1 h-4 w-4 transition-transform ${menuOpen ? "rotate-180" : ""}`}
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </Button>
-                {menuOpen && (
-                  <div className="absolute right-0 mt-2 w-48 max-w-[calc(100vw-2rem)] bg-background border rounded-md z-50 shadow-lg">
-                    <div className="py-1">
-                      <div className="px-4 py-2 text-xs text-muted-foreground border-b sm:hidden truncate">
-                        {session.user.email}
-                      </div>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+              </svg>
+            </button>
+            {planDropdownOpen && (
+              <div
+                className="absolute left-0 mt-1 w-48 z-50"
+                style={{
+                  background: "var(--surface)",
+                  border: "1px solid var(--ec-border)",
+                  borderRadius: "8px",
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                }}
+              >
+                <div style={{ padding: "0.25rem 0" }}>
+                  {PLANNING_ITEMS.map((item) => {
+                    const active = pathname.startsWith(item.href);
+                    return (
                       <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
+                        key={item.href}
                         onClick={() => {
-                          router.push("/dashboard");
-                          setMenuOpen(false);
+                          router.push(item.href);
+                          setPlanDropdownOpen(false);
+                        }}
+                        className={`ec-nav-item ${active ? "active" : ""}`}
+                        style={{
+                          display: "block",
+                          width: "100%",
+                          textAlign: "left",
+                          padding: "0.5rem 0.75rem",
+                          borderRadius: "0",
                         }}
                       >
-                        Dashboard
+                        {item.label}
                       </button>
-                      <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => {
-                          router.push("/intake");
-                          setMenuOpen(false);
-                        }}
-                      >
-                        Edit Intake
-                      </button>
-                      <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => {
-                          router.push("/universe");
-                          setMenuOpen(false);
-                        }}
-                      >
-                        Buyer Categories
-                      </button>
-                      <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => {
-                          router.push("/prep");
-                          setMenuOpen(false);
-                        }}
-                      >
-                        Prep Roadmap
-                      </button>
-                      <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted"
-                        onClick={() => {
-                          router.push("/deal-structure");
-                          setMenuOpen(false);
-                        }}
-                      >
-                        Deal Structure
-                      </button>
-                      <div className="border-t my-1" />
-                      <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted text-muted-foreground"
-                        onClick={() => {
-                          router.push("/admin");
-                          setMenuOpen(false);
-                        }}
-                      >
-                        Admin / Debug
-                      </button>
-                      <div className="border-t my-1" />
-                      <button
-                        className="w-full px-4 py-3 sm:py-2 text-left text-sm hover:bg-muted text-red-600"
-                        onClick={handleSignOut}
-                      >
-                        Sign Out
-                      </button>
-                    </div>
-                  </div>
-                )}
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
         </div>
-      </div>
+
+        <div className="ec-nav-right">
+          <CompanySelector />
+
+          {session?.user?.email && (
+            <div className="relative" ref={userMenuRef}>
+              <button
+                className="ec-nav-email cursor-pointer"
+                style={{ padding: "0.25rem 0.5rem", borderRadius: "6px", border: "none", background: "none" }}
+                onClick={() => setUserMenuOpen(!userMenuOpen)}
+              >
+                {session.user.email.length > 18
+                  ? session.user.email.slice(0, 16) + "..."
+                  : session.user.email}
+              </button>
+              {userMenuOpen && (
+                <div
+                  className="absolute right-0 mt-1 w-48 z-50"
+                  style={{
+                    background: "var(--surface)",
+                    border: "1px solid var(--ec-border)",
+                    borderRadius: "8px",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+                  }}
+                >
+                  <div style={{ padding: "0.25rem 0" }}>
+                    <button
+                      className="ec-nav-item"
+                      style={{ display: "block", width: "100%", textAlign: "left", padding: "0.5rem 0.75rem", borderRadius: "0" }}
+                      onClick={() => { router.push("/admin"); setUserMenuOpen(false); }}
+                    >
+                      Admin / Debug
+                    </button>
+                    <div style={{ height: "1px", background: "var(--border-subtle)", margin: "0.25rem 0" }} />
+                    <button
+                      className="ec-nav-item"
+                      style={{ display: "block", width: "100%", textAlign: "left", padding: "0.5rem 0.75rem", borderRadius: "0", color: "#B91C1C" }}
+                      onClick={handleSignOut}
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </nav>
+
+      {/* Mobile nav */}
+      <nav className="md:hidden ec-nav justify-between">
+        <div className="ec-nav-logo" onClick={() => router.push("/dashboard")}>
+          ExitClarity
+        </div>
+        <button
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+          aria-label="Toggle menu"
+          style={{ background: "none", border: "none", padding: "0.5rem", cursor: "pointer", color: "var(--text-muted)" }}
+        >
+          {mobileMenuOpen ? (
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          ) : (
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          )}
+        </button>
+      </nav>
+
+      {/* Mobile menu dropdown */}
+      {mobileMenuOpen && (
+        <div className="md:hidden" style={{ background: "var(--surface)", borderBottom: "1px solid var(--ec-border)" }}>
+          <div style={{ padding: "0.75rem 1rem" }}>
+            <div style={{ paddingBottom: "0.5rem", marginBottom: "0.5rem", borderBottom: "1px solid var(--border-subtle)" }}>
+              <CompanySelector />
+            </div>
+
+            <button
+              onClick={() => { router.push("/dashboard"); setMobileMenuOpen(false); }}
+              className={`ec-nav-item ${pathname.startsWith("/dashboard") ? "active" : ""}`}
+              style={{ display: "block", width: "100%", textAlign: "left", marginBottom: "0.125rem" }}
+            >
+              Dashboard
+            </button>
+
+            <button
+              onClick={() => { router.push("/universe"); setMobileMenuOpen(false); }}
+              className={`ec-nav-item ${pathname.startsWith("/universe") ? "active" : ""}`}
+              style={{ display: "block", width: "100%", textAlign: "left", marginBottom: "0.125rem" }}
+            >
+              Buyers
+            </button>
+
+            {PLANNING_ITEMS.map((item) => {
+              const active = pathname.startsWith(item.href);
+              return (
+                <button
+                  key={item.href}
+                  onClick={() => {
+                    if (!planningDisabled) {
+                      router.push(item.href);
+                      setMobileMenuOpen(false);
+                    }
+                  }}
+                  disabled={planningDisabled}
+                  className={`ec-nav-item ${active ? "active" : ""}`}
+                  style={{ display: "block", width: "100%", textAlign: "left", marginBottom: "0.125rem" }}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+
+            <div style={{ height: "1px", background: "var(--border-subtle)", margin: "0.5rem 0" }} />
+
+            {session?.user?.email && (
+              <div style={{ padding: "0.375rem 0.75rem", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                {session.user.email}
+              </div>
+            )}
+            <button
+              className="ec-nav-item"
+              style={{ display: "block", width: "100%", textAlign: "left" }}
+              onClick={() => { router.push("/admin"); setMobileMenuOpen(false); }}
+            >
+              Admin / Debug
+            </button>
+            <button
+              className="ec-nav-item"
+              style={{ display: "block", width: "100%", textAlign: "left", color: "#B91C1C" }}
+              onClick={handleSignOut}
+            >
+              Sign Out
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

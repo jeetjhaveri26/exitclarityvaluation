@@ -3,7 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useCompany, type CompanySummary } from "@/components/providers/company-provider";
 import { useState, useRef, useEffect } from "react";
-import { Building2, ChevronDown, Plus, Loader2 } from "lucide-react";
 
 export function CompanySelector() {
   const { companies, selectedCompany, setSelectedCompany, refreshCompanies, loading } =
@@ -57,53 +56,85 @@ export function CompanySelector() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 text-sm border rounded-md hover:bg-muted transition-colors max-w-[180px]"
+        className="ec-company-badge"
       >
-        <Building2 className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-        <span className="truncate font-medium">
+        <span style={{ maxWidth: "120px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {selectedCompany?.name || "Select Company"}
         </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 flex-shrink-0 text-muted-foreground transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        />
+        <svg
+          className={`transition-transform ${open ? "rotate-180" : ""}`}
+          style={{ width: "12px", height: "12px", flexShrink: 0 }}
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
       </button>
 
       {open && (
-        <div className="absolute left-0 mt-1 w-56 bg-background border rounded-md shadow-lg z-50">
-          <div className="py-1">
+        <div
+          className="absolute left-0 mt-1 w-56 z-50"
+          style={{
+            background: "var(--surface)",
+            border: "1px solid var(--ec-border)",
+            borderRadius: "8px",
+            boxShadow: "0 4px 12px rgba(0,0,0,0.08)",
+          }}
+        >
+          <div style={{ padding: "0.25rem 0" }}>
             {companies.map((company) => (
               <button
                 key={company.id}
-                className={`w-full px-3 py-2 text-left text-sm hover:bg-muted flex items-center gap-2 ${
-                  selectedCompany?.id === company.id
-                    ? "bg-muted/50 font-medium"
-                    : ""
-                }`}
                 onClick={() => handleSelect(company)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.5rem",
+                  width: "100%",
+                  padding: "0.5rem 0.75rem",
+                  border: "none",
+                  background: selectedCompany?.id === company.id ? "var(--ec-muted)" : "none",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: "0.8125rem",
+                  fontWeight: selectedCompany?.id === company.id ? 600 : 500,
+                  color: "var(--text-secondary)",
+                }}
               >
-                <Building2 className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" />
-                <div className="flex-1 min-w-0">
-                  <div className="truncate">{company.name}</div>
-                </div>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {company.name}
+                </span>
                 {selectedCompany?.id === company.id && (
-                  <div className="w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
+                  <span style={{
+                    width: "6px", height: "6px", borderRadius: "50%",
+                    background: "var(--text-primary)", flexShrink: 0,
+                  }} />
                 )}
               </button>
             ))}
-            <div className="border-t my-1" />
+            <div style={{ height: "1px", background: "var(--border-subtle)", margin: "0.25rem 0" }} />
             <button
-              className="w-full px-3 py-2 text-left text-sm hover:bg-muted flex items-center gap-2 text-muted-foreground"
               onClick={handleAddCompany}
               disabled={creating}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.5rem",
+                width: "100%",
+                padding: "0.5rem 0.75rem",
+                border: "none",
+                background: "none",
+                cursor: creating ? "wait" : "pointer",
+                textAlign: "left",
+                fontFamily: "'DM Sans', sans-serif",
+                fontSize: "0.8125rem",
+                fontWeight: 500,
+                color: "var(--text-muted)",
+              }}
             >
-              {creating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Plus className="h-3.5 w-3.5" />
-              )}
-              {creating ? "Creating..." : "Add Company"}
+              {creating ? "Creating..." : "+ Add Company"}
             </button>
           </div>
         </div>

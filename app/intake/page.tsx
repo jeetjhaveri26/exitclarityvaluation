@@ -276,17 +276,17 @@ export default function IntakePage() {
   const currentStoryField = getCurrentStoryField();
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader stepLabel="Intake" />
+    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <AppHeader />
 
       {/* Progress bar */}
       <div className="border-b">
         <div className="container mx-auto px-4 py-3">
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[0.8125rem] text-muted-foreground">
               {currentStep === 1 ? "Quick Facts" : `Question ${currentStep - 1} of ${step2Fields.length}`}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[0.8125rem] text-muted-foreground">
               {Math.round(progress * 100)}% complete
             </p>
           </div>
@@ -310,8 +310,8 @@ export default function IntakePage() {
             {currentStep === 1 && (
               <div className="space-y-5 sm:space-y-6">
                 <div>
-                  <h2 className="text-xl sm:text-2xl font-semibold mb-1">Quick Facts</h2>
-                  <p className="text-sm sm:text-base text-muted-foreground">
+                  <h2 className="font-semibold mb-1" style={{ fontSize: "1.75rem" }}>Quick Facts</h2>
+                  <p className="text-base text-muted-foreground">
                     Just the basics — takes 30 seconds
                   </p>
                 </div>
@@ -319,12 +319,12 @@ export default function IntakePage() {
                 <div className="space-y-4 sm:space-y-5">
                   {step1Fields.map((field) => (
                     <div key={field.id} className="space-y-2">
-                      <Label htmlFor={field.id} className="text-sm sm:text-base">
+                      <Label htmlFor={field.id} className="text-base">
                         {field.label}
                         {field.isRequired && <span className="text-destructive ml-1">*</span>}
                       </Label>
                       {field.helperText && (
-                        <p className="text-xs text-muted-foreground">{field.helperText}</p>
+                        <p className="text-[0.8125rem] text-muted-foreground">{field.helperText}</p>
                       )}
                       {renderField(field)}
                     </div>
@@ -332,7 +332,7 @@ export default function IntakePage() {
                 </div>
 
                 {error && (
-                  <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded">
+                  <div className="p-3 text-sm rounded" style={{ color: "var(--amber)", background: "var(--amber-subtle)", border: "1px solid var(--ec-border)" }}>
                     {error}
                   </div>
                 )}
@@ -354,14 +354,14 @@ export default function IntakePage() {
             {currentStep > 1 && currentStoryField && (
               <div className="space-y-5 sm:space-y-6">
                 <div>
-                  <p className="text-xs sm:text-sm text-muted-foreground mb-2">
+                  <p className="text-[0.8125rem] text-muted-foreground mb-2">
                     Question {currentStep - 1} of {step2Fields.length}
                   </p>
-                  <h2 className="text-xl sm:text-2xl font-semibold mb-2">
+                  <h2 className="font-semibold mb-2" style={{ fontSize: "1.75rem" }}>
                     {currentStoryField.label}
                   </h2>
                   {currentStoryField.helperText && (
-                    <p className="text-sm sm:text-base text-muted-foreground">
+                    <p className="text-base text-muted-foreground">
                       {currentStoryField.helperText}
                     </p>
                   )}
@@ -372,7 +372,7 @@ export default function IntakePage() {
                 </div>
 
                 {error && (
-                  <div className="p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded">
+                  <div className="p-3 text-sm rounded" style={{ color: "var(--amber)", background: "var(--amber-subtle)", border: "1px solid var(--ec-border)" }}>
                     {error}
                   </div>
                 )}

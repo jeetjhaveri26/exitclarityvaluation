@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { AppHeader } from "@/components/app-header";
+import { PlanningNav } from "@/components/planning-nav";
 import { useCompany } from "@/components/providers/company-provider";
 import {
   FileText,
@@ -59,10 +60,10 @@ interface DecisionMemoData {
   nextSteps: string[];
 }
 
-function getFitScoreColor(score: number): string {
-  if (score >= 80) return "bg-emerald-100 text-emerald-800 border-emerald-200";
-  if (score >= 60) return "bg-blue-100 text-blue-800 border-blue-200";
-  return "bg-gray-100 text-gray-700 border-gray-200";
+function getFitScoreClass(score: number): string {
+  if (score >= 75) return "ec-score ec-score-high";
+  if (score >= 60) return "ec-score ec-score-mid";
+  return "ec-score ec-score-low";
 }
 
 function getFitScoreLabel(score: number): string {
@@ -213,10 +214,11 @@ export default function MemoPage() {
 
   if (isLoading || isGenerating) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto" />
-          <p className="text-muted-foreground">
+      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center" }}>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+          <div style={{ width: "32px", height: "32px", border: "3px solid var(--ec-border)", borderTopColor: "var(--text-primary)", borderRadius: "50%", margin: "0 auto 1rem", animation: "spin 1s linear infinite" }} />
+          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>
             {isGenerating
               ? "Generating your Decision Memo..."
               : "Loading..."}
@@ -229,23 +231,20 @@ export default function MemoPage() {
   // CATEGORY SELECTION VIEW
   if (showSelection || !memo?.decisionMemo) {
     return (
-      <div className="min-h-screen bg-background">
-        <AppHeader
-          showBackButton
-          backUrl="/universe"
-          backLabel="Back to Buyer Categories"
-        />
+      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+        <AppHeader />
+        <PlanningNav />
 
-        <main className="container mx-auto px-4 py-8">
-          <div className="max-w-3xl mx-auto space-y-6">
+        <main className="ec-content">
+          <div className="space-y-6">
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <Scale className="h-5 w-5 text-muted-foreground" />
-                <h2 className="text-xl sm:text-2xl font-semibold">
+                <h2 className="font-semibold" style={{ fontSize: "1.75rem" }}>
                   Decision Memo
                 </h2>
               </div>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-base text-muted-foreground">
                 Select 2-3 buyer categories to compare in a board-ready
                 decision document.
               </p>
@@ -289,9 +288,8 @@ export default function MemoPage() {
                               {cat.name}
                             </span>
                             <span
-                              className={`text-xs px-2 py-0.5 rounded-full border ${getFitScoreColor(
-                                cat.fitScore
-                              )}`}
+                              className={getFitScoreClass(cat.fitScore)}
+                              style={{ fontSize: "0.75rem", padding: "0.125rem 0.5rem" }}
                             >
                               {cat.fitScore}
                             </span>
@@ -329,14 +327,11 @@ export default function MemoPage() {
   const dm = memo.decisionMemo;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
       {/* Web-only header */}
       <div className="no-print">
-        <AppHeader
-          showBackButton
-          backUrl="/universe"
-          backLabel="Back to Buyer Categories"
-        />
+        <AppHeader />
+        <PlanningNav />
       </div>
 
       {/* Action bar */}
@@ -378,21 +373,21 @@ export default function MemoPage() {
       )}
 
       {/* Web content */}
-      <main className="container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto space-y-8">
+      <main className="ec-content">
+        <div className="space-y-8">
           {/* Executive Summary */}
           <div className="p-4 bg-muted/30 border rounded-lg">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Executive Summary</h3>
-            <p className="text-sm text-foreground leading-relaxed">{dm.executiveSummary}</p>
+            <p className="text-base text-foreground leading-relaxed">{dm.executiveSummary}</p>
           </div>
 
           {/* Comparison Table */}
           <section>
-            <h2 className="text-xl font-bold mb-4">Buyer Categories Under Consideration</h2>
+            <h2 className="font-bold mb-4" style={{ fontSize: "1.125rem" }}>Buyer Categories Under Consideration</h2>
             <div className="overflow-x-auto">
               <table className="w-full text-sm border-collapse">
                 <thead>
-                  <tr className="bg-muted/50">
+                  <tr style={{ background: "var(--ec-muted)" }}>
                     <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Category</th>
                     <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Fit</th>
                     <th className="text-left p-2 font-semibold text-xs uppercase tracking-wide">Structure</th>
@@ -403,10 +398,10 @@ export default function MemoPage() {
                 </thead>
                 <tbody>
                   {dm.categories.map((cat, i) => (
-                    <tr key={i} className="border-b border-muted">
+                    <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                       <td className="p-2 font-semibold">{cat.name}</td>
                       <td className="p-2">
-                        <span className={`text-xs px-2 py-0.5 rounded-full border font-bold ${getFitScoreColor(cat.fitScore)}`}>
+                        <span className={getFitScoreClass(cat.fitScore)} style={{ fontSize: "0.75rem", padding: "0.125rem 0.5rem", fontWeight: 700 }}>
                           {cat.fitScore}
                         </span>
                       </td>
@@ -423,43 +418,43 @@ export default function MemoPage() {
 
           {/* Tradeoffs */}
           <section>
-            <h2 className="text-xl font-bold mb-4">What You Get vs. What You Give Up</h2>
+            <h2 className="font-bold mb-4" style={{ fontSize: "1.125rem" }}>What You Get vs. What You Give Up</h2>
             {dm.categories.map((cat, i) => (
               <div key={i} className="mb-6 pb-6 border-b last:border-b-0">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Category {String.fromCharCode(65 + i)}</div>
                 <h3 className="font-bold text-base mt-1 mb-3">{cat.name}</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-3 bg-muted/30 rounded-lg border">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-green-600 flex items-center gap-1 mb-1">
+                    <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1 mb-1" style={{ color: "var(--sage)" }}>
                       <TrendingUp className="h-3.5 w-3.5" /> Fit & Likelihood
                     </div>
-                    <p className="text-sm text-muted-foreground">{cat.fitAndLikelihood}</p>
+                    <p className="text-[0.9375rem] text-muted-foreground">{cat.fitAndLikelihood}</p>
                   </div>
                   <div className="p-3 bg-muted/30 rounded-lg border">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-blue-600 flex items-center gap-1 mb-1">
+                    <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1 mb-1" style={{ color: "var(--text-secondary)" }}>
                       <Scale className="h-3.5 w-3.5" /> Speed & Structure
                     </div>
-                    <p className="text-sm text-muted-foreground">{cat.speedAndStructure}</p>
+                    <p className="text-[0.9375rem] text-muted-foreground">{cat.speedAndStructure}</p>
                   </div>
-                  <div className="p-3 bg-red-50 rounded-lg border border-red-200 sm:col-span-2">
-                    <div className="text-xs font-semibold uppercase tracking-wide text-red-600 flex items-center gap-1 mb-1">
+                  <div className="p-3 sm:col-span-2" style={{ background: "var(--surface)", border: "1px solid var(--ec-border)", borderLeft: "3px solid var(--amber)", borderRadius: "8px" }}>
+                    <div className="text-xs font-semibold uppercase tracking-wide flex items-center gap-1 mb-1" style={{ color: "var(--amber)" }}>
                       <TrendingDown className="h-3.5 w-3.5" /> What You Give Up
                     </div>
-                    <p className="text-sm text-muted-foreground">{cat.whatYouGiveUp}</p>
+                    <p className="text-[0.9375rem] text-muted-foreground">{cat.whatYouGiveUp}</p>
                   </div>
                 </div>
               </div>
             ))}
             {dm.closingSummary && (
               <div className="p-3 bg-muted/30 border-l-4 border-l-slate-800 rounded-r-lg">
-                <p className="text-sm leading-relaxed">{dm.closingSummary}</p>
+                <p className="text-[0.9375rem] leading-relaxed">{dm.closingSummary}</p>
               </div>
             )}
           </section>
 
           {/* Decision Framework */}
           <section>
-            <h2 className="text-xl font-bold mb-4">Decision Framework</h2>
+            <h2 className="font-bold mb-4" style={{ fontSize: "1.125rem" }}>Decision Framework</h2>
 
             {dm.tradeoffMatrix.length > 0 && (
               <div className="mb-6">
@@ -470,7 +465,7 @@ export default function MemoPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm border-collapse">
                     <thead>
-                      <tr className="bg-muted/50">
+                      <tr style={{ background: "var(--ec-muted)" }}>
                         <th className="text-left p-2 font-semibold text-xs uppercase">Priority</th>
                         <th className="text-left p-2 font-semibold text-xs uppercase">Best Path</th>
                         <th className="text-left p-2 font-semibold text-xs uppercase">Why</th>
@@ -478,9 +473,9 @@ export default function MemoPage() {
                     </thead>
                     <tbody>
                       {dm.tradeoffMatrix.map((row, i) => (
-                        <tr key={i} className="border-b border-muted">
+                        <tr key={i} style={{ borderBottom: "1px solid var(--border-subtle)" }}>
                           <td className="p-2 font-semibold">{row.priority}</td>
-                          <td className="p-2 font-semibold text-blue-600">{row.bestPath}</td>
+                          <td className="p-2 font-semibold" style={{ color: "var(--sage)" }}>{row.bestPath}</td>
                           <td className="p-2 text-muted-foreground">{row.why}</td>
                         </tr>
                       ))}
@@ -516,12 +511,12 @@ export default function MemoPage() {
             )}
 
             {/* Recommendation */}
-            <div className="p-4 bg-green-50 border-2 border-green-300 rounded-lg mb-4">
-              <div className="flex items-center gap-2 mb-2 text-green-700">
+            <div className="mb-4" style={{ background: "var(--surface)", border: "1px solid var(--ec-border)", borderLeft: "3px solid var(--sage)", borderRadius: "8px", padding: "1rem" }}>
+              <div className="flex items-center gap-2 mb-2" style={{ color: "var(--sage)" }}>
                 <CheckCircle2 className="h-5 w-5" />
                 <h3 className="font-bold text-sm">Recommendation</h3>
               </div>
-              <p className="text-sm leading-relaxed">{dm.recommendation}</p>
+              <p className="text-base leading-relaxed">{dm.recommendation}</p>
             </div>
 
             {/* Next Steps */}
@@ -529,7 +524,7 @@ export default function MemoPage() {
               <h4 className="text-sm font-semibold text-muted-foreground mb-2">Next Steps</h4>
               <ul className="space-y-1.5">
                 {dm.nextSteps.map((step, i) => (
-                  <li key={i} className="text-sm flex items-start gap-2">
+                  <li key={i} className="text-base flex items-start gap-2">
                     <ArrowRight className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
                     {step}
                   </li>
@@ -541,8 +536,8 @@ export default function MemoPage() {
       </main>
 
       {/* Web-only footer */}
-      <div className="no-print container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto">
+      <div className="no-print ec-content">
+        <div>
           <div className="border-2 rounded-lg p-6 bg-muted/30">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex items-start gap-4">
@@ -551,7 +546,7 @@ export default function MemoPage() {
                   <h3 className="font-semibold">
                     Decision memo ready
                   </h3>
-                  <p className="text-sm text-muted-foreground mt-1">
+                  <p className="text-[0.9375rem] text-muted-foreground mt-1">
                     Download the PDF to share with your board or advisors.
                   </p>
                 </div>

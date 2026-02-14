@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { AppHeader } from "@/components/app-header";
+import { PlanningNav } from "@/components/planning-nav";
 import { useCompany } from "@/components/providers/company-provider";
 import {
   Clock,
@@ -47,29 +47,48 @@ interface PrepData {
 
 type GroupMode = "priority" | "category";
 
-function getTypeBadgeStyle(type: string): string {
-  switch (type) {
-    case "Gap":
-      return "bg-red-100 text-red-800 border-red-200";
-    case "Strength":
-      return "bg-green-100 text-green-800 border-green-200";
-    case "Table Stakes":
-      return "bg-gray-100 text-gray-700 border-gray-200";
-    default:
-      return "bg-gray-100 text-gray-700 border-gray-200";
-  }
+function getTypeBadgeStyle(_type: string): React.CSSProperties {
+  return {
+    fontSize: "0.8125rem",
+    padding: "0.2rem 0.5rem",
+    background: "var(--ec-muted)",
+    borderRadius: "4px",
+    color: "var(--text-muted)",
+    border: "1px solid var(--ec-border)",
+  };
 }
 
-function getPriorityColor(priority: string): string {
+function getPriorityStyle(priority: string): React.CSSProperties {
   switch (priority.toLowerCase()) {
     case "high":
-      return "border-red-300 text-red-700 bg-red-50";
+      return {
+        fontSize: "0.8125rem",
+        padding: "0.2rem 0.5rem",
+        background: "var(--ec-muted)",
+        borderRadius: "4px",
+        color: "var(--text-primary)",
+        border: "1px solid var(--text-primary)",
+      };
     case "medium":
-      return "border-amber-300 text-amber-700 bg-amber-50";
+      return {
+        fontSize: "0.8125rem",
+        padding: "0.2rem 0.5rem",
+        background: "var(--ec-muted)",
+        borderRadius: "4px",
+        color: "var(--text-muted)",
+        border: "1px solid var(--ec-border)",
+      };
     case "low":
-      return "border-green-300 text-green-700 bg-green-50";
+      return {
+        fontSize: "0.8125rem",
+        padding: "0.2rem 0.5rem",
+        background: "var(--ec-muted)",
+        borderRadius: "4px",
+        color: "var(--text-muted)",
+        border: "1px solid var(--ec-border)",
+      };
     default:
-      return "";
+      return {};
   }
 }
 
@@ -130,14 +149,14 @@ function PrepItemCard({
     >
       <CardContent className="p-5">
         {/* Title — most prominent */}
-        <div className="font-semibold text-[15px] leading-snug mb-2">
+        <div className="font-semibold text-base leading-snug mb-2">
           {item.improve || item.action}
         </div>
 
         {/* Why It Matters */}
         {item.whyItMatters && (
           <p
-            className={`text-sm text-muted-foreground leading-relaxed ${isExpanded ? "" : "line-clamp-2"}`}
+            className={`text-[0.9375rem] text-muted-foreground leading-relaxed ${isExpanded ? "" : "line-clamp-2"}`}
           >
             {item.whyItMatters}
           </p>
@@ -145,18 +164,12 @@ function PrepItemCard({
 
         {/* Meta row — badges and timeline */}
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <Badge
-            variant="outline"
-            className={`text-[11px] ${getPriorityColor(item.priority)}`}
-          >
+          <span style={getPriorityStyle(item.priority)}>
             {item.priority.toUpperCase()}
-          </Badge>
-          <Badge
-            variant="outline"
-            className={`text-[11px] ${getTypeBadgeStyle(item.type)}`}
-          >
+          </span>
+          <span style={getTypeBadgeStyle(item.type)}>
             {item.type}
-          </Badge>
+          </span>
           {item.timeline && (
             <span className="text-xs text-muted-foreground flex items-center gap-1">
               <Clock className="h-3 w-3" />
@@ -178,7 +191,7 @@ function PrepItemCard({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {item.targetGood && (
                 <div>
-                  <div className="text-[10px] font-semibold text-green-600 uppercase tracking-wider mb-0.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-0.5" style={{ color: "var(--sage)" }}>
                     Target (Good)
                   </div>
                   <div className="text-xs text-foreground/80">
@@ -188,7 +201,7 @@ function PrepItemCard({
               )}
               {item.targetMinimumViable && (
                 <div>
-                  <div className="text-[10px] font-semibold text-amber-600 uppercase tracking-wider mb-0.5">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-0.5" style={{ color: "var(--amber)" }}>
                     Minimum Viable
                   </div>
                   <div className="text-xs text-foreground/80">
@@ -383,10 +396,11 @@ export default function PrepRoadmapPage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto" />
-          <p className="text-muted-foreground">
+      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center" }}>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+          <div style={{ width: "32px", height: "32px", border: "3px solid var(--ec-border)", borderTopColor: "var(--text-primary)", borderRadius: "50%", margin: "0 auto 1rem", animation: "spin 1s linear infinite" }} />
+          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>
             Loading preparation roadmap...
           </p>
         </div>
@@ -395,24 +409,21 @@ export default function PrepRoadmapPage() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader
-        showBackButton
-        backUrl="/universe"
-        backLabel="Back to Buyer Categories"
-      />
+    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <AppHeader />
+      <PlanningNav />
 
-      <main className="container mx-auto px-4 py-8">
-        <div className="max-w-5xl mx-auto space-y-6">
+      <main className="ec-content">
+        <div className="space-y-6">
           {/* Header */}
           <div>
             <div className="flex items-center gap-2 mb-1">
               <Target className="h-5 w-5 text-muted-foreground" />
-              <h2 className="text-xl sm:text-2xl font-semibold">
+              <h2 className="font-semibold" style={{ fontSize: "1.75rem" }}>
                 Prep Roadmap
               </h2>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               Consolidated preparation actions across all buyer categories for{" "}
               {data?.companyName}
             </p>
@@ -451,25 +462,16 @@ export default function PrepRoadmapPage() {
                     {consolidatedItems.length} prep items
                   </span>
                 </div>
-                <Badge
-                  variant="outline"
-                  className="text-xs border-red-300 text-red-700 bg-red-50"
-                >
+                <span className="ec-tag" style={{ border: "1px solid var(--text-primary)", color: "var(--text-primary)" }}>
                   {highCount} High
-                </Badge>
-                <Badge
-                  variant="outline"
-                  className="text-xs border-amber-300 text-amber-700 bg-amber-50"
-                >
+                </span>
+                <span className="ec-tag" style={{ border: "1px solid var(--ec-border)" }}>
                   {mediumCount} Medium
-                </Badge>
+                </span>
                 {lowCount > 0 && (
-                  <Badge
-                    variant="outline"
-                    className="text-xs border-green-300 text-green-700 bg-green-50"
-                  >
+                  <span className="ec-tag" style={{ border: "1px solid var(--ec-border)" }}>
                     {lowCount} Low
-                  </Badge>
+                  </span>
                 )}
                 <span className="text-xs text-muted-foreground">
                   across {data.categories.length} categories
@@ -509,8 +511,8 @@ export default function PrepRoadmapPage() {
                 const isHighPriority = group.label === "High Priority";
                 return (
                   <div key={group.label} className={`space-y-4 ${groupIdx > 0 ? "mt-8" : ""}`}>
-                    <div className={`flex items-baseline gap-3 pb-3 border-b-2 ${isHighPriority ? "border-red-200" : "border-muted"}`}>
-                      <h3 className={`text-base font-bold tracking-tight ${isHighPriority ? "text-red-700" : "text-foreground"}`}>
+                    <div className="flex items-baseline gap-3 pb-3 border-b-2" style={{ borderBottomColor: isHighPriority ? "var(--text-primary)" : "var(--ec-border)" }}>
+                      <h3 className="font-bold tracking-tight" style={{ fontSize: "1.125rem", color: "var(--text-primary)" }}>
                         {group.label.toUpperCase()}
                       </h3>
                       <span className="text-sm text-muted-foreground">
@@ -548,35 +550,10 @@ export default function PrepRoadmapPage() {
             </>
           )}
 
-          {/* Navigation Footer */}
-          <Card className="border-2 border-muted">
-            <CardContent className="p-4">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-xs sm:text-sm text-muted-foreground">
-                  Preparation actions are tailored per buyer category based on
-                  what each buyer type evaluates.
-                </span>
-                <div className="flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="default"
-                    className="flex-1 sm:flex-none sm:h-9"
-                    onClick={() => router.push("/universe")}
-                  >
-                    Buyer Categories
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="default"
-                    className="flex-1 sm:flex-none sm:h-9"
-                    onClick={() => router.push("/deal-structure")}
-                  >
-                    Deal Structure
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Footer note */}
+          <p className="text-[0.8125rem] text-center text-muted-foreground pt-4">
+            Preparation actions are tailored per buyer category based on what each buyer type evaluates.
+          </p>
         </div>
       </main>
 

@@ -21,7 +21,7 @@ export default function AdminLayout({
 
   return (
     <div className="min-h-screen bg-background">
-      <AppHeader stepLabel="Admin" />
+      <AppHeader />
       <div className="container mx-auto px-4">
         <nav className="flex border-b mt-4 mb-6 gap-1">
           {TABS.map((tab) => {

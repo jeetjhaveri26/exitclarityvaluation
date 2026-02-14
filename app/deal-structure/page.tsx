@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { AppHeader } from "@/components/app-header";
+import { PlanningNav } from "@/components/planning-nav";
 import { useCompany } from "@/components/providers/company-provider";
 import {
   DollarSign,
@@ -105,10 +105,11 @@ export default function DealStructurePage() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full mx-auto" />
-          <p className="text-muted-foreground">Loading deal structure analysis...</p>
+      <div style={{ minHeight: "100vh", background: "var(--bg)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center" }}>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+          <div style={{ width: "32px", height: "32px", border: "3px solid var(--ec-border)", borderTopColor: "var(--text-primary)", borderRadius: "50%", margin: "0 auto 1rem", animation: "spin 1s linear infinite" }} />
+          <p style={{ fontSize: "0.9375rem", color: "var(--text-muted)" }}>Loading deal structure analysis...</p>
         </div>
       </div>
     );
@@ -117,22 +118,19 @@ export default function DealStructurePage() {
   const activeCategory = data?.categories.find((c) => c.id === selectedCategory);
 
   return (
-    <div className="min-h-screen bg-background">
-      <AppHeader
-        showBackButton
-        backUrl="/universe"
-        backLabel="Back to Buyer Categories"
-      />
+    <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+      <AppHeader />
+      <PlanningNav />
 
-      <main className="container mx-auto px-4 py-8">
-        <div className="max-w-5xl mx-auto space-y-6">
+      <main className="ec-content">
+        <div className="space-y-6">
           {/* Header */}
           <div>
             <div className="flex items-center gap-2 mb-1">
               <DollarSign className="h-5 w-5 text-muted-foreground" />
-              <h2 className="text-xl sm:text-2xl font-semibold">Deal Structure</h2>
+              <h2 className="font-semibold" style={{ fontSize: "1.75rem" }}>Deal Structure</h2>
             </div>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               Expected deal terms by buyer type for {data?.companyName}
             </p>
           </div>
@@ -177,31 +175,31 @@ export default function DealStructurePage() {
                 <div className="space-y-6">
                   {/* Structure Cards */}
                   <div>
-                    <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                    <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ fontSize: "1.125rem" }}>
                       <Scale className="h-5 w-5 text-muted-foreground" />
                       Expected Structure: {activeCategory.name}
                     </h3>
                     <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                       <Card>
                         <CardHeader className="pb-2">
-                          <CardTitle className="text-sm font-semibold text-muted-foreground">
+                          <CardTitle className="text-[0.9375rem] font-semibold text-muted-foreground">
                             Cash vs. Equity
                           </CardTitle>
                         </CardHeader>
                         <CardContent>
-                          <p className="text-sm whitespace-pre-line">
+                          <p className="text-base whitespace-pre-line">
                             {activeCategory.structures[0]?.upfrontCashRange || activeCategory.dealStructure.cashEquitySplit || "Varies by deal"}
                           </p>
                         </CardContent>
                       </Card>
                       <Card>
                         <CardHeader className="pb-2">
-                          <CardTitle className="text-sm font-semibold text-muted-foreground">
+                          <CardTitle className="text-[0.9375rem] font-semibold text-muted-foreground">
                             Earnout Expectations
                           </CardTitle>
                         </CardHeader>
                         <CardContent>
-                          <p className="text-sm whitespace-pre-line">
+                          <p className="text-base whitespace-pre-line">
                             {activeCategory.structures[0]?.earnoutLikelihood
                               ? `Likelihood: ${activeCategory.structures[0].earnoutLikelihood}`
                               : activeCategory.dealStructure.earnoutNorms || "Depends on risk allocation"}
@@ -210,12 +208,12 @@ export default function DealStructurePage() {
                       </Card>
                       <Card>
                         <CardHeader className="pb-2">
-                          <CardTitle className="text-sm font-semibold text-muted-foreground">
+                          <CardTitle className="text-[0.9375rem] font-semibold text-muted-foreground">
                             Retention & Transition
                           </CardTitle>
                         </CardHeader>
                         <CardContent>
-                          <p className="text-sm whitespace-pre-line">
+                          <p className="text-base whitespace-pre-line">
                             {activeCategory.structures[0]?.retentionExpectation || activeCategory.dealStructure.employmentTerms || "Negotiated case-by-case"}
                           </p>
                         </CardContent>
@@ -231,7 +229,7 @@ export default function DealStructurePage() {
                   {/* Tensions */}
                   {activeCategory.tensions.length > 0 && (
                     <div>
-                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ fontSize: "1.125rem" }}>
                         <AlertTriangle className="h-5 w-5 text-muted-foreground" />
                         Tensions to Navigate
                       </h3>
@@ -246,24 +244,25 @@ export default function DealStructurePage() {
                                     #{tension.rank}
                                   </div>
                                   <div className="flex-1 space-y-2">
-                                    <div className="font-semibold text-sm flex items-center gap-2">
+                                    <div className="font-semibold text-base flex items-center gap-2">
                                       {tension.statement}
                                       {tension.severity && (
-                                        <Badge
-                                          variant="outline"
-                                          className={`text-xs ${
-                                            tension.severity === "high"
-                                              ? "border-red-300 text-red-700"
-                                              : tension.severity === "medium"
-                                              ? "border-amber-300 text-amber-700"
-                                              : ""
-                                          }`}
+                                        <span
+                                          className="ec-tag"
+                                          style={{
+                                            border: tension.severity === "high"
+                                              ? "1px solid var(--text-primary)"
+                                              : "1px solid var(--ec-border)",
+                                            color: tension.severity === "high"
+                                              ? "var(--text-primary)"
+                                              : "var(--text-muted)",
+                                          }}
                                         >
                                           {tension.severity}
-                                        </Badge>
+                                        </span>
                                       )}
                                     </div>
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="text-[0.8125rem] text-muted-foreground">
                                       {tension.whyItMatters}
                                     </p>
                                     {tension.options.length > 0 && (
@@ -289,7 +288,7 @@ export default function DealStructurePage() {
                   {/* Leverage Assessment */}
                   {(activeCategory.leverage.have.length > 0 || activeCategory.leverage.against.length > 0) && (
                     <div>
-                      <h3 className="text-lg font-semibold mb-3 flex items-center gap-2">
+                      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{ fontSize: "1.125rem" }}>
                         <TrendingUp className="h-5 w-5 text-muted-foreground" />
                         Your Leverage Position
                       </h3>
@@ -297,15 +296,15 @@ export default function DealStructurePage() {
                         <Card>
                           <CardHeader className="pb-2">
                             <CardTitle className="flex items-center gap-2 text-sm">
-                              <TrendingUp className="h-4 w-4 text-green-600" />
+                              <TrendingUp className="h-4 w-4" style={{ color: "var(--sage)" }} />
                               What You Have
                             </CardTitle>
                           </CardHeader>
                           <CardContent>
                             <ul className="space-y-1.5">
                               {activeCategory.leverage.have.map((s, i) => (
-                                <li key={i} className="text-sm flex items-start gap-2">
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-green-600 mt-0.5 flex-shrink-0" />
+                                <li key={i} className="text-base flex items-start gap-2">
+                                  <CheckCircle2 className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--sage)" }} />
                                   {s}
                                 </li>
                               ))}
@@ -315,15 +314,15 @@ export default function DealStructurePage() {
                         <Card>
                           <CardHeader className="pb-2">
                             <CardTitle className="flex items-center gap-2 text-sm">
-                              <TrendingDown className="h-4 w-4 text-red-500" />
+                              <TrendingDown className="h-4 w-4" style={{ color: "var(--amber)" }} />
                               Working Against You
                             </CardTitle>
                           </CardHeader>
                           <CardContent>
                             <ul className="space-y-1.5">
                               {activeCategory.leverage.against.map((w, i) => (
-                                <li key={i} className="text-sm flex items-start gap-2">
-                                  <AlertCircle className="h-3.5 w-3.5 text-red-500 mt-0.5 flex-shrink-0" />
+                                <li key={i} className="text-base flex items-start gap-2">
+                                  <AlertCircle className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" style={{ color: "var(--amber)" }} />
                                   {w}
                                 </li>
                               ))}
@@ -342,7 +341,7 @@ export default function DealStructurePage() {
                           <CardContent>
                             <ul className="space-y-1.5">
                               {activeCategory.leverage.canBuild.map((c, i) => (
-                                <li key={i} className="text-sm flex items-start gap-2">
+                                <li key={i} className="text-base flex items-start gap-2">
                                   <TrendingUp className="h-3.5 w-3.5 text-muted-foreground mt-0.5 flex-shrink-0" />
                                   {c}
                                 </li>
@@ -361,8 +360,8 @@ export default function DealStructurePage() {
                         <div className="flex items-start gap-3">
                           <Sparkles className="h-5 w-5 text-muted-foreground mt-0.5" />
                           <div>
-                            <div className="font-semibold text-sm mb-1">Mentor Advice</div>
-                            <p className="text-sm text-muted-foreground">{activeCategory.mentorAdvice}</p>
+                            <div className="font-semibold text-base mb-1">Mentor Advice</div>
+                            <p className="text-[0.9375rem] text-muted-foreground">{activeCategory.mentorAdvice}</p>
                           </div>
                         </div>
                       </CardContent>
@@ -373,24 +372,10 @@ export default function DealStructurePage() {
             </>
           )}
 
-          {/* Navigation Footer */}
-          <Card className="border-2 border-muted">
-            <CardContent className="p-4">
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <span className="text-xs sm:text-sm text-muted-foreground">
-                  Deal structures vary by buyer type. Each category shows what to expect in negotiations.
-                </span>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="default" className="flex-1 sm:flex-none sm:h-9" onClick={() => router.push("/universe")}>
-                    Buyer Categories
-                  </Button>
-                  <Button variant="outline" size="default" className="flex-1 sm:flex-none sm:h-9" onClick={() => router.push("/prep")}>
-                    Prep Roadmap
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+          {/* Footer note */}
+          <p className="text-[0.8125rem] text-center text-muted-foreground pt-4">
+            Deal structures vary by buyer type. Each category shows what to expect in negotiations.
+          </p>
         </div>
       </main>
     </div>

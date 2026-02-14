@@ -77,6 +77,7 @@ export async function GET(req: Request) {
       include: {
         buyerCategories: {
           orderBy: { fitScore: "desc" },
+          include: { deepDive: { select: { id: true } } },
         },
       },
     });
@@ -107,6 +108,7 @@ export async function GET(req: Request) {
           strengths: cat.strengths || [],
           gaps: cat.gaps || [],
           exampleBuyers: cat.exampleBuyers || [],
+          hasDeepDive: !!cat.deepDive,
         })),
       },
     });

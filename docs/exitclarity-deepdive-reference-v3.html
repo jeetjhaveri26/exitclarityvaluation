@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exit Clarity — Deep Dive v3 Reference</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #FAFAFA;
+    --surface: #FFFFFF;
+    --muted: #F4F4F3;
+    --text-primary: #18181B;
+    --text-secondary: #52525B;
+    --text-muted: #A1A1AA;
+    --border: #E4E4E7;
+    --border-subtle: #F0F0F0;
+    --stone-warm: #78716C;
+    --sage: #4D7C5B;
+    --sage-subtle: rgba(77, 124, 91, 0.06);
+    --sage-bg: #F3F7F4;
+    --sage-border: rgba(77, 124, 91, 0.2);
+    --amber: #A18343;
+    --amber-subtle: rgba(161, 131, 67, 0.06);
+    --amber-bg: #FAF7F1;
+    --amber-border: rgba(161, 131, 67, 0.2);
+    --mentor-bg: #F9F7F2;
+    --mentor-border: #EDE8DC;
+  }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* NAV */
+  .nav { display: flex; align-items: center; padding: 0 2rem; height: 56px; background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
+  .nav-logo { font-size: 1.125rem; font-weight: 700; letter-spacing: -0.03em; min-width: 120px; }
+  .nav-center { display: flex; gap: 0.125rem; margin: 0 auto; }
+  .nav-item { font-size: 0.875rem; font-weight: 500; color: var(--text-muted); text-decoration: none; padding: 0.375rem 0.75rem; border-radius: 6px; cursor: pointer; }
+  .nav-item.active { color: var(--text-primary); background: var(--muted); font-weight: 600; }
+  .nav-right { display: flex; align-items: center; gap: 0.75rem; min-width: 200px; justify-content: flex-end; }
+  .company-badge { padding: 0.3rem 0.625rem; background: var(--muted); border-radius: 6px; font-size: 0.875rem; font-weight: 500; color: var(--text-secondary); }
+  .nav-email { font-size: 0.8125rem; color: var(--text-muted); }
+
+  .content { max-width: 880px; margin: 0 auto; padding: 0 2rem 5rem; }
+
+  /* HEADER */
+  .page-header { padding: 2rem 0 2rem; border-bottom: 1px solid var(--border); margin-bottom: 2.5rem; }
+  .header-breadcrumb { display: flex; align-items: center; gap: 0.625rem; margin-bottom: 1rem; font-size: 0.875rem; }
+  .back-link { color: var(--text-muted); text-decoration: none; cursor: pointer; }
+  .back-link:hover { color: var(--text-secondary); }
+  .header-main { display: flex; align-items: flex-start; justify-content: space-between; gap: 2rem; }
+  .header-title-group { display: flex; align-items: flex-start; gap: 1rem; flex: 1; }
+  .score-badge-large {
+    font-family: 'JetBrains Mono', monospace; font-size: 1.5rem; font-weight: 600;
+    color: var(--sage); background: var(--sage-bg); border: 1px solid var(--sage-border);
+    width: 60px; height: 60px; display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; flex-shrink: 0;
+  }
+  .page-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1.25; }
+  .fit-label {
+    display: inline-block; font-size: 0.8125rem; font-weight: 600; color: var(--sage);
+    background: var(--sage-bg); padding: 0.2rem 0.625rem; border-radius: 100px; margin-top: 0.5rem;
+  }
+  .header-actions { display: flex; align-items: center; gap: 0.75rem; flex-shrink: 0; margin-top: 0.5rem; }
+  .btn-primary {
+    display: flex; align-items: center; gap: 0.5rem; font-family: inherit;
+    font-size: 0.9375rem; font-weight: 600; color: #FAFAFA; background: var(--text-primary);
+    border: none; padding: 0.625rem 1.25rem; border-radius: 8px; cursor: pointer;
+  }
+  .btn-primary:hover { opacity: 0.85; }
+  .btn-ghost { font-size: 0.875rem; font-weight: 500; color: var(--text-muted); text-decoration: none; cursor: pointer; }
+  .btn-ghost:hover { color: var(--text-secondary); }
+
+  /* SECTIONS */
+  .section { margin-bottom: 2.75rem; }
+  .section-title { font-size: 1.125rem; font-weight: 700; margin-bottom: 1rem; letter-spacing: -0.02em; }
+  .section-divider { height: 1px; background: var(--border-subtle); margin-bottom: 2.75rem; }
+
+  /* THESIS */
+  .thesis-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1.5rem 1.75rem; }
+  .thesis-text { font-size: 1.0625rem; color: var(--text-secondary); line-height: 1.75; }
+
+  /* ===== BUYER SIGNALS — TWO COLUMNS ===== */
+  .signals-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+  }
+  .signals-col {}
+  .signals-col-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .signals-col-icon {
+    font-size: 1rem;
+    width: 24px;
+    height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .signals-col-icon.positive { color: var(--sage); background: var(--sage-bg); }
+  .signals-col-icon.negative { color: var(--amber); background: var(--amber-bg); }
+  .signals-col-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .signal-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+  }
+  .signal-item {
+    padding: 0.875rem 1rem;
+    border-radius: 8px;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--text-secondary);
+  }
+  .signal-item.positive { background: var(--sage-bg); }
+  .signal-item.negative { background: var(--amber-bg); }
+
+  /* ===== LEVERAGE ===== */
+  .leverage-bar-container {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 1.25rem;
+  }
+  .leverage-bar-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    white-space: nowrap;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .leverage-meter { flex: 1; height: 10px; background: var(--muted); border-radius: 100px; position: relative; }
+  .leverage-fill {
+    height: 100%;
+    border-radius: 100px;
+    background: linear-gradient(90deg, var(--amber) 0%, var(--sage) 100%);
+    width: 62%;
+  }
+  .leverage-score-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+  .leverage-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .leverage-col {
+    padding: 1.25rem 1.5rem;
+  }
+  .leverage-col:first-child {
+    border-right: 1px solid var(--border-subtle);
+  }
+  .leverage-col-header {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    margin-bottom: 0.875rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .leverage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+  }
+  .leverage-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+  .leverage-item .li-icon {
+    font-weight: 700;
+    font-size: 1rem;
+    flex-shrink: 0;
+    margin-top: -0.0625rem;
+    line-height: 1.5;
+  }
+  .leverage-col.strengths .li-icon { color: var(--sage); }
+  .leverage-col.challenges .li-icon { color: var(--amber); }
+
+  /* ===== DEAL STRUCTURE ===== */
+  .deal-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .deal-cell { padding: 1.25rem 1.5rem; display: flex; flex-direction: column; }
+  .deal-cell:not(:last-child) { border-right: 1px solid var(--border-subtle); }
+  .deal-label {
+    font-size: 0.6875rem; font-weight: 600; color: var(--text-muted);
+    letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 0.625rem;
+  }
+  .deal-value { font-size: 1.0625rem; font-weight: 600; color: var(--text-primary); line-height: 1.4; }
+  .deal-detail { font-size: 0.8125rem; color: var(--text-muted); line-height: 1.5; margin-top: 0.375rem; flex: 1; }
+
+  /* ===== TENSIONS — NEUTRAL ===== */
+  .tension-list { display: flex; flex-direction: column; gap: 0.625rem; }
+  .tension-card {
+    display: flex; align-items: flex-start; gap: 1rem;
+    padding: 1.125rem 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    border-left: 3px solid var(--amber);
+  }
+  .tension-num {
+    font-family: 'JetBrains Mono', monospace; font-size: 0.8125rem; font-weight: 600;
+    color: var(--amber); background: var(--amber-subtle);
+    width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+    border-radius: 6px; flex-shrink: 0; margin-top: 0.0625rem;
+  }
+  .tension-title { font-size: 0.9375rem; font-weight: 600; color: var(--text-primary); line-height: 1.4; }
+  .tension-desc { font-size: 0.875rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.5; }
+
+  /* ===== EXAMPLE BUYERS ===== */
+  .buyers-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.75rem; }
+  .buyer-card { padding: 1.125rem 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  .buyer-name { font-size: 1rem; font-weight: 600; margin-bottom: 0.5rem; }
+  .buyer-desc { font-size: 0.875rem; color: var(--text-secondary); line-height: 1.5; }
+  .buyer-champion { font-size: 0.8125rem; font-weight: 500; color: var(--sage); margin-top: 0.625rem; }
+  .buyer-activity { font-size: 0.75rem; color: var(--text-muted); font-style: italic; margin-top: 0.25rem; line-height: 1.4; }
+
+  /* ===== PREP ===== */
+  .prep-priority-label { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 0.625rem; }
+  .prep-group { margin-bottom: 1.5rem; }
+  .prep-list { display: flex; flex-direction: column; gap: 0.5rem; }
+  .prep-item { padding: 1rem 1.25rem; border-radius: 8px; border-left: 3px solid var(--sage); background: var(--surface); border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  .prep-item.secondary { border-left-color: var(--border); background: var(--muted); border: none; }
+  .prep-item-title { font-size: 0.9375rem; font-weight: 600; }
+  .prep-item-desc { font-size: 0.875rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.5; }
+
+  /* ===== MENTOR ===== */
+  .mentor-card { background: var(--mentor-bg); border: 1px solid var(--mentor-border); border-radius: 12px; padding: 1.75rem 2rem; }
+  .mentor-header { display: flex; align-items: center; gap: 0.625rem; margin-bottom: 0.875rem; }
+  .mentor-icon { width: 32px; height: 32px; background: rgba(161, 131, 67, 0.1); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 1rem; }
+  .mentor-label { font-size: 0.875rem; font-weight: 700; color: var(--amber); }
+  .mentor-text { font-size: 1rem; color: var(--text-secondary); line-height: 1.75; }
+
+  /* ===== FOOTER ===== */
+  .footer-bar { margin-top: 3rem; padding: 1.5rem 0; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .footer-left { font-size: 0.9375rem; font-weight: 600; }
+  .footer-actions { display: flex; align-items: center; gap: 0.75rem; }
+
+  /* ===== NOW WHAT ===== */
+  .now-what { margin-top: 2.5rem; text-align: center; }
+  .now-what-title { font-size: 1.125rem; font-weight: 700; margin-bottom: 0.25rem; }
+  .now-what-subtitle { font-size: 0.875rem; color: var(--text-muted); margin-bottom: 1.25rem; }
+  .now-what-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; max-width: 600px; margin: 0 auto; }
+  .nw-card { display: flex; align-items: center; gap: 0.875rem; padding: 1rem 1.125rem; background: var(--muted); border-radius: 8px; text-decoration: none; color: inherit; cursor: pointer; text-align: left; }
+  .nw-card:hover { background: #EBEBEA; }
+  .nw-icon { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: var(--surface); border-radius: 8px; font-size: 0.875rem; flex-shrink: 0; }
+  .nw-label { font-size: 0.9375rem; font-weight: 600; }
+  .nw-desc { font-size: 0.8125rem; color: var(--text-muted); margin-top: 0.125rem; }
+
+  .ref-label { position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%); background: var(--text-primary); color: var(--bg); font-size: 0.75rem; font-weight: 600; padding: 0.5rem 1.25rem; border-radius: 100px; letter-spacing: 0.05em; text-transform: uppercase; z-index: 20; }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="nav-logo">ExitClarity</div>
+  <div class="nav-center">
+    <a class="nav-item">Dashboard</a>
+    <a class="nav-item active">Buyers</a>
+    <a class="nav-item">Plan & Decide ↓</a>
+  </div>
+  <div class="nav-right">
+    <div class="company-badge">Beatvest ↓</div>
+    <span class="nav-email">akhil.ion@…</span>
+  </div>
+</nav>
+
+<div class="content">
+
+  <!-- HEADER -->
+  <div class="page-header">
+    <div class="header-breadcrumb">
+      <a class="back-link">← All Categories</a>
+    </div>
+    <div class="header-main">
+      <div class="header-title-group">
+        <div class="score-badge-large">82</div>
+        <div>
+          <h1 class="page-title">German Retail Banks with Digital Transformation Mandates</h1>
+          <span class="fit-label">Strong Fit</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="btn-primary">↓ Download PDF</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. STRATEGIC THESIS -->
+  <div class="section">
+    <div class="section-title">Strategic Thesis</div>
+    <div class="thesis-card">
+      <p class="thesis-text">These banks face intense pressure from N26, Trade Republic, and other neobrokers stealing their young customers. Beatvest's proven 12–15% conversion rate from saver to investor directly addresses their core problem: dormant retail deposits. Buying Beatvest gives them a differentiated offering that neobanks lack — embedded education that drives actual investment behavior.</p>
+    </div>
+  </div>
+
+  <!-- 2. BUYER SIGNALS — SIDE BY SIDE -->
+  <div class="section">
+    <div class="section-title">Buyer Signals</div>
+    <div class="signals-grid">
+      <div class="signals-col">
+        <div class="signals-col-header">
+          <div class="signals-col-icon positive">↗</div>
+          <span class="signals-col-label">What They'd Value</span>
+        </div>
+        <div class="signal-list">
+          <div class="signal-item positive">12–15% conversion rate data — this is gold for banks losing customers to neobrokers</div>
+          <div class="signal-item positive">German compliance already cleared — removes 6–12 month regulatory hurdle</div>
+          <div class="signal-item positive">White-label ready — banks can deploy under their brand immediately</div>
+        </div>
+      </div>
+      <div class="signals-col">
+        <div class="signals-col-header">
+          <div class="signals-col-icon negative">↘</div>
+          <span class="signals-col-label">What They'd Probe</span>
+        </div>
+        <div class="signal-list">
+          <div class="signal-item negative">$40K monthly burn with 6-month runway signals distress to sophisticated buyers</div>
+          <div class="signal-item negative">Limited full-scale implementations means unproven at enterprise scale</div>
+          <div class="signal-item negative">Co-founder alignment issues could complicate deal negotiations</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. LEVERAGE POSITION -->
+  <div class="section">
+    <div class="section-title">Your Leverage Position</div>
+    <div class="leverage-bar-container">
+      <span class="leverage-bar-label">Low</span>
+      <div class="leverage-meter">
+        <div class="leverage-fill"></div>
+      </div>
+      <span class="leverage-bar-label">High</span>
+      <span class="leverage-score-label">62 / 100</span>
+    </div>
+    <div class="leverage-grid">
+      <div class="leverage-col strengths">
+        <div class="leverage-col-header">Working For You</div>
+        <div class="leverage-list">
+          <div class="leverage-item"><span class="li-icon">+</span><span>12–15% conversion rate is exceptional — industry standard is 2–3%</span></div>
+          <div class="leverage-item"><span class="li-icon">+</span><span>Compliance approval in Germany is 12+ month moat for any competitor</span></div>
+          <div class="leverage-item"><span class="li-icon">+</span><span>Banks desperately need this — losing young customers to neobanks</span></div>
+          <div class="leverage-item"><span class="li-icon">+</span><span>50K user behavioral dataset is irreplaceable IP</span></div>
+        </div>
+      </div>
+      <div class="leverage-col challenges">
+        <div class="leverage-col-header">Working Against You</div>
+        <div class="leverage-list">
+          <div class="leverage-item"><span class="li-icon">–</span><span>6-month runway with $40K burn creates visible timeline pressure</span></div>
+          <div class="leverage-item"><span class="li-icon">–</span><span>No scaled implementations yet — unproven at enterprise level</span></div>
+          <div class="leverage-item"><span class="li-icon">–</span><span>Co-founder issues will surface in diligence and signal instability</span></div>
+          <div class="leverage-item"><span class="li-icon">–</span><span>-30% EBITDA in a market where banks prize profitability</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- 4. DEAL STRUCTURE -->
+  <div class="section">
+    <div class="section-title">Deal Structure</div>
+    <div class="deal-row">
+      <div class="deal-cell">
+        <div class="deal-label">Cash vs. Equity</div>
+        <div class="deal-value">40–60% upfront cash</div>
+        <div class="deal-detail">Plus 30–40% earnout with 10% escrow tied to bank deployments</div>
+      </div>
+      <div class="deal-cell">
+        <div class="deal-label">Earnout</div>
+        <div class="deal-value">High likelihood</div>
+        <div class="deal-detail">Tied to deployment milestones across bank partners — achievable given existing compliance readiness</div>
+      </div>
+      <div class="deal-cell">
+        <div class="deal-label">Retention</div>
+        <div class="deal-value">18–24 months</div>
+        <div class="deal-detail">Product handover and bank relationship transition focus</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. TENSIONS — NEUTRAL -->
+  <div class="section">
+    <div class="section-title">Tensions to Navigate</div>
+    <div class="tension-list">
+      <div class="tension-card">
+        <div class="tension-num">1</div>
+        <div>
+          <div class="tension-title">Exit within 12 months with 6-month runway</div>
+          <div class="tension-desc">German bank acquisition processes typically run 9–12 months minimum due to regulatory reviews and internal approvals</div>
+        </div>
+      </div>
+      <div class="tension-card">
+        <div class="tension-num">2</div>
+        <div>
+          <div class="tension-title">Clean exit given co-founder misalignment</div>
+          <div class="tension-desc">Banks will require 18–24 month transition — you're the face of bank relationships and understand the compliance nuances</div>
+        </div>
+      </div>
+      <div class="tension-card">
+        <div class="tension-num">3</div>
+        <div>
+          <div class="tension-title">Deploy across thousands of banks or align with one</div>
+          <div class="tension-desc">A single bank buyer won't deploy to competitors. They'll want exclusivity in Germany, limiting your TAM to their retail base.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- 6. EXAMPLE BUYERS — NO ICONS -->
+  <div class="section">
+    <div class="section-title">Example Buyers</div>
+    <div class="buyers-grid">
+      <div class="buyer-card">
+        <div class="buyer-name">Commerzbank</div>
+        <div class="buyer-desc">Losing younger customers to Trade Republic, launched 'Customer Growth' initiative focused on digital engagement.</div>
+        <div class="buyer-champion">Champion: Head of Digital Banking</div>
+        <div class="buyer-activity">Acquired Comdirect, investing heavily in digital banking capabilities</div>
+      </div>
+      <div class="buyer-card">
+        <div class="buyer-name">DKB</div>
+        <div class="buyer-desc">Online-first bank competing directly with neobanks, needs differentiation beyond rates.</div>
+        <div class="buyer-champion">Champion: Head of Retail Products</div>
+        <div class="buyer-activity">Expanded investment offerings, marketing to younger demographics</div>
+      </div>
+      <div class="buyer-card">
+        <div class="buyer-name">ING Germany</div>
+        <div class="buyer-desc">Dutch parent pushing for higher retail investment penetration across EU markets.</div>
+        <div class="buyer-champion">Champion: Country CEO</div>
+        <div class="buyer-activity">New investment products, seeking customer activation tools</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. PREP ROADMAP -->
+  <div class="section">
+    <div class="section-title">Preparation Roadmap</div>
+    <div class="prep-group">
+      <div class="prep-priority-label">High Priority</div>
+      <div class="prep-list">
+        <div class="prep-item">
+          <div class="prep-item-title">Enterprise validation evidence</div>
+          <div class="prep-item-desc">Banks need evidence the solution works at scale. Your conversion rate is compelling, but without full implementations, they'll question deployment risk.</div>
+        </div>
+        <div class="prep-item">
+          <div class="prep-item-title">Leadership stability</div>
+          <div class="prep-item-desc">German banks won't touch a deal with founder drama. Both founders must be aligned on sale terms, or one bought out cleanly pre-deal.</div>
+        </div>
+        <div class="prep-item">
+          <div class="prep-item-title">Financial stability through deal completion</div>
+          <div class="prep-item-desc">Bank M&A moves slowly — 6–9 months is typical. If you're desperate for cash by month 4, you'll accept terrible terms or the deal dies.</div>
+        </div>
+      </div>
+    </div>
+    <div class="prep-group">
+      <div class="prep-priority-label">Additional</div>
+      <div class="prep-list">
+        <div class="prep-item secondary">
+          <div class="prep-item-title">Proprietary data asset visibility</div>
+          <div class="prep-item-desc">Banks buy fintech for technology and data. Your tech is replicable, but the behavioral dataset on German retail investors is not.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-divider"></div>
+
+  <!-- 8. MENTOR ADVICE -->
+  <div class="section">
+    <div class="mentor-card">
+      <div class="mentor-header">
+        <div class="mentor-icon">💡</div>
+        <div class="mentor-label">Mentor Advice</div>
+      </div>
+      <p class="mentor-text">Your 6-month runway is driving you toward a suboptimal deal. German banks smell desperation and will grind you down over 9 months until you accept terrible terms. Either raise a $500K bridge now to extend runway 12 months, or pivot to a faster acquirer (fintech infrastructure player or bank software vendor) who can close in 90 days. The conversion data is genuinely valuable — don't let runway pressure force you to give it away.</p>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div class="footer-bar">
+    <div class="footer-left">Deep dive complete</div>
+    <div class="footer-actions">
+      <a class="btn-ghost">All Categories</a>
+      <button class="btn-primary">↓ Download PDF</button>
+    </div>
+  </div>
+
+  <!-- NOW WHAT -->
+  <div class="now-what">
+    <div class="now-what-title">What's next?</div>
+    <div class="now-what-subtitle">You've explored German Retail Banks. Keep going.</div>
+    <div class="now-what-grid">
+      <a class="nw-card">
+        <div class="nw-icon">📋</div>
+        <div><div class="nw-label">Prepare for this buyer</div><div class="nw-desc">Full prep roadmap across all categories</div></div>
+      </a>
+      <a class="nw-card">
+        <div class="nw-icon">⚖️</div>
+        <div><div class="nw-label">Understand the deal</div><div class="nw-desc">Compare deal structures across buyers</div></div>
+      </a>
+      <a class="nw-card">
+        <div class="nw-icon">🔍</div>
+        <div><div class="nw-label">Explore another buyer</div><div class="nw-desc">Browse all buyer categories</div></div>
+      </a>
+      <a class="nw-card">
+        <div class="nw-icon">📊</div>
+        <div><div class="nw-label">Compare & Decide</div><div class="nw-desc">Side-by-side comparison memo</div></div>
+      </a>
+    </div>
+  </div>
+
+</div>
+
+<div class="ref-label">Deep Dive v3 — Design Reference</div>
+
+</body>
+</html>
