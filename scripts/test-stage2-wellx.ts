@@ -11,6 +11,7 @@ dotenv.config({ path: ".env", override: true });
 import { TEST_COMPANIES } from "../lib/test-fixtures";
 import { buildBuyerCategoriesPrompt } from "../lib/ai-prompts";
 import { buildSystemPrompt, STAGE_2_BUYER_CATEGORIES_PROMPT } from "../lib/prompts";
+import { BuyerUniverseResponseSchema } from "../lib/schemas";
 
 const WELLX = TEST_COMPANIES.wellx;
 if (!WELLX) {
@@ -23,7 +24,7 @@ const ctx = WELLX.intake;
 
 // Build the prompt
 const userPrompt = buildBuyerCategoriesPrompt(companyName, ctx);
-const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
+const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT, BuyerUniverseResponseSchema);
 
 console.log("=".repeat(80));
 console.log("STAGE 2 DIAGNOSTIC: WellX");

@@ -1,0 +1,33 @@
+// =============================================================================
+// DEAL STRUCTURE COACHING SCHEMA (Stage 3B)
+// =============================================================================
+// Expected AI response shape when coaching a founder on likely deal structure,
+// surfacing tensions, and assessing negotiation leverage.
+// =============================================================================
+
+export const DealStructureCoachingResponseSchema = {
+  likelyStructure: {
+    cashEquitySplit:
+      "string — e.g. '60-70% upfront cash, 20-30% earnout, 10% escrow'",
+    earnoutLikelihood: "high | medium | low",
+    retentionExpectation:
+      "string — e.g. '12-18 month employment with defined handover milestones'",
+    rationale:
+      "string — 2-3 sentences explaining what drives this structure",
+  },
+  tensionsWithPreferences: [
+    {
+      founderPreference: "string — what the founder wants",
+      realityCheck: "string — what the market/buyer will likely demand",
+      alternativeApproach: "string — a concrete path to bridge the gap",
+      severity: "high | medium | low",
+    },
+  ],
+  negotiationLeverage: {
+    strengths: ["string — specific leverage factors the founder has"],
+    weaknesses: ["string — factors eroding leverage"],
+    tacticalAdvice: "string — actionable guidance on using leverage",
+  },
+  mentorAdvice:
+    "string — 2-3 sentences of direct, personal advice to the founder",
+};

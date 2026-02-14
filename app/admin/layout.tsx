@@ -3,12 +3,13 @@
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
-import { Database, FileText, Play } from "lucide-react";
+import { Database, FileText, Play, GitBranch } from "lucide-react";
 
 const TABS = [
   { label: "Database", href: "/admin/database", icon: Database },
   { label: "Prompts", href: "/admin/prompts", icon: FileText },
   { label: "Testing", href: "/admin/testing", icon: Play },
+  { label: "Flow", href: "/admin/flow", icon: GitBranch },
 ];
 
 export default function AdminLayout({

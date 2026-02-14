@@ -31,6 +31,13 @@ import {
   STAGE_4B_MARKET_PROMPT,
 } from "./prompts";
 import {
+  BuyerUniverseResponseSchema,
+  PrepRoadmapResponseSchema,
+  DealStructureCoachingResponseSchema,
+  CategoryDeepDiveResponseSchema,
+  ExitDecisionMemoResponseSchema,
+} from "./schemas";
+import {
   getBuyerMAProfile,
   isCrunchbaseEnabled,
   type BuyerMAProfile,
@@ -356,8 +363,8 @@ export async function generateBuyerCategoriesWithAI(
   ctx: Record<string, string>
 ): Promise<BuyerCategoryAI[] | null> {
   const userPrompt = buildBuyerCategoriesPrompt(companyName, ctx);
-  // Stage 2: Buyer Categories - concatenate master + stage prompt
-  const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
+  // Stage 2: Buyer Categories - concatenate master + stage prompt + schema
+  const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT, BuyerUniverseResponseSchema);
   // Buyer categories need more tokens — Opus generates verbose JSON with 4-5 categories + example buyers
   const response = await callAnthropicAPI(systemPrompt, userPrompt, 8000);
 
@@ -437,8 +444,8 @@ export async function generateBuyerThesisWithAI(
     companyName, categoryName, ctx, fitScore,
     strengths, gaps, exampleBuyers, categoryDescription
   );
-  // Use MASTER_PROMPT + Stage 4A for deep dive context
-  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
+  // Use MASTER_PROMPT + Stage 4A for deep dive context + schema
+  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT, CategoryDeepDiveResponseSchema);
   // Lower max_tokens since thesis is ~500 words
   const response = await callAnthropicAPI(systemPrompt, userPrompt, 2000);
 
@@ -591,8 +598,8 @@ export async function generatePrepRoadmapWithAI(
   gaps: string[]
 ): Promise<PrepRoadmapResponseAI | null> {
   const userPrompt = buildPrepRoadmapPrompt(companyName, categoryName, ctx, gaps);
-  // Stage 3A: Prep Roadmap - concatenate master + stage prompt
-  const systemPrompt = buildSystemPrompt(STAGE_3A_PREP_PROMPT);
+  // Stage 3A: Prep Roadmap - concatenate master + stage prompt + schema
+  const systemPrompt = buildSystemPrompt(STAGE_3A_PREP_PROMPT, PrepRoadmapResponseSchema);
   const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
@@ -664,8 +671,8 @@ export async function generateCoreValueDriversWithAI(
   }>
 ): Promise<CoreValueDriversResponseAI | null> {
   const userPrompt = buildCoreValueDriversPrompt(companyName, ctx, prepRoadmapData);
-  // Stage 4A: Value Drivers - concatenate master + stage prompt
-  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
+  // Stage 4A: Value Drivers - concatenate master + stage prompt + schema
+  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT, CategoryDeepDiveResponseSchema);
   const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
@@ -682,8 +689,8 @@ export async function generateMarketContextWithAI(
   ctx: Record<string, string>
 ): Promise<MarketContextResponseAI | null> {
   const userPrompt = buildMarketContextPrompt(companyName, ctx);
-  // Stage 4B: Market Context - concatenate master + stage prompt
-  const systemPrompt = buildSystemPrompt(STAGE_4B_MARKET_PROMPT);
+  // Stage 4B: Market Context - concatenate master + stage prompt + schema
+  const systemPrompt = buildSystemPrompt(STAGE_4B_MARKET_PROMPT, ExitDecisionMemoResponseSchema);
   const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
@@ -712,8 +719,8 @@ export async function generateDealStructureCoachingWithAI(
     ctx,
     founderContext
   );
-  // Stage 3B: Deal Structure Coaching - concatenate master + stage prompt
-  const systemPrompt = buildSystemPrompt(STAGE_3B_DEAL_PROMPT);
+  // Stage 3B: Deal Structure Coaching - concatenate master + stage prompt + schema
+  const systemPrompt = buildSystemPrompt(STAGE_3B_DEAL_PROMPT, DealStructureCoachingResponseSchema);
   const response = await callAnthropicAPI(systemPrompt, userPrompt);
 
   if (!response) return null;
@@ -759,7 +766,7 @@ export async function generateDecisionMemoWithAI(
   }
 ): Promise<DecisionMemoResponseAI | null> {
   const userPrompt = buildDecisionMemoPrompt(companyName, selectedCategories, founderContext);
-  const systemPrompt = buildSystemPrompt(STAGE_4B_MARKET_PROMPT);
+  const systemPrompt = buildSystemPrompt(STAGE_4B_MARKET_PROMPT, ExitDecisionMemoResponseSchema);
   const response = await callAnthropicAPI(systemPrompt, userPrompt, 6000);
 
   if (!response) return null;

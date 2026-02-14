@@ -1,7 +1,7 @@
 /**
- * ADMIN PROMPTS API — Read-only view of all AI prompt content
+ * ADMIN PROMPTS API — Read-only view of all AI prompt content and output schemas
  *
- * GET /api/admin/prompts → List all prompts with metadata
+ * GET /api/admin/prompts → List all prompts and schemas with metadata
  */
 
 import { NextResponse } from "next/server";
@@ -15,6 +15,13 @@ import {
   STAGE_4A_VALUE_PROMPT,
   STAGE_4B_MARKET_PROMPT,
 } from "@/lib/prompts";
+import {
+  BuyerUniverseResponseSchema,
+  PrepRoadmapResponseSchema,
+  DealStructureCoachingResponseSchema,
+  CategoryDeepDiveResponseSchema,
+  ExitDecisionMemoResponseSchema,
+} from "@/lib/schemas";
 
 function getPromptMetadata(
   name: string,
@@ -26,6 +33,19 @@ function getPromptMetadata(
   const charCount = content.length;
   const estimatedTokens = Math.ceil(charCount / 4);
   return { name, description, stage, content, wordCount, charCount, estimatedTokens };
+}
+
+function getSchemaMetadata(
+  name: string,
+  description: string,
+  stage: string,
+  sourceFile: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  schema: Record<string, any>
+) {
+  const content = JSON.stringify(schema, null, 2);
+  const fieldCount = Object.keys(schema).length;
+  return { name, description, stage, sourceFile, content, fieldCount };
 }
 
 export async function GET() {
@@ -73,5 +93,43 @@ export async function GET() {
     ),
   ];
 
-  return NextResponse.json({ prompts });
+  const schemas = [
+    getSchemaMetadata(
+      "BuyerUniverseResponseSchema",
+      "Expected output for Stage 2 — buyer categories with fit scores, example buyers, and strategic logic",
+      "stage-2",
+      "lib/schemas/buyer-universe.ts",
+      BuyerUniverseResponseSchema
+    ),
+    getSchemaMetadata(
+      "PrepRoadmapResponseSchema",
+      "Expected output for Stage 3A — prioritized prep actions with targets and negotiation prep",
+      "stage-3a",
+      "lib/schemas/prep-roadmap.ts",
+      PrepRoadmapResponseSchema
+    ),
+    getSchemaMetadata(
+      "DealStructureCoachingResponseSchema",
+      "Expected output for Stage 3B — deal structure, tensions, leverage assessment, and mentor advice",
+      "stage-3b",
+      "lib/schemas/deal-structure-coaching.ts",
+      DealStructureCoachingResponseSchema
+    ),
+    getSchemaMetadata(
+      "CategoryDeepDiveResponseSchema",
+      "Expected output for Stage 4A — core value drivers and synthesized summary",
+      "stage-4a",
+      "lib/schemas/category-deep-dive.ts",
+      CategoryDeepDiveResponseSchema
+    ),
+    getSchemaMetadata(
+      "ExitDecisionMemoResponseSchema",
+      "Expected output for Stage 4B — board-ready memo with tradeoff matrix and recommendation",
+      "stage-4b",
+      "lib/schemas/exit-decision-memo.ts",
+      ExitDecisionMemoResponseSchema
+    ),
+  ];
+
+  return NextResponse.json({ prompts, schemas });
 }

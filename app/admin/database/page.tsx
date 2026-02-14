@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { useCompany } from "@/components/providers/company-provider";
 import {
   Database,
   Trash2,
@@ -12,6 +13,8 @@ import {
   ChevronUp,
   AlertTriangle,
   CheckCircle,
+  Sprout,
+  Loader2,
 } from "lucide-react";
 
 // =============================================================================
@@ -54,17 +57,69 @@ interface AdminData {
   };
 }
 
+interface TestCompanyOption {
+  key: string;
+  name: string;
+  revenue: string;
+}
+
 // =============================================================================
 // Database Page
 // =============================================================================
 
 export default function DatabasePage() {
   const router = useRouter();
+  const { refreshCompanies } = useCompany();
   const [data, setData] = useState<AdminData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedCompany, setExpandedCompany] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<Record<string, string>>({});
+  const [seedOptions, setSeedOptions] = useState<TestCompanyOption[]>([]);
+  const [seedLoading, setSeedLoading] = useState<string | null>(null);
+  const [seedResult, setSeedResult] = useState<string | null>(null);
+
+  // Fetch available seed companies
+  const fetchSeedOptions = async () => {
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "seed-company" }),
+      });
+      const result = await res.json();
+      if (result.available) {
+        setSeedOptions(result.available);
+      }
+    } catch {
+      // Silently fail — seed options are non-critical
+    }
+  };
+
+  // Seed a test company
+  const handleSeed = async (companyKey: string) => {
+    setSeedLoading(companyKey);
+    setSeedResult(null);
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "seed-company", companyKey }),
+      });
+      const result = await res.json();
+      if (result.success) {
+        setSeedResult(`Seeded "${result.companyName}" — ${result.intakeCount} intake responses`);
+        fetchData();
+        refreshCompanies(); // Update company dropdown
+      } else {
+        setSeedResult(`Error: ${result.error}`);
+      }
+    } catch {
+      setSeedResult("Network error");
+    } finally {
+      setSeedLoading(null);
+    }
+  };
 
   // Fetch data
   const fetchData = async () => {
@@ -90,6 +145,7 @@ export default function DatabasePage() {
 
   useEffect(() => {
     fetchData();
+    fetchSeedOptions();
   }, []);
 
   // Delete company
@@ -107,6 +163,7 @@ export default function DatabasePage() {
       if (result.success) {
         setActionStatus((prev) => ({ ...prev, [companyId]: "Deleted" }));
         fetchData();
+        refreshCompanies(); // Update company dropdown
       } else {
         setActionStatus((prev) => ({ ...prev, [companyId]: `Error: ${result.error}` }));
       }
@@ -131,6 +188,7 @@ export default function DatabasePage() {
           [`regen-${companyId}`]: `Done: ${result.categoryCount} categories in ${result.duration}`,
         }));
         fetchData();
+        refreshCompanies(); // Update company dropdown (category count may have changed)
       } else {
         setActionStatus((prev) => ({
           ...prev,
@@ -200,6 +258,46 @@ export default function DatabasePage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Seed Test Company */}
+      {seedOptions.length > 0 && (
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center gap-2 mb-1">
+              <Sprout className="h-5 w-5 text-green-600" />
+              <h3 className="text-lg font-semibold">Seed Test Company</h3>
+            </div>
+            <p className="text-sm text-muted-foreground mb-4">
+              Create a pre-filled company profile associated with your account for testing.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {seedOptions.map((opt) => (
+                <button
+                  key={opt.key}
+                  onClick={() => handleSeed(opt.key)}
+                  disabled={seedLoading !== null}
+                  className="flex items-center justify-between p-3 rounded-lg border border-border hover:border-primary/50 hover:bg-muted/50 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <div>
+                    <div className="font-medium text-sm">{opt.name}</div>
+                    <div className="text-xs text-muted-foreground">{opt.revenue} ARR</div>
+                  </div>
+                  {seedLoading === opt.key ? (
+                    <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                  ) : (
+                    <Sprout className="h-4 w-4 text-green-600" />
+                  )}
+                </button>
+              ))}
+            </div>
+            {seedResult && (
+              <p className={`text-sm mt-3 ${seedResult.startsWith("Error") ? "text-red-500" : "text-green-600"}`}>
+                {seedResult}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Companies */}
       <div className="space-y-4">

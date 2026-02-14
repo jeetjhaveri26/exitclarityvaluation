@@ -84,6 +84,7 @@ model Company {
   acquisitionRationale AcquisitionRationale?
   buyerCategories    BuyerCategory[]
   memo               Memo?
+  flowLayouts        FlowLayout[]
 
   @@index([userId])
 }
@@ -209,6 +210,20 @@ model CategoryDeepDive {
 
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
+}
+
+// Persisted flow diagram node positions (per company per user)
+model FlowLayout {
+  id        String   @id @default(cuid())
+  companyId String
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userId    String
+  positions Json     // { [nodeId]: { x: number, y: number } }
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([companyId, userId])
+  @@index([companyId])
 }
 
 // Generated memo

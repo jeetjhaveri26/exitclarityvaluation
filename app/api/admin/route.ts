@@ -17,6 +17,7 @@ import {
   generateCoreValueDriversWithAI,
   generateMarketContextWithAI,
 } from "@/lib/ai-service";
+import { TEST_COMPANIES, getTestCompanyKeys } from "@/lib/test-fixtures";
 
 // =============================================================================
 // GET: Database state view
@@ -252,6 +253,91 @@ export async function POST(req: Request) {
           stage,
           duration: `${duration}s`,
           result,
+        });
+      }
+
+      // ----- SEED TEST COMPANY -----
+      case "seed-company": {
+        const { companyKey } = body;
+
+        // If no key provided, return available test companies
+        if (!companyKey) {
+          const available = getTestCompanyKeys().map((key) => {
+            const tc = TEST_COMPANIES[key];
+            const revenue = tc.intake["arr-revenue"];
+            const num = parseFloat(revenue?.replace(/,/g, "") || "0");
+            const formatted =
+              num >= 1_000_000
+                ? `$${(num / 1_000_000).toFixed(1)}M`
+                : `$${(num / 1_000).toFixed(0)}K`;
+            return { key, name: tc.name, revenue: formatted };
+          });
+          return NextResponse.json({ available });
+        }
+
+        const testCompany = TEST_COMPANIES[companyKey];
+        if (!testCompany) {
+          return NextResponse.json(
+            { error: `Unknown company key: "${companyKey}". Available: ${getTestCompanyKeys().join(", ")}` },
+            { status: 400 }
+          );
+        }
+
+        const userId = session.user.id;
+
+        // Check if this user already has a company with this name
+        let company = await prisma.company.findFirst({
+          where: { userId, name: testCompany.name },
+        });
+
+        if (company) {
+          // Clear all old data
+          await prisma.categoryDeepDive.deleteMany({ where: { category: { companyId: company.id } } });
+          await prisma.buyerCategory.deleteMany({ where: { companyId: company.id } });
+          await prisma.memo.deleteMany({ where: { companyId: company.id } });
+          await prisma.acquisitionRationale.deleteMany({ where: { companyId: company.id } });
+          await prisma.founderContext.deleteMany({ where: { companyId: company.id } });
+          await prisma.intakeResponse.deleteMany({ where: { companyId: company.id } });
+
+          await prisma.company.update({
+            where: { id: company.id },
+            data: { name: testCompany.name, currentStep: "intake" },
+          });
+        } else {
+          company = await prisma.company.create({
+            data: {
+              userId,
+              name: testCompany.name,
+              currentStep: "intake",
+            },
+          });
+        }
+
+        // Insert intake responses
+        for (const [questionId, responseText] of Object.entries(testCompany.intake)) {
+          await prisma.intakeResponse.upsert({
+            where: {
+              companyId_questionId: {
+                companyId: company.id,
+                questionId,
+              },
+            },
+            update: { responseText, questionText: questionId },
+            create: {
+              companyId: company.id,
+              questionId,
+              questionText: questionId,
+              responseText,
+            },
+          });
+        }
+
+        return NextResponse.json({
+          success: true,
+          message: `Seeded "${testCompany.name}" with ${Object.keys(testCompany.intake).length} intake responses`,
+          companyId: company.id,
+          companyName: testCompany.name,
+          intakeCount: Object.keys(testCompany.intake).length,
         });
       }
 

@@ -12,6 +12,7 @@ dotenv.config({ path: ".env", override: true });
 import { prisma } from "../lib/prisma";
 import { buildBuyerCategoriesPrompt } from "../lib/ai-prompts";
 import { buildSystemPrompt, STAGE_2_BUYER_CATEGORIES_PROMPT } from "../lib/prompts";
+import { BuyerUniverseResponseSchema } from "../lib/schemas";
 import { transformAICategoriesToDB } from "../lib/ai-service";
 
 const COMPANY_ID = "cmlkvaog80001ab8j0g7zfftf"; // WellX (step: complete)
@@ -43,7 +44,7 @@ async function main() {
   // Build prompts
   const baseUserPrompt = buildBuyerCategoriesPrompt(companyName, intakeContext);
   const userPrompt = baseUserPrompt + "\n\nCRITICAL: You MUST respond with ONLY a valid JSON object. No markdown, no prose, no explanation outside the JSON. The JSON must have a top-level \"categories\" array. Each category object must include: name (string), strategicLogic (string), fitScore (number 50-90), fitScoreRationale (string), strengths (string[]), gaps (string[]), exampleBuyers (array of {name, strategicSituation, recentActivity, internalChampion}), archetypeId (string like capability-unlock or revenue-bolt-on or platform-play), realisticVsAspirational (realistic or aspirational). Generate 4-6 categories. Respond with ONLY the JSON.";
-  const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT);
+  const systemPrompt = buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT, BuyerUniverseResponseSchema);
 
   console.log(`System prompt: ${systemPrompt.length} chars`);
   console.log(`User prompt: ${userPrompt.length} chars`);

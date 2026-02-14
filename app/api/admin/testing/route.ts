@@ -28,9 +28,17 @@ import {
   buildMarketContextPrompt,
 } from "@/lib/ai-prompts";
 import {
+  BuyerUniverseResponseSchema,
+  PrepRoadmapResponseSchema,
+  DealStructureCoachingResponseSchema,
+  CategoryDeepDiveResponseSchema,
+  ExitDecisionMemoResponseSchema,
+} from "@/lib/schemas";
+import {
   generateBuyerCategoriesWithAI,
   transformAICategoriesToDB,
   generatePrepRoadmapWithAI,
+  transformAIPrepRoadmapToDB,
   generateDealStructureCoachingWithAI,
   generateCoreValueDriversWithAI,
   generateMarketContextWithAI,
@@ -86,6 +94,113 @@ async function loadCompanyContext(companyId: string) {
   };
 }
 
+// =============================================================================
+// Stage Input Metadata — describes upstream dependencies for each stage
+// =============================================================================
+
+interface StageInput {
+  label: string;
+  source: string;        // "intake" | "stage-2" | "stage-3a" | "founder-context"
+  status: "found" | "missing";
+  summary: string;
+  items?: string[];
+}
+
+function buildStageInputs(
+  stage: string,
+  ctx: Record<string, string>,
+  opts: {
+    categoryName?: string;
+    gaps?: string[];
+    founderCtx?: {
+      energyLevel?: string | null;
+      timeHorizon?: string | null;
+      dealBreakers?: string | null;
+      dealPreferences?: string | null;
+    };
+    prepRoadmapItems?: Array<{
+      improve: string;
+      action: string;
+      priority: string;
+      type: string;
+      buyerCategory: string;
+    }>;
+    totalCategories?: number;
+  }
+): StageInput[] {
+  const inputs: StageInput[] = [];
+
+  // Every stage uses intake data
+  const intakeCount = Object.keys(ctx).length;
+  inputs.push({
+    label: "Intake Data",
+    source: "intake",
+    status: intakeCount > 0 ? "found" : "missing",
+    summary: intakeCount > 0 ? `${intakeCount} responses` : "No intake data",
+  });
+
+  // Stage 3A/3B need a buyer category from Stage 2
+  if (stage === "stage-3a" || stage === "stage-3b") {
+    const hasCategory = !!opts.categoryName;
+    inputs.push({
+      label: "Buyer Category",
+      source: "stage-2",
+      status: hasCategory ? "found" : "missing",
+      summary: hasCategory
+        ? opts.categoryName!
+        : "No buyer categories — run Stage 2 first",
+    });
+
+    if (stage === "stage-3a") {
+      const gapCount = opts.gaps?.length || 0;
+      inputs.push({
+        label: "Identified Gaps",
+        source: "stage-2",
+        status: gapCount > 0 ? "found" : "missing",
+        summary: gapCount > 0 ? `${gapCount} gaps` : "No gaps found for this category",
+        items: opts.gaps?.slice(0, 5),
+      });
+    }
+
+    if (stage === "stage-3b") {
+      const fc = opts.founderCtx;
+      const hasFounder = !!(fc?.energyLevel || fc?.timeHorizon || fc?.dealBreakers || fc?.dealPreferences);
+      inputs.push({
+        label: "Founder Context",
+        source: "founder-context",
+        status: hasFounder ? "found" : "missing",
+        summary: hasFounder
+          ? [
+              fc?.energyLevel && `Energy: ${fc.energyLevel}`,
+              fc?.timeHorizon && `Timeline: ${fc.timeHorizon}`,
+            ].filter(Boolean).join(", ") || "Partial data"
+          : "Not provided — using defaults",
+      });
+    }
+  }
+
+  // Stage 4A uses prep roadmap from Stage 3A
+  if (stage === "stage-4a") {
+    const itemCount = opts.prepRoadmapItems?.length || 0;
+    const catCount = itemCount > 0
+      ? new Set(opts.prepRoadmapItems!.map((i) => i.buyerCategory)).size
+      : 0;
+    inputs.push({
+      label: "Prep Roadmap",
+      source: "stage-3a",
+      status: itemCount > 0 ? "found" : "missing",
+      summary: itemCount > 0
+        ? `${itemCount} items across ${catCount} ${catCount === 1 ? "category" : "categories"}`
+        : "No prep roadmap data — run Stage 3A first",
+      items: itemCount > 0
+        ? opts.prepRoadmapItems!.slice(0, 4).map((i) => `[${i.priority}] ${i.improve || i.action}`)
+        : undefined,
+    });
+  }
+
+  return inputs;
+}
+
 function assemblePrompts(
   stage: string,
   companyName: string,
@@ -110,12 +225,12 @@ function assemblePrompts(
   switch (stage) {
     case "stage-2":
       return {
-        systemPrompt: buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT),
+        systemPrompt: buildSystemPrompt(STAGE_2_BUYER_CATEGORIES_PROMPT, BuyerUniverseResponseSchema),
         userPrompt: buildBuyerCategoriesPrompt(companyName, ctx),
       };
     case "stage-3a":
       return {
-        systemPrompt: buildSystemPrompt(STAGE_3A_PREP_PROMPT),
+        systemPrompt: buildSystemPrompt(STAGE_3A_PREP_PROMPT, PrepRoadmapResponseSchema),
         userPrompt: buildPrepRoadmapPrompt(
           companyName,
           categoryName || "Default Category",
@@ -125,7 +240,7 @@ function assemblePrompts(
       };
     case "stage-3b":
       return {
-        systemPrompt: buildSystemPrompt(STAGE_3B_DEAL_PROMPT),
+        systemPrompt: buildSystemPrompt(STAGE_3B_DEAL_PROMPT, DealStructureCoachingResponseSchema),
         userPrompt: buildDealStructureCoachingPrompt(
           companyName,
           categoryName || "Default Category",
@@ -140,12 +255,12 @@ function assemblePrompts(
       };
     case "stage-4a":
       return {
-        systemPrompt: buildSystemPrompt(STAGE_4A_VALUE_PROMPT),
+        systemPrompt: buildSystemPrompt(STAGE_4A_VALUE_PROMPT, CategoryDeepDiveResponseSchema),
         userPrompt: buildCoreValueDriversPrompt(companyName, ctx, prepRoadmapItems),
       };
     case "stage-4b":
       return {
-        systemPrompt: buildSystemPrompt(STAGE_4B_MARKET_PROMPT),
+        systemPrompt: buildSystemPrompt(STAGE_4B_MARKET_PROMPT, ExitDecisionMemoResponseSchema),
         userPrompt: buildMarketContextPrompt(companyName, ctx),
       };
     default:
@@ -388,6 +503,14 @@ export async function POST(req: Request) {
           prepRoadmapItems
         );
 
+        const stageInputs = buildStageInputs(stage, companyData.ctx, {
+          categoryName,
+          gaps,
+          founderCtx,
+          prepRoadmapItems,
+          totalCategories: companyData.buyerCategories.length,
+        });
+
         return NextResponse.json({
           systemPrompt,
           userPrompt,
@@ -397,6 +520,7 @@ export async function POST(req: Request) {
             estimateTokens(systemPrompt) + estimateTokens(userPrompt),
           companyName: companyData.company.name,
           categoryName: categoryName || null,
+          stageInputs,
         });
       }
 
@@ -504,6 +628,14 @@ export async function POST(req: Request) {
           genPrepItems
         );
 
+        const stageInputs = buildStageInputs(stage, companyData.ctx, {
+          categoryName: catName,
+          gaps: catGaps,
+          founderCtx: fCtx,
+          prepRoadmapItems: genPrepItems,
+          totalCategories: companyData.buyerCategories.length,
+        });
+
         // Run the AI call — apply model override if specified
         const useModel = model || "opus";
         if (useModel === "sonnet") {
@@ -590,6 +722,7 @@ export async function POST(req: Request) {
               userPromptTokenEstimate: estimateTokens(userPrompt),
               totalTokenEstimate:
                 estimateTokens(systemPrompt) + estimateTokens(userPrompt),
+              stageInputs,
             },
             { status: 502 }
           );
@@ -645,7 +778,147 @@ export async function POST(req: Request) {
               console.log(`[Admin Testing] Saved ${dbCategories.length} buyer categories to DB`);
               break;
             }
-            // Stage 3a/3b/4a/4b persistence can be added later as needed
+
+            case "stage-3a": {
+              // Persist prep roadmap to CategoryDeepDive for selected category
+              const targetCatId3a = categoryId || companyData.buyerCategories[0]?.id;
+              if (targetCatId3a && result) {
+                const dbRoadmap = transformAIPrepRoadmapToDB(
+                  result as Parameters<typeof transformAIPrepRoadmapToDB>[0],
+                  catName
+                );
+                await prisma.categoryDeepDive.upsert({
+                  where: { categoryId: targetCatId3a },
+                  update: { prepRoadmap: dbRoadmap },
+                  create: {
+                    categoryId: targetCatId3a,
+                    buyerThesis: "",
+                    prepRoadmap: dbRoadmap,
+                  },
+                });
+                console.log(`[Admin Testing] Saved prep roadmap (${dbRoadmap.length} items) to deep dive for category ${targetCatId3a}`);
+              }
+              break;
+            }
+
+            case "stage-3b": {
+              // Persist deal structure coaching to CategoryDeepDive for selected category
+              const targetCatId3b = categoryId || companyData.buyerCategories[0]?.id;
+              if (targetCatId3b && result) {
+                const aiCoaching = result as {
+                  likelyStructure: {
+                    cashEquitySplit: string;
+                    earnoutLikelihood: "high" | "medium" | "low";
+                    retentionExpectation: string;
+                    rationale: string;
+                  };
+                  tensionsWithPreferences: Array<{
+                    founderPreference: string;
+                    realityCheck: string;
+                    alternativeApproach: string;
+                    severity: "high" | "medium" | "low";
+                  }>;
+                  negotiationLeverage: {
+                    strengths: string[];
+                    weaknesses: string[];
+                    tacticalAdvice: string;
+                  };
+                  mentorAdvice: string;
+                };
+
+                // Transform to DB format (same logic as universe/[categoryId]/route.ts)
+                const cashEquitySplit = `**Likely Structure:** ${aiCoaching.likelyStructure.cashEquitySplit}\n\n${aiCoaching.likelyStructure.rationale}`;
+                const earnoutLikelihood = aiCoaching.likelyStructure.earnoutLikelihood;
+                const earnoutEmoji = earnoutLikelihood === "high" ? "⚠️" : earnoutLikelihood === "medium" ? "📊" : "✅";
+                const earnoutNorms = `${earnoutEmoji} **Earnout Likelihood:** ${earnoutLikelihood.charAt(0).toUpperCase() + earnoutLikelihood.slice(1)}\n\n${aiCoaching.negotiationLeverage.tacticalAdvice}`;
+                const employmentTerms = `**Typical Retention:** ${aiCoaching.likelyStructure.retentionExpectation}\n\n**Mentor Advice:** ${aiCoaching.mentorAdvice}`;
+
+                const tensions = aiCoaching.tensionsWithPreferences.map((t, i) => ({
+                  statement: t.founderPreference,
+                  whyItMatters: t.realityCheck,
+                  options: [t.alternativeApproach],
+                  rank: i + 1,
+                  founderPreference: t.founderPreference,
+                  realityCheck: t.realityCheck,
+                  alternativeApproach: t.alternativeApproach,
+                  severity: t.severity,
+                }));
+
+                const leverage = {
+                  have: aiCoaching.negotiationLeverage.strengths,
+                  against: aiCoaching.negotiationLeverage.weaknesses,
+                  canBuild: [] as string[],
+                  strengths: aiCoaching.negotiationLeverage.strengths,
+                  weaknesses: aiCoaching.negotiationLeverage.weaknesses,
+                  tacticalAdvice: aiCoaching.negotiationLeverage.tacticalAdvice,
+                };
+
+                const dbDealStructure = {
+                  cashEquitySplit,
+                  earnoutNorms,
+                  employmentTerms,
+                  tensionsWithPreferences: aiCoaching.tensionsWithPreferences,
+                  tensions,
+                  negotiationLeverage: aiCoaching.negotiationLeverage,
+                  leverage,
+                  mentorAdvice: aiCoaching.mentorAdvice,
+                  structures: [{
+                    buyerType: catName || "This Buyer Type",
+                    upfrontCashRange: aiCoaching.likelyStructure.cashEquitySplit,
+                    earnoutLikelihood: aiCoaching.likelyStructure.earnoutLikelihood,
+                    retentionExpectation: aiCoaching.likelyStructure.retentionExpectation,
+                    rationale: aiCoaching.likelyStructure.rationale,
+                  }],
+                };
+
+                await prisma.categoryDeepDive.upsert({
+                  where: { categoryId: targetCatId3b },
+                  update: { dealStructure: dbDealStructure },
+                  create: {
+                    categoryId: targetCatId3b,
+                    buyerThesis: "",
+                    dealStructure: dbDealStructure,
+                  },
+                });
+                console.log(`[Admin Testing] Saved deal structure coaching to deep dive for category ${targetCatId3b}`);
+              }
+              break;
+            }
+
+            case "stage-4a": {
+              // Core value drivers — no dedicated DB column in the current schema.
+              // Result is returned to the UI but not persisted.
+              console.log(`[Admin Testing] Stage 4A result returned but not persisted (no dedicated DB column)`);
+              break;
+            }
+
+            case "stage-4b": {
+              // Market context — the testing panel generates marketContext,
+              // which is a sub-component of the full Decision Memo.
+              // The full memo is generated via /api/memo/generate.
+              // Persist as narrativeText in Memo for visibility.
+              if (result) {
+                const marketCtx = result as {
+                  marketContext: string;
+                  consolidationDrivers: string[];
+                  timingSignal: string;
+                };
+                await prisma.memo.upsert({
+                  where: { companyId },
+                  update: {
+                    narrativeText: JSON.stringify(marketCtx),
+                    generatedAt: new Date(),
+                  },
+                  create: {
+                    companyId,
+                    narrativeText: JSON.stringify(marketCtx),
+                    guidanceText: marketCtx.timingSignal,
+                  },
+                });
+                console.log(`[Admin Testing] Saved market context to Memo for company ${companyId}`);
+              }
+              break;
+            }
           }
         } catch (persistError) {
           console.error("[Admin Testing] PERSIST FAILED:", persistError instanceof Error ? persistError.message : persistError);
@@ -664,6 +937,7 @@ export async function POST(req: Request) {
           userPromptTokenEstimate: estimateTokens(userPrompt),
           totalTokenEstimate:
             estimateTokens(systemPrompt) + estimateTokens(userPrompt),
+          stageInputs,
           result,
         });
       }

@@ -14,6 +14,9 @@ import {
   ChevronUp,
   Loader2,
   AlertTriangle,
+  CheckCircle,
+  XCircle,
+  ArrowRight,
 } from "lucide-react";
 
 // =============================================================================
@@ -47,6 +50,14 @@ interface GenerateResult {
   userPromptTokenEstimate: number;
   totalTokenEstimate: number;
   result: unknown;
+}
+
+interface StageInput {
+  label: string;
+  source: string;
+  status: "found" | "missing";
+  summary: string;
+  items?: string[];
 }
 
 // =============================================================================
@@ -88,6 +99,9 @@ export default function TestingPage() {
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
   const [systemPromptExpanded, setSystemPromptExpanded] = useState(false);
   const [userPromptExpanded, setUserPromptExpanded] = useState(true);
+
+  // Stage inputs (dependency visualization)
+  const [stageInputs, setStageInputs] = useState<StageInput[]>([]);
 
   // Output (right panel)
   const [storedOutput, setStoredOutput] = useState<unknown>(null);
@@ -151,6 +165,7 @@ export default function TestingPage() {
         const data = await res.json();
         if (res.ok) {
           setPreviewData(data);
+          if (data.stageInputs) setStageInputs(data.stageInputs);
           setSystemPromptExpanded(false);
           setUserPromptExpanded(true);
         }
@@ -170,6 +185,7 @@ export default function TestingPage() {
     setGenerateResult(null);
     setStoredOutput(null);
     setHasStoredOutput(false);
+    setStageInputs([]);
     setCategoryId(null);
     // Fetch both in parallel — so you see input AND output on load
     fetchStoredOutput(selectedCompany.id, stage, null);
@@ -221,6 +237,7 @@ export default function TestingPage() {
           totalTokenEstimate: data.totalTokenEstimate,
         });
       }
+      if (data.stageInputs) setStageInputs(data.stageInputs);
       if (res.ok) {
         setGenerateResult(data);
       } else {
@@ -408,6 +425,60 @@ export default function TestingPage() {
           Clear Output
         </Button>
       </div>
+
+      {/* Stage Inputs — dependency chain visualization */}
+      {stageInputs.length > 0 && (
+        <Card>
+          <CardContent className="pt-4 pb-4">
+            <div className="flex items-center gap-2 mb-3">
+              <ArrowRight className="h-4 w-4 text-muted-foreground" />
+              <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+                Stage Inputs
+              </h3>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {stageInputs.map((input) => (
+                <div
+                  key={input.label}
+                  className={`flex items-start gap-2.5 px-3 py-2.5 rounded-lg border text-sm ${
+                    input.status === "found"
+                      ? "border-green-200 bg-green-50/50"
+                      : "border-amber-200 bg-amber-50/50"
+                  }`}
+                >
+                  {input.status === "found" ? (
+                    <CheckCircle className="h-4 w-4 text-green-600 mt-0.5 flex-shrink-0" />
+                  ) : (
+                    <XCircle className="h-4 w-4 text-amber-500 mt-0.5 flex-shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-medium">{input.label}</span>
+                      {input.source !== "intake" && (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                          ← {input.source}
+                        </Badge>
+                      )}
+                    </div>
+                    <div className={`text-xs mt-0.5 ${
+                      input.status === "found" ? "text-green-700" : "text-amber-600"
+                    }`}>
+                      {input.summary}
+                    </div>
+                    {input.items && input.items.length > 0 && (
+                      <ul className="text-xs text-muted-foreground mt-1 space-y-0.5">
+                        {input.items.map((item, i) => (
+                          <li key={i} className="truncate max-w-[280px]">· {item}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Error display */}
       {error && (
