@@ -115,10 +115,12 @@ await prisma.model.upsert({
 3. Examples of good/bad output
 4. Explicit output format (JSON schema)
 
-### Prompt Naming
-- `build[Thing]Prompt()` functions return formatted strings
-- System prompt is `MA_SYSTEM_PROMPT` constant
-- Each prompt has a header comment block
+### Prompt Architecture
+- Each prompt lives in its own file under `lib/prompts/` (e.g., `master.ts`, `buyer-categories.ts`)
+- `lib/prompts/index.ts` is a barrel re-export file + `buildSystemPrompt()` helper
+- Output schemas (plain JSON examples) live in `lib/schemas/`, one per stage
+- `MASTER_PROMPT` is the primary constant name; `MA_SYSTEM_PROMPT` is a legacy alias
+- `build[Thing]Prompt()` functions in `lib/ai-prompts.ts` inject company context into user messages
 
 ### Output Format
 Always request JSON with explicit schema:

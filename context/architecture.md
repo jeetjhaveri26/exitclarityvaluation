@@ -59,7 +59,8 @@ exitclarity/
 │   ├── auth.ts                   # NextAuth configuration
 │   ├── prisma.ts                 # Prisma client singleton
 │   ├── intake-questions.ts       # Question definitions
-│   ├── buyer-archetypes.ts       # 5 archetype framework
+│   ├── prompts/                  # AI prompt files (one per stage + barrel index)
+│   ├── schemas/                  # Output schemas (JSON examples, one per stage)
 │   └── utils.ts                  # General utilities (cn, etc.)
 ├── hooks/                        # Custom React hooks
 ├── prisma/
@@ -76,13 +77,14 @@ exitclarity/
 User (NextAuth)
   ├── Session[]
   ├── Account[]
-  └── Company (1:1, unique by userId)
-      ├── IntakeResponse[] (6 responses, keyed by questionId)
+  └── Company[] (multiple per user)
+      ├── IntakeResponse[] (9 responses, keyed by questionId)
       ├── FounderContext? (energy, timeline, preferences)
-      ├── AcquisitionRationale? (AI-generated "why buy you")
-      ├── BuyerCategory[] (3-5 segments with fit scores)
+      ├── AcquisitionRationale? (legacy, no longer generated)
+      ├── BuyerCategory[] (4-6 segments with fit scores)
       │   └── CategoryDeepDive? (thesis, roadmap, deal structure, tensions, leverage)
-      └── Memo? (narrativeText stores JSON for Decision Memo)
+      ├── Memo? (narrativeText stores JSON for Decision Memo)
+      └── FlowLayout[] (persisted React Flow node positions, per user)
 ```
 
 ### Key Model Notes
@@ -107,8 +109,8 @@ Client → POST /api/intake/response → Prisma upsert → 200 OK
 ```
 Client → POST /api/intake/process
        → Fetch all IntakeResponses
-       → Call Claude (MASTER_PROMPT + STAGE_2_BUYER_PROMPT)
-       → Create BuyerCategory[] records + AcquisitionRationale
+       → Call Claude (MASTER_PROMPT + STAGE_2_BUYER_CATEGORIES_PROMPT)
+       → Create BuyerCategory[] records + FounderContext
        → Update Company.currentStep = 'universe'
        → Redirect to /universe
 ```
@@ -133,7 +135,7 @@ Client → GET /api/deal-structure
 ```
 Client → GET /api/universe/[categoryId]
        → Check for existing CategoryDeepDive
-       → If missing: Call Claude (MASTER_PROMPT + STAGE_4A_BUYER_PROMPT)
+       → If missing: Call Claude (MASTER_PROMPT + STAGE_4A_VALUE_PROMPT)
        → Create CategoryDeepDive record with full analysis
        → Return JSON with thesis, structures[], tensions[], leverage{}, exampleBuyers[], mentorAdvice
 ```
@@ -158,10 +160,10 @@ The AI system uses a **MASTER_PROMPT** (shared across all calls) combined with *
 
 ```
 MASTER_PROMPT (expert M&A strategist persona, universal reasoning framework)
-  + STAGE_2_BUYER_PROMPT     → Buyer category identification
+  + STAGE_2_BUYER_CATEGORIES_PROMPT     → Buyer category identification
   + STAGE_3A_PREP_PROMPT     → Preparation roadmap per category
   + STAGE_3B_DEAL_PROMPT     → Deal structure coaching per category
-  + STAGE_4A_BUYER_PROMPT    → Full deep dive for single category
+  + STAGE_4A_VALUE_PROMPT    → Full deep dive for single category
   + STAGE_4B_MARKET_PROMPT   → Decision Memo comparing 2-3 categories
 ```
 
@@ -176,19 +178,23 @@ MASTER_PROMPT (expert M&A strategist persona, universal reasoning framework)
 
 | Function | Stage | Purpose |
 |----------|-------|---------|
-| `buildPrepRoadmapCoachingPrompt` | 3A | Prep actions with mentor tips per category |
+| `buildBuyerCategoriesPrompt` | 2 | Inject intake data for buyer identification |
+| `buildPrepRoadmapPrompt` | 3A | Prep actions with mentor tips per category |
 | `buildDealStructureCoachingPrompt` | 3B | Deal terms, tensions, leverage per category |
-| `buildDecisionMemoPrompt` | 4B | Compare 2-3 categories for board-ready memo |
+| `buildCoreValueDriversPrompt` | 4A | Deep dive assembly per category |
+| `buildMarketContextPrompt` | 4A | Market context per category |
+| `buildDecisionMemoPrompt` | 4B | Compare 2–3 categories for board-ready memo |
+| `buildBuyerThesisPrompt` | 3 | Buyer thesis narrative per category |
 
-### Stage Prompts (`lib/prompts/index.ts`)
+### Stage Prompts (`lib/prompts/`, re-exported via `index.ts`)
 
 | Constant | Stage | Purpose |
 |----------|-------|---------|
 | `MASTER_PROMPT` | All | Expert M&A strategist persona |
-| `STAGE_2_BUYER_PROMPT` | 2 | Buyer category identification |
+| `STAGE_2_BUYER_CATEGORIES_PROMPT` | 2 | Buyer category identification |
 | `STAGE_3A_PREP_PROMPT` | 3A | Preparation roadmap generation |
 | `STAGE_3B_DEAL_PROMPT` | 3B | Deal structure coaching |
-| `STAGE_4A_BUYER_PROMPT` | 4A | Full category deep dive |
+| `STAGE_4A_VALUE_PROMPT` | 4A | Full category deep dive |
 | `STAGE_4B_MARKET_PROMPT` | 4B | Decision Memo assembly |
 
 ---
@@ -240,10 +246,10 @@ NEXT_PUBLIC_DEV_MODE=true           # Frontend dev indicators
 ```json
 {
   "functions": {
-    "app/api/rationale/confirm/route.ts": { "maxDuration": 60 },
     "app/api/universe/[categoryId]/route.ts": { "maxDuration": 60 },
     "app/api/intake/process/route.ts": { "maxDuration": 60 },
-    "app/api/memo/generate/route.ts": { "maxDuration": 60 }
+    "app/api/memo/generate/route.ts": { "maxDuration": 60 },
+    "app/api/admin/testing/route.ts": { "maxDuration": 120 }
   }
 }
 ```

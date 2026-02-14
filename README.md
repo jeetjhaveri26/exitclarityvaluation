@@ -6,8 +6,8 @@ Built by [Exit Velocity](https://exitvelocity.me).
 
 ## How It Works
 
-1. **Intake** — 6 questions covering company profile, financials, defensibility, exit goals, and deal preferences
-2. **Buyer Universe** — AI generates 5-6 buyer categories with fit scores, strengths, gaps, and example companies
+1. **Intake** — 9 fields across 2 steps: quick facts (name, ARR, team size, timeline) + long-form questions (description, financials, market, defensibility, exit motivation)
+2. **Buyer Universe** — AI generates 4–6 buyer categories with fit scores, strengths, gaps, and example companies
 3. **Deep Dive** — Per-category analysis: buyer thesis, prep roadmap, deal structure coaching, tensions, leverage
 4. **Decision Memo** — Compare 2-3 categories side-by-side with tradeoff matrix and recommendation. PDF export.
 
@@ -111,23 +111,35 @@ exitclarity/
 │   │   ├── prep/                 # Prep roadmap aggregation
 │   │   ├── deal-structure/       # Deal structure aggregation
 │   │   ├── memo/                 # Memo fetch & generation
-│   │   └── admin/                # Admin utilities
+│   │   └── admin/                # Admin panel (database, prompts, testing, flow)
 │   ├── auth/                     # Auth pages (signin, verify, error)
 │   ├── dashboard/                # Progress dashboard
-│   ├── intake/                   # Intake form
+│   ├── intake/                   # 2-step intake form (9 fields)
 │   ├── universe/                 # Buyer categories + [categoryId] deep dive
 │   ├── prep/                     # Prep roadmap
 │   ├── deal-structure/           # Deal structure coaching
 │   ├── memo/                     # Decision memo + PDF export
 │   ├── onboarding/               # Company setup
-│   └── admin/                    # Debug tools
+│   └── admin/                    # Admin panel (database, prompts, testing, flow)
 ├── components/                   # React components
 │   ├── providers/                # Context providers (company, session)
 │   └── ui/                       # shadcn/ui components
 ├── lib/                          # Core logic
-│   ├── prompts/                  # AI prompt architecture
-│   │   ├── index.ts              # Master + stage prompts
-│   │   └── legacy/               # Archived v1 prompt
+│   ├── prompts/                  # AI prompt architecture (one file per prompt)
+│   │   ├── index.ts              # Barrel re-exports + buildSystemPrompt()
+│   │   ├── master.ts             # MASTER_PROMPT
+│   │   ├── buyer-categories.ts   # STAGE_2_BUYER_CATEGORIES_PROMPT
+│   │   ├── prep-roadmap.ts       # STAGE_3A_PREP_PROMPT
+│   │   ├── deal-structure.ts     # STAGE_3B_DEAL_PROMPT
+│   │   ├── category-deep-dive.ts # STAGE_4A_VALUE_PROMPT
+│   │   └── exit-decision-memo.ts # STAGE_4B_MARKET_PROMPT
+│   ├── schemas/                  # Output schemas (JSON examples, one per stage)
+│   │   ├── index.ts              # Barrel re-exports + toPromptInstruction()
+│   │   ├── buyer-universe.ts     # BuyerUniverseResponseSchema
+│   │   ├── prep-roadmap.ts       # PrepRoadmapResponseSchema
+│   │   ├── deal-structure-coaching.ts # DealStructureCoachingResponseSchema
+│   │   ├── category-deep-dive.ts # CategoryDeepDiveResponseSchema
+│   │   └── exit-decision-memo.ts # ExitDecisionMemoResponseSchema
 │   ├── ai-prompts.ts             # Prompt builder functions
 │   ├── ai-service.ts             # AI generation functions
 │   ├── auth.ts                   # NextAuth config
@@ -146,9 +158,7 @@ exitclarity/
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — System overview, data flow, database schema, API routes
-- [AI Prompts](docs/PROMPTS.md) — Complete prompt reference with all stages documented
-- [AI Flow Diagram](docs/ai-flow-diagram.html) — Visual diagram of AI processing pipeline
-- [Prompts Reference](docs/AI_PROMPTS_REFERENCE.md) — Detailed prompt examples and expected outputs
+- [AI Prompts](docs/PROMPTS.md) — Complete prompt reference with all stages and output schemas
 
 ## Deployment
 

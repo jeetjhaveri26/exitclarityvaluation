@@ -5,27 +5,33 @@
 Every AI call follows the same pattern:
 
 ```
-System Message = MASTER_PROMPT + Stage-Specific Prompt
-User Message   = Company context (built by prompt builder functions)
+System Message = MASTER_PROMPT + Stage-Specific Prompt (with {{RESPONSE_SCHEMA}} replaced by output schema)
+User Message   = Company context (built by prompt builder functions in lib/ai-prompts.ts)
 ```
 
 ### Files
 
 | File | Role |
 |------|------|
-| `lib/prompts/index.ts` | Master prompt + all 5 stage prompt constants + `buildSystemPrompt()` helper |
+| `lib/prompts/index.ts` | Barrel re-export of all prompts + `buildSystemPrompt()` helper |
+| `lib/prompts/master.ts` | `MASTER_PROMPT` — core identity, writing style, guardrails (~830 words) |
+| `lib/prompts/buyer-categories.ts` | `STAGE_2_BUYER_CATEGORIES_PROMPT` (~2,800 words) |
+| `lib/prompts/prep-roadmap.ts` | `STAGE_3A_PREP_PROMPT` (~1,600 words) |
+| `lib/prompts/deal-structure.ts` | `STAGE_3B_DEAL_PROMPT` (~3,400 words) |
+| `lib/prompts/category-deep-dive.ts` | `STAGE_4A_VALUE_PROMPT` (~550 words) |
+| `lib/prompts/exit-decision-memo.ts` | `STAGE_4B_MARKET_PROMPT` (~750 words) |
+| `lib/schemas/` | Output schemas (plain JSON examples) injected into prompts via `{{RESPONSE_SCHEMA}}` |
 | `lib/ai-prompts.ts` | Builder functions that inject company-specific data into user messages |
 | `lib/ai-service.ts` | AI generation functions that orchestrate calls and parse responses |
-| `lib/prompts/legacy/ma-system-prompt-v1.txt` | Archived v1 monolithic prompt (reference only, not imported) |
 
 ---
 
 ## Master Prompt (~830 words)
 
-**Constant:** `MASTER_PROMPT` in `lib/prompts/index.ts`
+**Constant:** `MASTER_PROMPT` in `lib/prompts/master.ts`
 
 Sent on every AI call. Defines:
-- **Role:** Senior M&A advisor (200+ deals, $3M-$100M range, buy-side and sell-side experience)
+- **Role:** Senior M&A advisor (200+ deals, $3M–$100M range, buy-side and sell-side experience)
 - **Writing style:** Direct, specific, no filler. Every sentence carries information. Take positions. Be honest over flattering.
 - **Guardrails:** No hallucinated valuations, no invented deal precedents, no promises, no legal/tax advice. Never regurgitate intake. Passes the "genericism test" — output must be specific to the founder's actual business.
 
@@ -35,7 +41,8 @@ Sent on every AI call. Defines:
 
 ### Stage 2: Buyer Categories (~2,800 words)
 
-**Constant:** `STAGE_2_BUYER_CATEGORIES_PROMPT`
+**Constant:** `STAGE_2_BUYER_CATEGORIES_PROMPT` in `lib/prompts/buyer-categories.ts`
+**Output schema:** `BuyerUniverseResponseSchema` in `lib/schemas/buyer-universe.ts`
 **Triggered by:** `POST /api/intake/process`
 **Builder:** `buildBuyerCategoriesPrompt()` in `ai-prompts.ts`
 **Service function:** `generateBuyerCategoriesWithAI()` in `ai-service.ts`
@@ -55,13 +62,14 @@ Sent on every AI call. Defines:
 10. Output Schema — Category name, strategic logic, fit score, examples, strengths, gaps
 11. Quality Gate — Recognition test, one-sentence test, credibility check
 
-**Output:** 5-6 `BuyerCategory` records with structured metadata.
+**Output:** 4–6 `BuyerCategory` records with structured metadata.
 
 ---
 
 ### Stage 3A: Prep Roadmap (~1,600 words)
 
-**Constant:** `STAGE_3A_PREP_PROMPT`
+**Constant:** `STAGE_3A_PREP_PROMPT` in `lib/prompts/prep-roadmap.ts`
+**Output schema:** `PrepRoadmapResponseSchema` in `lib/schemas/prep-roadmap.ts`
 **Triggered by:** `GET /api/universe/[categoryId]` (first access, parallel with 3B)
 **Builder:** `buildPrepRoadmapPrompt()` in `ai-prompts.ts`
 **Service function:** `generatePrepRoadmapWithAI()` in `ai-service.ts`
@@ -76,13 +84,14 @@ Sent on every AI call. Defines:
 5. Prioritization Logic — High/medium by timeline (max 7 items per category)
 6. Quality Gate — Tied to buyer, has targets, achievable in timeline
 
-**Output:** JSON array of prep items stored in `CategoryDeepDive.prepRoadmap`.
+**Output:** JSON with `prepRoadmap` array stored in `CategoryDeepDive.prepRoadmap`.
 
 ---
 
 ### Stage 3B: Deal Structure Coaching (~3,400 words)
 
-**Constant:** `STAGE_3B_DEAL_PROMPT`
+**Constant:** `STAGE_3B_DEAL_PROMPT` in `lib/prompts/deal-structure.ts`
+**Output schema:** `DealStructureCoachingResponseSchema` in `lib/schemas/deal-structure-coaching.ts`
 **Triggered by:** `GET /api/universe/[categoryId]` (first access, parallel with 3A)
 **Builder:** `buildDealStructureCoachingPrompt()` in `ai-prompts.ts`
 **Service function:** `generateDealStructureCoachingWithAI()` in `ai-service.ts`
@@ -116,7 +125,8 @@ Sent on every AI call. Defines:
 
 ### Stage 4A: Per-Category Deep Dive (~550 words)
 
-**Constant:** `STAGE_4A_VALUE_PROMPT`
+**Constant:** `STAGE_4A_VALUE_PROMPT` in `lib/prompts/category-deep-dive.ts`
+**Output schema:** `CategoryDeepDiveResponseSchema` in `lib/schemas/category-deep-dive.ts`
 **Triggered by:** `POST /api/memo/generate`
 **Builder:** `buildCoreValueDriversPrompt()` in `ai-prompts.ts`
 
@@ -128,12 +138,13 @@ Sent on every AI call. Defines:
 
 ### Stage 4B: Decision Memo (~750 words)
 
-**Constant:** `STAGE_4B_MARKET_PROMPT`
+**Constant:** `STAGE_4B_MARKET_PROMPT` in `lib/prompts/exit-decision-memo.ts`
+**Output schema:** `ExitDecisionMemoResponseSchema` in `lib/schemas/exit-decision-memo.ts`
 **Triggered by:** `POST /api/memo/generate`
 **Builder:** `buildDecisionMemoPrompt()` in `ai-prompts.ts`
 **Service function:** `generateDecisionMemoWithAI()` in `ai-service.ts`
 
-**Purpose:** Board-ready document comparing 2-3 buyer categories for stakeholder alignment.
+**Purpose:** Board-ready document comparing 2–3 buyer categories for stakeholder alignment.
 
 **Document structure:**
 1. Cover page with executive summary
@@ -147,12 +158,3 @@ Sent on every AI call. Defines:
 **Key rule:** Must stand alone without the tool. Designed to be printed and shared with board members.
 
 **Output:** Structured JSON stored in `Memo.narrativeText` and `Memo.buyerMapData`.
-
----
-
-## Prompt Evolution
-
-| Version | Status | Notes |
-|---------|--------|-------|
-| v1 (monolithic) | Archived in `lib/prompts/legacy/` | Single large system prompt for all stages |
-| v2 (current) | Active | Master + stage architecture. Stage 1 (Rationale) removed — absorbed into Stage 3B. |

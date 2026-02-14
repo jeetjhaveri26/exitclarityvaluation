@@ -89,7 +89,7 @@ Personal situation information that affects deal dynamics:
 - Deal preferences (cash vs. equity comfort)
 
 ### Intake
-The 6 long-form questions that capture a founder's business reality. All subsequent analysis flows from these responses.
+The 9 intake fields (4 quick-facts + 5 long-form) that capture a founder's business reality. All subsequent analysis flows from these responses.
 
 ### Decision Memo (Stage 4B)
 The final deliverable: a board-ready comparison document. User selects 2-3 buyer categories to compare. Contains:

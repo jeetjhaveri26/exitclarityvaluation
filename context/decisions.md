@@ -48,7 +48,7 @@
 - Relational model fits the Company → IntakeResponse → BuyerCategory hierarchy
 
 **Key schema decisions:**
-- One Company per User (enforced by `@unique` on userId)
+- Multiple Companies per User (userId is a regular foreign key, not `@unique`)
 - IntakeResponse keyed by questionId for upsert pattern
 - JSON fields for flexible structures (valueDrivers, exampleBuyers, dealStructure)
 
@@ -56,7 +56,7 @@
 
 ## Intake Design
 
-### Decision: 6 Long-Form Text Questions
+### Decision: 2-Step Intake (9 Fields)
 **Date:** Initial commit
 **Rationale:**
 - Free text captures nuance that structured forms miss
@@ -85,7 +85,7 @@
 
 **Flow:**
 ```
-Onboarding → Intake (6 questions) → Buyer Categories (hub)
+Onboarding → Intake (9 fields) → Buyer Categories (hub)
                                        ├── Prep Roadmap (Stage 3A)
                                        ├── Deal Structure (Stage 3B)
                                        ├── Category Deep Dive (Stage 4A)
@@ -138,10 +138,9 @@ Onboarding → Intake (6 questions) → Buyer Categories (hub)
 - `vercel.json` configures 60s for AI-heavy routes
 
 **Routes with extended timeout:**
-- `/api/rationale/confirm`
-- `/api/universe/[categoryId]`
-- `/api/intake/process`
-- `/api/memo/generate`
+- `/api/intake/process` (buyer category generation)
+- `/api/universe/[categoryId]` (deep dive generation)
+- `/api/memo/generate` (decision memo generation)
 
 ---
 
@@ -172,28 +171,20 @@ Onboarding → Intake (6 questions) → Buyer Categories (hub)
 - Executive summary built from actual intake data (revenue, constraints, buyer fit)
 - Constraint reframed as "what strategic acquirers solve"
 
-**Key functions:**
-- `buildPunchyExecutiveSummary()` - Builds from intake, not templates
-- `buildBottomLine()` - Direct advice based on fit scores, timeline, energy level
-- `buildWhatWeDoFallback()` - Extracts from business model intake
+**Approach:** Executive summary and bottom-line sections are AI-generated as part of the memo prompt (Stage 4B), not separate builder functions.
 
 ---
 
 ## PDF Memo Design
 
-### Decision: 5-Page PDF Structure with Dark Branded Cover
+### Decision: Dynamic PDF Structure with Dark Branded Cover
 **Date:** 2026-01-31
 **Rationale:**
 - Memo is the final deliverable, should be board-ready
 - Non-clickable format for PDF export (buyer universe cards were breaking)
 - Professional branding increases perceived value
 
-**Structure:**
-1. Cover Page (dark, ExitClarity branding, executive summary)
-2. Acquisition Thesis (What We Do, Why It Matters, Constraint/Opportunity)
-3. Value Drivers (Core Value Drivers, Market Context)
-4. Buyer Universe (category cards with fit scores)
-5. The Bottom Line (key insights, next steps)
+**Structure:** Cover page + dynamically paginated content sections (categories, tradeoffs, tensions, recommendation, next steps). Page count varies based on content volume.
 
 **CSS approach:**
 - `pdf-page` class with `min-height: 1056px` (11" at 96dpi)
@@ -204,12 +195,12 @@ Onboarding → Intake (6 questions) → Buyer Categories (hub)
 
 ## Onboarding Simplification
 
-### Decision: Remove Company Name Input, Extract from Intake
+### Decision: Company Name Moved from Onboarding to Intake Step 1
 **Date:** 2026-01-31
 **Rationale:**
-- Company name field on onboarding page was unnecessary friction
-- Name can be extracted from intake responses
-- Simpler flow: one CTA button to start
+- Company name field on a separate onboarding page was unnecessary friction
+- Moved into intake Step 1 alongside other quick facts (ARR, team size, timeline)
+- Onboarding page is now a single CTA button to start
 
 **Implementation:**
 - Onboarding shows 4-step visual flow (Tell Story → See Thesis → Explore Buyers → Get Memo)

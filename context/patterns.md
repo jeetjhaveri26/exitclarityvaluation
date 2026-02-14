@@ -116,11 +116,11 @@ MASTER_PROMPT + Stage prompt → Claude → JSON parse → Database save:
 
 ```typescript
 import { callAnthropicAPI, parseAIResponse, buildSystemPrompt } from "@/lib/ai-service";
-import { STAGE_4A_BUYER_PROMPT } from "@/lib/prompts";
+import { STAGE_4A_VALUE_PROMPT } from "@/lib/prompts";
 
 async function generateDeepDive(companyName: string, category: BuyerCategory) {
   const userPrompt = buildDeepDivePrompt(companyName, category);
-  const systemPrompt = buildSystemPrompt(STAGE_4A_BUYER_PROMPT);
+  const systemPrompt = buildSystemPrompt(STAGE_4A_VALUE_PROMPT);
 
   // callAnthropicAPI uses claude-opus-4-20250514, 55s timeout
   const response = await callAnthropicAPI(systemPrompt, userPrompt, 4000);
