@@ -21,6 +21,7 @@ import {
 } from "@/lib/intake-questions";
 import { useCompany } from "@/components/providers/company-provider";
 import { AppHeader } from "@/components/app-header";
+import { LoadingSkeleton } from "@/components/loading-skeleton";
 
 // Total steps: 1 (quick facts) + 5 (individual story questions) = 6 steps
 const TOTAL_STEPS = 1 + step2Fields.length;
@@ -133,7 +134,25 @@ export default function IntakePage() {
     }
   };
 
-  // Handle form completion
+  // Helper: safely parse JSON response, handling 504 timeouts and non-JSON errors
+  const safeParseResponse = async (response: Response, phase: string): Promise<{ ok: boolean; data?: Record<string, unknown>; error?: string }> => {
+    const contentType = response.headers.get("content-type");
+    if (!contentType || !contentType.includes("application/json")) {
+      if (response.status === 504) {
+        return { ok: false, error: `${phase} timed out. Please try again — your responses are saved.` };
+      }
+      return { ok: false, error: `Server error (${response.status}). Please try again.` };
+    }
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      return { ok: false, error: data.error || `${phase} failed. Please try again.` };
+    }
+    return { ok: true, data };
+  };
+
+  // Handle form completion — TWO-PHASE approach to avoid 504 timeouts:
+  //   Phase 1: /api/intake/process — fast metadata save (<5s)
+  //   Phase 2: /api/intake/generate — AI generation (separate 60s budget)
   const handleComplete = async () => {
     if (!isCurrentStepComplete()) return;
 
@@ -163,22 +182,50 @@ export default function IntakePage() {
       await Promise.all(savePromises);
       console.log("[Intake] All responses saved before processing");
 
-      const response = await fetch("/api/intake/process", {
+      // =====================================================================
+      // PHASE 1: Fast metadata save (< 5 seconds)
+      // =====================================================================
+      console.log("[Intake] Phase 1: Processing metadata...");
+      const processResponse = await fetch("/api/intake/process", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ companyId: selectedCompany?.id }),
       });
 
-      const data = await response.json();
-
-      if (response.ok && data.success) {
-        await refreshCompanies(); // Refresh company list after processing
-        router.push("/universe"); // Skip rationale - go directly to buyer universe
-      } else {
-        setError(data.error || "Failed to process intake. Please try again.");
+      const processResult = await safeParseResponse(processResponse, "Processing");
+      if (!processResult.ok) {
+        setError(processResult.error!);
+        return;
       }
-    } catch {
-      setError("Network error. Please check your connection and try again.");
+
+      const companyId = (processResult.data?.companyId as string) || selectedCompany?.id;
+      console.log("[Intake] Phase 1 complete. Starting AI generation...");
+
+      // =====================================================================
+      // PHASE 2: AI generation (separate Vercel function = own 60s budget)
+      // =====================================================================
+      const generateResponse = await fetch("/api/intake/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId }),
+      });
+
+      const generateResult = await safeParseResponse(generateResponse, "Generation");
+      if (!generateResult.ok) {
+        setError(generateResult.error!);
+        return;
+      }
+
+      console.log("[Intake] Phase 2 complete. Redirecting to universe...");
+      await refreshCompanies();
+      router.push("/universe");
+    } catch (err) {
+      // Distinguish between network errors and timeouts
+      if (err instanceof TypeError && err.message.includes("fetch")) {
+        setError("Connection lost. Please check your internet and try again.");
+      } else {
+        setError("Something went wrong during generation. Please try again — your responses are saved.");
+      }
     } finally {
       setIsProcessing(false);
     }
@@ -274,6 +321,24 @@ export default function IntakePage() {
   const progress = calculateProgress();
   const isLastStep = currentStep === TOTAL_STEPS;
   const currentStoryField = getCurrentStoryField();
+
+  // ================================================================
+  // PROCESSING STATE — Full-page skeleton with progress bar
+  // ================================================================
+  if (isProcessing) {
+    return (
+      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+        <AppHeader />
+        <LoadingSkeleton
+          message="Analyzing your company"
+          subMessage="Building buyer categories based on your profile"
+          variant="categories"
+          isLoading={isProcessing}
+          duration={45}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
@@ -388,7 +453,7 @@ export default function IntakePage() {
                       size="lg"
                       className="w-full sm:w-auto"
                     >
-                      {isProcessing ? "Generating..." : "Generate Analysis →"}
+                      Generate Analysis →
                     </Button>
                   ) : (
                     <Button

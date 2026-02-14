@@ -202,7 +202,9 @@ function debugLog(label: string, data: string) {
 // MODEL CONFIGURATION
 // =============================================================================
 
-const DEFAULT_MODEL = "claude-opus-4-20250514";
+// Sonnet is the default — fast enough (15-40s) to fit in Vercel's 60s function limit.
+// Opus (60-150s) caused 504 timeouts in production.
+const DEFAULT_MODEL = "claude-sonnet-4-20250514";
 const SONNET_MODEL = "claude-sonnet-4-20250514";
 
 // Model override for admin testing — allows switching to Sonnet for fast iteration
@@ -251,7 +253,7 @@ async function callAnthropicAPI(
   try {
     // Add timeout using AbortController
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 180000); // 180 second timeout (Opus can take 60-150s)
+    const timeoutId = setTimeout(() => controller.abort(), 55000); // 55s timeout — must finish before Vercel's 60s function limit
 
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",

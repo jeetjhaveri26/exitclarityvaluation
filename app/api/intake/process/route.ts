@@ -3,15 +3,19 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import {
-  generateBuyerCategoriesWithAI,
-  transformAICategoriesToDB,
-  shouldUseAI,
-  enrichCategoriesWithCrunchbase,
-} from "@/lib/ai-service";
-// NOTE: Stage 1 (Rationale) has been REMOVED from the architecture.
-// Stage 2 (Buyer Categories) is now the FIRST AI-generated output after intake.
-// The rationale screen has been removed - users go directly to /universe.
+// =============================================================================
+// PHASE 1: FAST METADATA SAVE (< 5 seconds)
+// =============================================================================
+// This route ONLY handles:
+//   - Auth check
+//   - Extract metadata from intake responses
+//   - Save founder context
+//   - Clear old generated data
+//   - Update company record
+//
+// AI generation is handled by /api/intake/generate (separate route, separate
+// Vercel function timeout budget). This split prevents 504 timeouts.
+// =============================================================================
 
 const isDev = process.env.NODE_ENV === "development";
 const useDatabase = process.env.USE_DATABASE === "true";
@@ -73,7 +77,6 @@ export async function POST(req: Request) {
     // Debug: Log what intake responses we have from the database
     console.log("[Intake Process] Total intake responses from DB:", company.intakeResponses.length);
     console.log("[Intake Process] Intake context keys:", Object.keys(intakeContext));
-    console.log("[Intake Process] Intake context full data:", JSON.stringify(intakeContext, null, 2));
 
     // Extract company name - check new field first, then legacy
     const companyName = intakeContext["company-name"]
@@ -129,71 +132,24 @@ export async function POST(req: Request) {
     const sector = extractSector(businessDescription);
     const stage = extractStageFromRevenue(intakeContext["arr-revenue"]) || extractStage(intakeContext["traction-metrics"] || "");
 
+    // Set currentStep to "generating" to indicate AI work is pending
     await prisma.company.update({
       where: { id: company.id },
       data: {
         name: companyName,
         sector: sector || company.sector,
         stage: stage || company.stage,
-        currentStep: "universe", // Skip rationale - go directly to buyer universe
+        currentStep: "generating", // Intermediate state — AI generation pending
       },
     });
 
-    // ==========================================================================
-    // STAGE 2: GENERATE BUYER CATEGORIES
-    // ==========================================================================
-    // Stage 1 (Rationale) has been REMOVED from the architecture.
-    // Stage 2 (Buyer Categories) is now the FIRST AI-generated output after intake.
-    // Users go directly from intake → /universe
-    // ==========================================================================
+    console.log("[Intake Process] Phase 1 complete — metadata saved, ready for AI generation");
 
-    console.log("[Intake Process] Generating buyer categories (Stage 2 - first output after intake)");
-
-    let categories: BuyerCategoryData[];
-
-    if (shouldUseAI()) {
-      console.log("[Intake Process] Using AI generation for buyer categories...");
-      const aiCategories = await generateBuyerCategoriesWithAI(
-        companyName,
-        intakeContext
-      );
-
-      if (aiCategories && aiCategories.length > 0) {
-        console.log(`[Intake Process] AI generated ${aiCategories.length} buyer categories`);
-        categories = transformAICategoriesToDB(aiCategories);
-        console.log("[Intake Process] Transformed to DB format, count:", categories.length);
-      } else {
-        console.log("[Intake Process] AI generation failed or returned 0 categories, falling back to rule-based");
-        categories = generateBuyerCategories(companyName, intakeContext);
-        console.log("[Intake Process] Rule-based generated:", categories.length, "categories");
-      }
-    } else {
-      console.log("[Intake Process] AI not enabled, using rule-based generation");
-      categories = generateBuyerCategories(companyName, intakeContext);
-      console.log("[Intake Process] Rule-based generated:", categories.length, "categories");
-    }
-
-    // Sanity check - if still no categories, something is wrong
-    if (categories.length === 0) {
-      console.error("[Intake Process] CRITICAL: No buyer categories generated! This should not happen.");
-    }
-
-    // Enrich with Crunchbase M&A verification (if API key configured)
-    console.log("[Intake Process] Enriching buyer categories with Crunchbase data...");
-    categories = await enrichCategoriesWithCrunchbase(categories);
-    console.log("[Intake Process] Enrichment complete, categories:", categories.length);
-
-    // Create buyer categories in database
-    console.log("[Intake Process] Creating buyer categories in database...");
-    await prisma.buyerCategory.createMany({
-      data: categories.map(cat => ({
-        companyId: company.id,
-        ...cat,
-      })),
+    return NextResponse.json({
+      success: true,
+      companyId: company.id,
+      companyName,
     });
-    console.log("[Intake Process] Buyer categories created successfully");
-
-    return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[Intake Process] FATAL ERROR:", error);
     return NextResponse.json(
