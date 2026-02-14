@@ -11,11 +11,11 @@ ExitClarity is a founder-facing M&A narrative copilot that helps startups evalua
 ## Data Flow
 
 ```
-INTAKE (6 questions)
+INTAKE (9 fields: 4 quick-facts + 5 long-form)
   │
   ▼
 STAGE 2: Buyer Universe Generation
-  │  → 5-6 BuyerCategory records (name, fitScore, strengths, gaps)
+  │  → 4-6 BuyerCategory records (name, fitScore, strengths, gaps)
   │
   ▼
 STAGE 3: Per-Category Deep Dive (lazy-loaded on first access)
@@ -78,7 +78,12 @@ User ──< Company ──< IntakeResponse
 | `/api/deal-structure` | GET | Aggregate deal structure data across all categories |
 | `/api/memo` | GET | Check if memo exists |
 | `/api/memo/generate` | POST | Generate decision memo (Stage 4) |
-| `/api/admin` | POST | Admin utilities (test data, prompt testing) |
+| `/api/admin` | POST | Admin utilities (seed, delete, regenerate) |
+| `/api/admin/prompts` | GET | List all prompts and output schemas |
+| `/api/admin/testing` | GET/POST | Prompt preview, generate, retrieve stored output |
+| `/api/admin/flow` | GET | Pipeline status for React Flow diagram |
+| `/api/admin/flow/detail` | GET | Lazy-load node detail data |
+| `/api/admin/flow/layout` | GET/POST | Persist/load React Flow node positions |
 
 ### Multi-Company Pattern
 
@@ -108,13 +113,13 @@ If `companyId` is provided (query param or body), it's used. Otherwise, the most
 | `/auth/error` | Public | Auth error display |
 | `/onboarding` | Auth | Company creation + intro flow |
 | `/dashboard` | Auth | Progress hub (3-step flow) |
-| `/intake` | Auth | 6-step intake form with auto-save |
+| `/intake` | Auth | 2-step intake form (9 fields) with auto-save |
 | `/universe` | Auth | Buyer category list with fit scores |
 | `/universe/[categoryId]` | Auth | Category deep dive + PDF export |
 | `/prep` | Auth | Aggregated prep roadmap |
 | `/deal-structure` | Auth | Aggregated deal structure coaching |
 | `/memo` | Auth | Decision memo viewer + PDF export |
-| `/admin` | Auth | Debug tools, prompt tester |
+| `/admin` | Auth | Admin panel (Database, Prompts, Testing, Flow tabs) |
 
 ---
 
@@ -124,7 +129,8 @@ If `companyId` is provided (query param or body), it's used. Otherwise, the most
 
 | File | Responsibility |
 |------|---------------|
-| `lib/prompts/index.ts` | Master prompt + 5 stage-specific prompts. Every AI call = MASTER_PROMPT + stage prompt. |
+| `lib/prompts/` | Prompt files: `master.ts`, `buyer-categories.ts`, `prep-roadmap.ts`, `deal-structure.ts`, `category-deep-dive.ts`, `exit-decision-memo.ts`. Re-exported via `index.ts`. |
+| `lib/schemas/` | Output schemas (plain JSON examples): `buyer-universe.ts`, `prep-roadmap.ts`, `deal-structure-coaching.ts`, `category-deep-dive.ts`, `exit-decision-memo.ts`. Injected into prompts via `{{RESPONSE_SCHEMA}}`. |
 | `lib/ai-prompts.ts` | Prompt builder functions that inject company context into stage prompts. |
 | `lib/ai-service.ts` | AI generation functions (buyer categories, thesis, prep, deal structure, memo). Calls Claude API, parses JSON responses, includes rule-based fallbacks. |
 | `lib/crunchbase.ts` | Optional Crunchbase API integration for M&A verification. |
@@ -169,7 +175,7 @@ If `companyId` is provided (query param or body), it's used. Otherwise, the most
 
 ### AI Pipeline Pattern
 - Every AI call combines `MASTER_PROMPT` (~830 words) with a stage-specific prompt
-- `buildSystemPrompt(stagePrompt)` concatenates them
+- `buildSystemPrompt(stagePrompt, schema?)` concatenates them and injects the output schema into `{{RESPONSE_SCHEMA}}`
 - Builder functions in `ai-prompts.ts` inject company-specific context into the user message
 - All AI functions have `shouldUseAI()` check with rule-based fallback generation
 

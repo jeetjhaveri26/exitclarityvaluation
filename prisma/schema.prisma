@@ -73,7 +73,7 @@ model Company {
   stage       String?
 
   // Flow status
-  currentStep String   @default("intake") // intake, rationale, universe, complete
+  currentStep String   @default("intake") // intake, universe, complete
 
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt

@@ -6,7 +6,7 @@
    - Email auth (magic link via Resend)
    - Company name, sector, stage
 
-2. **Intake: 6 long-form questions**
+2. **Intake: 9 fields (4 quick-facts + 5 long-form)**
    - Free text responses, auto-save on blur
    - Questions cover: business model, customers, traction, competitive position, unique assets, founder situation
 
@@ -59,7 +59,7 @@
 
 - User (NextAuth)
 - Company (profile, currentStep)
-- IntakeResponse (6 responses, keyed by questionId)
+- IntakeResponse (9 responses, keyed by questionId)
 - FounderContext (energy, timeline, preferences)
 - AcquisitionRationale (AI-generated)
 - BuyerCategory (3-5 segments with fit scores)

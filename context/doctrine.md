@@ -44,7 +44,7 @@ The AI prompts teach methodology, not sector-specific trivia. We reason about ea
 
 ## Product Principles
 
-1. **Free text intake** — Founders answer 6 questions in natural language. System extracts structure.
+1. **Free text intake** — Founders answer 9 intake fields (4 quick-facts + 5 long-form) in natural language. System extracts structure.
 
 2. **Editable AI outputs** — AI generates theses, categories, roadmaps. Founders can edit anything.
 

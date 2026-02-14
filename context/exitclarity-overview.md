@@ -34,7 +34,7 @@ In other words: it turns "here's what's happening in our business" into "here's 
 ### 3. What the app actually does (at a high level)
 
 1. **Ingests the business and key deals**
-   - **5–6 long-form text questions** that the founder answers in free text:
+   - **9 intake fields** (4 quick-facts + 5 long-form) that the founder answers:
      - The system deciphers and structures the information from their narrative.
      - Questions cover: business model, customers, product, traction, market position, and key deals.
    - **Deal focus**: Primarily **customers** and **peer companies that sell to the same customers** (strategic partners, co-sell relationships, integrations with companies in the same ecosystem).
@@ -68,7 +68,7 @@ In other words: it turns "here's what's happening in our business" into "here's 
 ### 4. How a typical session feels (founder POV)
 
 Very roughly:
-1. Answer **5–6 long-form text questions** about the business, customers, and key deals (especially with peer companies that sell to the same customers).
+1. Answer **9 intake fields** (quick facts + long-form) about the business, customers, and key deals.
 2. Review a small number of **suggested acquisition archetypes** and keep/edit the ones that feel real.
 3. Read and tweak **1–3 acquisition theses** written in acquirer language.
 4. Review and select **buyer-relevant indicators and milestones** that redirect company focus toward what acquirers actually evaluate.
@@ -90,7 +90,7 @@ ExitClarity is a **thinking and structuring layer**: a lightweight, always-avail
 
 ### 6. Key decisions
 
-- **Intake approach**: 5–6 long-form text questions that can be answered in free text; the system deciphers and structures the information from the narrative.
+- **Intake approach**: 9 fields across 2 steps — quick facts (name, ARR, team size, timeline) plus long-form text that can be answered in free text; the system deciphers and structures the information from the narrative.
 - **Deal focus**: Primarily **customers** and **peer companies that sell to the same customers** (strategic partners, co-sell relationships, integrations).
 - **Time horizon**: Optimized for **1–2 year exit pathways**.
 - **Output format**: A **memo** with guidance on buyer-relevant indicators to optimize for in the next 6 months, and how to redirect company attention.
