@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { AppHeader } from "@/components/app-header";
-import { Badge } from "@/components/ui/badge";
 import {
   Download,
   Target,
@@ -18,8 +17,6 @@ import {
   Building2,
   Clock,
   ArrowRight,
-  Users,
-  Mail,
 } from "lucide-react";
 
 interface ExampleBuyer {
@@ -141,170 +138,42 @@ export default function CategoryDeepDivePage() {
   };
 
   const handleDownloadPDF = async () => {
-    const html2pdfLib = (await import("html2pdf.js")).default;
+    if (!data) return;
+    const { pdf } = await import("@react-pdf/renderer");
+    const { DeepDivePdf } = await import("@/lib/pdf/deep-dive-pdf");
 
-    const opt = {
-      margin: 0,
-      image: { type: "jpeg", quality: 0.95 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: "in", format: "letter", orientation: "portrait" as const },
+    const thesis = parseBuyerThesis(data.buyerThesis || "");
+    const pdfData = {
+      categoryName: data.categoryName,
+      companyName: data.companyName,
+      fitScore: data.fitScore,
+      description: data.description,
+      buyerThesis: {
+        acquisitionCase: thesis.acquisitionCase,
+        whyThisCategory: thesis.whyThisCategory,
+      },
+      strengths: data.strengths || [],
+      gaps: data.gaps || [],
+      exampleBuyers: (data.exampleBuyers || []) as ExampleBuyer[],
+      dealStructure: data.dealStructure || {
+        cashEquitySplit: "",
+        earnoutNorms: "",
+        employmentTerms: "",
+      },
+      structures: data.structures || [],
+      tensions: data.tensions || [],
+      leverage: data.leverage || { have: [], against: [], canBuild: [] },
+      mentorAdvice: data.mentorAdvice,
+      prepRoadmap: data.prepRoadmap || [],
     };
 
-    // Cover page is always page 1
-    const coverPage = document.querySelector(".pdf-cover-page") as HTMLElement;
-    if (!coverPage) return;
-
-    coverPage.classList.add("pdf-export-page");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    const pdfInstance: any = await html2pdfLib()
-      .set(opt)
-      .from(coverPage)
-      .toPdf()
-      .get("pdf");
-
-    coverPage.classList.remove("pdf-export-page");
-
-    // Gather all content sections for dynamic pagination
-    const sections = document.querySelectorAll("[data-pdf-section]");
-    if (sections.length === 0) {
-      pdfInstance.save(
-        `${data?.companyName || "ExitClarity"}_${data?.categoryName || "DeepDive"}.pdf`
-      );
-      return;
-    }
-
-    // Page dimensions in px (at 96 DPI: 8.5in = 816px, 11in = 1056px)
-    const PAGE_W = 816;
-    const PAGE_H = 1056;
-    const PADDING = 58; // 0.6in padding
-    const FOOTER_H = 50; // footer height
-    const CONTENT_H = PAGE_H - 2 * PADDING - FOOTER_H;
-
-    // Build pages dynamically by measuring section heights
-    const pageContainer = document.createElement("div");
-    pageContainer.style.cssText = `
-      position: absolute; left: -9999px; top: 0;
-      width: ${PAGE_W}px; background: white;
-      font-family: inherit;
-    `;
-    document.body.appendChild(pageContainer);
-
-    // Create a measurement wrapper matching pdf-page content area
-    const measureWrapper = document.createElement("div");
-    measureWrapper.style.cssText = `
-      width: ${PAGE_W - 2 * PADDING}px;
-      padding: 0;
-    `;
-    pageContainer.appendChild(measureWrapper);
-
-    // Measure each section's height
-    const sectionHeights: number[] = [];
-    const sectionClones: HTMLElement[] = [];
-    sections.forEach((section) => {
-      const clone = section.cloneNode(true) as HTMLElement;
-      clone.style.position = "static";
-      clone.style.visibility = "hidden";
-      measureWrapper.appendChild(clone);
-      sectionHeights.push(clone.offsetHeight);
-      measureWrapper.removeChild(clone);
-      sectionClones.push(clone);
-    });
-
-    // Distribute sections across pages
-    const pages: HTMLElement[][] = [];
-    let currentPage: HTMLElement[] = [];
-    let currentHeight = 0;
-
-    for (let i = 0; i < sectionClones.length; i++) {
-      const sectionH = sectionHeights[i];
-      const isHeader = sectionClones[i].getAttribute("data-pdf-section") === "header";
-
-      // If adding this section would overflow, start a new page
-      if (currentHeight + sectionH > CONTENT_H && currentPage.length > 0) {
-        pages.push(currentPage);
-        currentPage = [];
-        currentHeight = 0;
-      }
-
-      // Orphan prevention: if this is a header, check if the next section
-      // can fit at least 100px on the same page
-      if (isHeader && i + 1 < sectionClones.length) {
-        const nextH = sectionHeights[i + 1];
-        const remainingAfterHeader = CONTENT_H - currentHeight - sectionH;
-        if (remainingAfterHeader < Math.min(100, nextH)) {
-          // Move header to next page
-          if (currentPage.length > 0) {
-            pages.push(currentPage);
-            currentPage = [];
-            currentHeight = 0;
-          }
-        }
-      }
-
-      currentPage.push(sectionClones[i]);
-      currentHeight += sectionH;
-    }
-    if (currentPage.length > 0) {
-      pages.push(currentPage);
-    }
-
-    // Render each dynamically-built page
-    for (let p = 0; p < pages.length; p++) {
-      const pageDiv = document.createElement("div");
-      pageDiv.className = "pdf-page pdf-export-page";
-      pageDiv.style.cssText = `
-        width: 8.5in; height: 11in; min-height: 11in; max-height: 11in;
-        margin: 0; padding: 0.6in; border: none; border-radius: 0;
-        box-sizing: border-box; overflow: hidden;
-        background: white; display: flex; flex-direction: column;
-        position: absolute; left: -9999px; top: 0;
-      `;
-
-      const contentDiv = document.createElement("div");
-      contentDiv.className = "pdf-content";
-      contentDiv.style.flex = "1";
-
-      for (const section of pages[p]) {
-        const liveClone = section.cloneNode(true) as HTMLElement;
-        liveClone.style.visibility = "visible";
-        contentDiv.appendChild(liveClone);
-      }
-
-      pageDiv.appendChild(contentDiv);
-
-      // Add footer
-      const footer = document.createElement("div");
-      footer.className = "pdf-page-footer";
-      footer.innerHTML = `
-        <span class="pdf-brand-small">Exit<span style="font-weight:400">Clarity</span></span>
-        <span>Buyer Deep Dive</span>
-        <span>Page ${p + 2}</span>
-      `;
-      pageDiv.appendChild(footer);
-
-      document.body.appendChild(pageDiv);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-
-      pdfInstance.addPage();
-      const canvas = (await html2pdfLib()
-        .set(opt)
-        .from(pageDiv)
-        .toCanvas()
-        .get("canvas")) as HTMLCanvasElement;
-
-      const imgData = canvas.toDataURL("image/jpeg", 0.95);
-      pdfInstance.addImage(imgData, "JPEG", 0, 0, 8.5, 11);
-
-      document.body.removeChild(pageDiv);
-    }
-
-    // Cleanup
-    document.body.removeChild(pageContainer);
-
-    pdfInstance.save(
-      `${data?.companyName || "ExitClarity"}_${data?.categoryName || "DeepDive"}.pdf`
-    );
+    const blob = await pdf(<DeepDivePdf data={pdfData} />).toBlob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${data.companyName || "ExitClarity"}_${data.categoryName || "DeepDive"}.pdf`;
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
   if (isLoading) {
@@ -381,463 +250,213 @@ export default function CategoryDeepDivePage() {
         </div>
       )}
 
-      {/* ============================================ */}
-      {/* PDF DOCUMENT STARTS HERE */}
-      {/* ============================================ */}
-      <div className="pdf-document">
-        {/* PAGE 1: Cover Page */}
-        <div className="pdf-page pdf-cover-page">
-          <div className="pdf-cover-header">
-            <div className="pdf-brand">
-              Exit<span className="font-normal">Clarity</span>
-            </div>
-          </div>
-          <div className="pdf-cover-content">
-            <h1 className="pdf-cover-title">
-              Buyer Category
-              <br />
-              Deep Dive
-            </h1>
-            <div className="pdf-cover-company">{data?.companyName}</div>
-            <div style={{ marginTop: "1.5rem", display: "flex", alignItems: "center", gap: "1rem" }}>
-              <div
-                className={`pdf-fit-badge ${getFitScoreColor(data?.fitScore || 0)}`}
-              >
-                <span className="pdf-fit-score">{data?.fitScore}</span>
-                <span className="pdf-fit-label">
-                  {getFitScoreLabel(data?.fitScore || 0)}
-                </span>
+      {/* Web-only content area */}
+      <main className="container mx-auto px-4 py-8">
+        <div className="max-w-4xl mx-auto space-y-8">
+          {/* Why This Buyer Type */}
+          <section>
+            <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+              <Target className="h-5 w-5 text-muted-foreground" />
+              Why This Buyer Type
+            </h2>
+            {thesisSections.acquisitionCase && (
+              <div className="mb-4">
+                <h3 className="text-base font-semibold mb-2">The Acquisition Case</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{thesisSections.acquisitionCase}</p>
               </div>
-            </div>
-          </div>
-          <div className="pdf-cover-summary-section">
-            <div className="pdf-cover-section-label">
-              {data?.categoryName}
-            </div>
-            <p className="pdf-cover-summary">
-              {data?.description ||
-                thesisSections.acquisitionCase ||
-                "This document provides a comprehensive analysis of this buyer category, including deal structure expectations, negotiation tensions, and preparation roadmap."}
-            </p>
-          </div>
-          <div className="pdf-page-footer pdf-cover-page-footer">
-            <span className="pdf-brand-small">
-              Exit<span className="font-normal">Clarity</span>
-            </span>
-            <span>Buyer Deep Dive</span>
-            <span>Page 1</span>
-          </div>
-        </div>
-
-        {/* ============================================ */}
-        {/* CONTENT SECTIONS — dynamically paginated at PDF export */}
-        {/* Each data-pdf-section is measured and distributed across pages */}
-        {/* ============================================ */}
-        <div className="pdf-sections-container">
-          {/* Section: Why This Buyer Type header */}
-          <div data-pdf-section="header" className="pdf-page-header pdf-section-block">
-            <h2>Why This Buyer Type</h2>
-            <p className="pdf-subtitle">
-              Strategic rationale for {data?.categoryName}
-            </p>
-          </div>
-
-          {/* Section: Acquisition Case */}
-          {thesisSections.acquisitionCase && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <Target className="pdf-icon" />
-                <h3>The Acquisition Case</h3>
+            )}
+            {thesisSections.whyThisCategory && (
+              <div className="mb-4">
+                <h3 className="text-base font-semibold mb-2">Why {data?.categoryName}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{thesisSections.whyThisCategory}</p>
               </div>
-              <p className="pdf-text">{thesisSections.acquisitionCase}</p>
-            </div>
-          )}
-
-          {/* Section: Why this category */}
-          {thesisSections.whyThisCategory && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <Users className="pdf-icon" />
-                <h3>Why {data?.categoryName}</h3>
-              </div>
-              <p className="pdf-text">{thesisSections.whyThisCategory}</p>
-            </div>
-          )}
-
-          {/* Section: Strengths & Gaps */}
-          <div data-pdf-section="content" className="pdf-section-block">
-            <div className="pdf-two-column">
+            )}
+            {/* Strengths & Gaps */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
               {data?.strengths && data.strengths.length > 0 && (
-                <div className="pdf-column pdf-column-green">
-                  <div className="pdf-column-header">
-                    <TrendingUp className="pdf-icon-small" />
-                    <h4>What They&apos;d Value</h4>
-                  </div>
-                  <ul className="pdf-strengths-list">
-                    {data.strengths.map((s, i) => (
-                      <li key={i}>
-                        <ArrowRight className="pdf-bullet-icon" />
-                        <span>{s}</span>
+                <div className="p-4 rounded-lg border border-green-200 bg-green-50">
+                  <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
+                    <TrendingUp className="h-4 w-4 text-green-600" />
+                    What They&apos;d Value
+                  </h4>
+                  <ul className="space-y-1.5">
+                    {data.strengths.map((str, i) => (
+                      <li key={i} className="text-sm text-gray-700 flex items-start gap-1.5">
+                        <ArrowRight className="h-3.5 w-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
+                        {str}
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
               {data?.gaps && data.gaps.length > 0 && (
-                <div className="pdf-column pdf-column-amber">
-                  <div className="pdf-column-header">
-                    <TrendingDown className="pdf-icon-small" />
-                    <h4>What They&apos;d Probe</h4>
-                  </div>
-                  <ul className="pdf-strengths-list">
+                <div className="p-4 rounded-lg border border-amber-200 bg-amber-50">
+                  <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5">
+                    <TrendingDown className="h-4 w-4 text-amber-600" />
+                    What They&apos;d Probe
+                  </h4>
+                  <ul className="space-y-1.5">
                     {data.gaps.map((g, i) => (
-                      <li key={i}>
-                        <AlertCircle className="pdf-bullet-icon" />
-                        <span>{g}</span>
+                      <li key={i} className="text-sm text-gray-700 flex items-start gap-1.5">
+                        <AlertCircle className="h-3.5 w-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
+                        {g}
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
             </div>
-          </div>
+          </section>
 
-          {/* Section: Example Buyers */}
+          {/* Example Buyers */}
           {data?.exampleBuyers && data.exampleBuyers.length > 0 && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block" style={{ marginTop: "1.5rem" }}>
-              <div className="pdf-section-header">
-                <Building2 className="pdf-icon" />
-                <h3>Example Buyers</h3>
-              </div>
-              <div className="pdf-buyer-grid">
+            <section>
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <Building2 className="h-5 w-5 text-muted-foreground" />
+                Example Buyers
+              </h2>
+              <div className="space-y-3">
                 {(data.exampleBuyers as ExampleBuyer[]).map((buyer, i) => (
-                  <div key={i} className="pdf-buyer-card">
-                    <div className="pdf-buyer-name">{buyer.name}</div>
-                    <p className="pdf-text-small">{buyer.rationale}</p>
+                  <div key={i} className="p-4 border rounded-lg bg-muted/30">
+                    <div className="font-semibold text-sm mb-1">{buyer.name}</div>
+                    <p className="text-sm text-muted-foreground">{buyer.rationale}</p>
                     {buyer.maActivity && (
-                      <p className="pdf-text-small" style={{ marginTop: "0.5rem", fontStyle: "italic", color: "#64748b" }}>
+                      <p className="text-xs text-muted-foreground/70 mt-1 italic">
                         M&A Activity: {buyer.maActivity}
                       </p>
                     )}
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Section: Deal Structure header */}
-          <div data-pdf-section="header" className="pdf-page-header pdf-section-block" style={{ marginTop: "2rem" }}>
-            <h2>Deal Structure & Tensions</h2>
-            <p className="pdf-subtitle">
-              Expected terms and negotiation dynamics
-            </p>
-          </div>
-
-          {/* Section: Deal Structure cards */}
-          <div data-pdf-section="content" className="pdf-section pdf-section-block">
-            <div className="pdf-section-header">
-              <DollarSign className="pdf-icon" />
-              <h3>Expected Deal Structure</h3>
-            </div>
-            <div className="dd-structure-grid">
-              <div className="dd-structure-card">
-                <div className="dd-structure-label">Cash vs. Equity</div>
-                <p className="pdf-text-small">
-                  {data?.structures?.[0]?.upfrontCashRange ||
-                    data?.dealStructure?.cashEquitySplit ||
-                    "Varies by deal"}
-                </p>
+          {/* Deal Structure & Tensions */}
+          <section>
+            <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+              <DollarSign className="h-5 w-5 text-muted-foreground" />
+              Deal Structure & Tensions
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+              <div className="p-3 rounded-lg border bg-muted/30">
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Cash vs. Equity</div>
+                <p className="text-sm">{data?.structures?.[0]?.upfrontCashRange || data?.dealStructure?.cashEquitySplit || "Varies"}</p>
               </div>
-              <div className="dd-structure-card">
-                <div className="dd-structure-label">Earnout Expectations</div>
-                <p className="pdf-text-small">
-                  {data?.structures?.[0]?.earnoutLikelihood
-                    ? `Likelihood: ${data.structures[0].earnoutLikelihood}`
-                    : data?.dealStructure?.earnoutNorms ||
-                      "Depends on risk allocation"}
-                </p>
+              <div className="p-3 rounded-lg border bg-muted/30">
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Earnout</div>
+                <p className="text-sm">{data?.structures?.[0]?.earnoutLikelihood ? `Likelihood: ${data.structures[0].earnoutLikelihood}` : data?.dealStructure?.earnoutNorms || "TBD"}</p>
               </div>
-              <div className="dd-structure-card">
-                <div className="dd-structure-label">Retention & Transition</div>
-                <p className="pdf-text-small">
-                  {data?.structures?.[0]?.retentionExpectation ||
-                    data?.dealStructure?.employmentTerms ||
-                    "Negotiated case-by-case"}
-                </p>
+              <div className="p-3 rounded-lg border bg-muted/30">
+                <div className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Retention</div>
+                <p className="text-sm">{data?.structures?.[0]?.retentionExpectation || data?.dealStructure?.employmentTerms || "TBD"}</p>
               </div>
             </div>
-          </div>
-
-          {/* Section: Tensions */}
-          {sortedTensions.length > 0 && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <AlertTriangle className="pdf-icon" />
-                <h3>Tensions to Navigate</h3>
-              </div>
-              <div className="dd-tensions-list">
+            {sortedTensions.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-base font-semibold flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-muted-foreground" />
+                  Tensions to Navigate
+                </h3>
                 {sortedTensions.map((tension, i) => (
-                  <div key={i} className="dd-tension-card">
-                    <div className="dd-tension-rank">#{tension.rank}</div>
-                    <div className="dd-tension-content">
-                      <div className="dd-tension-statement">
-                        {tension.statement}
-                        {tension.severity && (
-                          <span
-                            className={`dd-tension-severity ${
-                              tension.severity === "high"
-                                ? "dd-severity-high"
-                                : tension.severity === "medium"
-                                ? "dd-severity-medium"
-                                : ""
-                            }`}
-                          >
-                            {tension.severity}
-                          </span>
-                        )}
-                      </div>
-                      <p className="pdf-text-small">{tension.whyItMatters}</p>
-                      {tension.options.length > 0 && (
-                        <div className="dd-tension-options">
-                          {tension.options.map((opt, j) => (
-                            <div key={j} className="dd-tension-option">
-                              <CheckCircle2 className="pdf-bullet-icon" />
-                              <span>{opt}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                  <div key={i} className="flex gap-3 p-3 border rounded-lg bg-muted/20">
+                    <div className="flex-shrink-0 w-7 h-7 rounded-full bg-muted flex items-center justify-content text-xs font-bold text-muted-foreground">
+                      #{tension.rank}
+                    </div>
+                    <div>
+                      <div className="text-sm font-semibold">{tension.statement}</div>
+                      <p className="text-xs text-muted-foreground mt-1">{tension.whyItMatters}</p>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
+          </section>
 
-          {/* Section: Leverage Position */}
-          {((data?.leverage?.have?.length ?? 0) > 0 ||
-            (data?.leverage?.against?.length ?? 0) > 0) && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <TrendingUp className="pdf-icon" />
-                <h3>Your Leverage Position</h3>
-              </div>
-              <div className="pdf-two-column">
-                <div className="pdf-column pdf-column-green">
-                  <div className="pdf-column-header">
-                    <TrendingUp className="pdf-icon-small" />
-                    <h4>What You Have</h4>
-                  </div>
-                  <ul className="pdf-strengths-list">
-                    {data?.leverage?.have?.map((s, i) => (
-                      <li key={i}>
-                        <CheckCircle2 className="pdf-bullet-icon" />
-                        <span>{s}</span>
+          {/* Leverage Position */}
+          {((data?.leverage?.have?.length ?? 0) > 0 || (data?.leverage?.against?.length ?? 0) > 0) && (
+            <section>
+              <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
+                <TrendingUp className="h-5 w-5 text-muted-foreground" />
+                Your Leverage Position
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-4 rounded-lg border border-green-200 bg-green-50">
+                  <h4 className="text-sm font-semibold mb-2">What You Have</h4>
+                  <ul className="space-y-1.5">
+                    {data?.leverage?.have?.map((item, i) => (
+                      <li key={i} className="text-sm text-gray-700 flex items-start gap-1.5">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
+                        {item}
                       </li>
                     ))}
                   </ul>
                 </div>
-                <div className="pdf-column pdf-column-amber">
-                  <div className="pdf-column-header">
-                    <TrendingDown className="pdf-icon-small" />
-                    <h4>Working Against You</h4>
-                  </div>
-                  <ul className="pdf-strengths-list">
-                    {data?.leverage?.against?.map((w, i) => (
-                      <li key={i}>
-                        <AlertCircle className="pdf-bullet-icon" />
-                        <span>{w}</span>
+                <div className="p-4 rounded-lg border border-amber-200 bg-amber-50">
+                  <h4 className="text-sm font-semibold mb-2">Working Against You</h4>
+                  <ul className="space-y-1.5">
+                    {data?.leverage?.against?.map((item, i) => (
+                      <li key={i} className="text-sm text-gray-700 flex items-start gap-1.5">
+                        <AlertCircle className="h-3.5 w-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
+                        {item}
                       </li>
                     ))}
                   </ul>
                 </div>
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Section: Preparation Roadmap header */}
-          <div data-pdf-section="header" className="pdf-page-header pdf-section-block" style={{ marginTop: "2rem" }}>
-            <h2>Preparation Roadmap</h2>
-            <p className="pdf-subtitle">
-              What to prepare before engaging {data?.categoryName}
-            </p>
-          </div>
-
-          {/* Section: High Priority Prep */}
-          {highPrepItems.length > 0 && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <AlertTriangle className="pdf-icon" />
-                <h3>High Priority</h3>
-              </div>
-              <div className="dd-prep-list">
-                {highPrepItems.map((item, i) => (
-                  <div key={i} className="dd-prep-card">
-                    <div className="dd-prep-header">
-                      <span className="dd-prep-action">
-                        {item.improve || item.action}
-                      </span>
-                      <div className="dd-prep-meta">
-                        {item.type && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] px-1.5 py-0"
-                          >
-                            {item.type}
-                          </Badge>
-                        )}
-                        <span className="dd-prep-timeline">
-                          <Clock className="pdf-bullet-icon" />
-                          {item.timeline}
-                        </span>
+          {/* Prep Roadmap */}
+          {(highPrepItems.length > 0 || medPrepItems.length > 0) && (
+            <section>
+              <h2 className="text-xl font-bold mb-4">Preparation Roadmap</h2>
+              {highPrepItems.length > 0 && (
+                <div className="mb-4">
+                  <h3 className="text-base font-semibold mb-2 flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4" />
+                    High Priority
+                  </h3>
+                  <div className="space-y-2">
+                    {highPrepItems.map((item, i) => (
+                      <div key={i} className="p-3 border-l-4 border-l-slate-800 border rounded-r-lg bg-muted/20">
+                        <div className="font-semibold text-sm">{item.improve || item.action}</div>
+                        <p className="text-xs text-muted-foreground mt-1">{item.whyItMatters || item.rationale}</p>
                       </div>
-                    </div>
-                    <p className="pdf-text-small">
-                      {item.whyItMatters || item.rationale}
-                    </p>
-                    {(item.targetGood || item.targetMinimumViable) && (
-                      <div className="dd-prep-targets">
-                        {item.targetGood && (
-                          <div className="dd-prep-target">
-                            <span className="dd-prep-target-label">Target (Good):</span>
-                            <span>{item.targetGood}</span>
-                          </div>
-                        )}
-                        {item.targetMinimumViable && (
-                          <div className="dd-prep-target">
-                            <span className="dd-prep-target-label">
-                              Minimum Viable:
-                            </span>
-                            <span>{item.targetMinimumViable}</span>
-                          </div>
-                        )}
-                        {item.currentState && (
-                          <div className="dd-prep-target">
-                            <span className="dd-prep-target-label">
-                              Current State:
-                            </span>
-                            <span>{item.currentState}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Section: Additional Prep */}
-          {medPrepItems.length > 0 && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <Clock className="pdf-icon" />
-                <h3>Additional Preparation</h3>
-              </div>
-              <div className="dd-prep-list">
-                {medPrepItems.map((item, i) => (
-                  <div key={i} className="dd-prep-card dd-prep-card-secondary">
-                    <div className="dd-prep-header">
-                      <span className="dd-prep-action">
-                        {item.improve || item.action}
-                      </span>
-                      <div className="dd-prep-meta">
-                        {item.type && (
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] px-1.5 py-0"
-                          >
-                            {item.type}
-                          </Badge>
-                        )}
-                        <span className="dd-prep-timeline">
-                          <Clock className="pdf-bullet-icon" />
-                          {item.timeline}
-                        </span>
+                </div>
+              )}
+              {medPrepItems.length > 0 && (
+                <div>
+                  <h3 className="text-base font-semibold mb-2 flex items-center gap-2">
+                    <Clock className="h-4 w-4" />
+                    Additional Preparation
+                  </h3>
+                  <div className="space-y-2">
+                    {medPrepItems.map((item, i) => (
+                      <div key={i} className="p-3 border-l-4 border-l-slate-300 border rounded-r-lg bg-muted/20">
+                        <div className="font-semibold text-sm">{item.improve || item.action}</div>
+                        <p className="text-xs text-muted-foreground mt-1">{item.whyItMatters || item.rationale}</p>
                       </div>
-                    </div>
-                    <p className="pdf-text-small">
-                      {item.whyItMatters || item.rationale}
-                    </p>
-                    {(item.targetGood || item.targetMinimumViable) && (
-                      <div className="dd-prep-targets">
-                        {item.targetGood && (
-                          <div className="dd-prep-target">
-                            <span className="dd-prep-target-label">Target (Good):</span>
-                            <span>{item.targetGood}</span>
-                          </div>
-                        )}
-                        {item.targetMinimumViable && (
-                          <div className="dd-prep-target">
-                            <span className="dd-prep-target-label">
-                              Minimum Viable:
-                            </span>
-                            <span>{item.targetMinimumViable}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
+              )}
+            </section>
           )}
 
-          {/* Section: What You Can Build */}
-          {data?.leverage?.canBuild && data.leverage.canBuild.length > 0 && (
-            <div data-pdf-section="content" className="pdf-section pdf-section-block">
-              <div className="pdf-section-header">
-                <Sparkles className="pdf-icon" />
-                <h3>What You Can Build Before Going to Market</h3>
-              </div>
-              <ul className="pdf-strengths-list">
-                {data.leverage.canBuild.map((c, i) => (
-                  <li key={i}>
-                    <TrendingUp className="pdf-bullet-icon" />
-                    <span>{c}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Section: Mentor Advice */}
+          {/* Mentor Advice */}
           {data?.mentorAdvice && (
-            <div data-pdf-section="content" className="pdf-section-block">
-              <div className="pdf-conclusion-callout">
-                <div className="pdf-conclusion-icon">
-                  <Sparkles className="h-5 w-5" />
-                </div>
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: "0.875rem", marginBottom: "0.25rem" }}>
-                    Mentor Advice
-                  </div>
-                  <p>{data.mentorAdvice}</p>
-                </div>
+            <div className="p-4 bg-muted/30 border rounded-lg flex gap-3">
+              <Sparkles className="h-5 w-5 text-muted-foreground flex-shrink-0 mt-0.5" />
+              <div>
+                <div className="font-semibold text-sm mb-1">Mentor Advice</div>
+                <p className="text-sm text-muted-foreground">{data.mentorAdvice}</p>
               </div>
             </div>
           )}
-
-          {/* Section: CTA */}
-          <div data-pdf-section="content" className="pdf-section-block">
-            <div className="dd-cta">
-              <div className="dd-cta-content">
-                <Mail className="dd-cta-icon" />
-                <div>
-                  <div className="dd-cta-title">Need Help With Next Steps?</div>
-                  <p className="dd-cta-text">
-                    For assistance with outreach strategy and transaction
-                    support, contact{" "}
-                    <a href="mailto:help@exitvelocity.me" className="dd-cta-link">
-                      help@exitvelocity.me
-                    </a>
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
-      </div>
+      </main>
 
       {/* Web-only footer CTA */}
       <div className="no-print container mx-auto px-4 py-8">
@@ -871,650 +490,6 @@ export default function CategoryDeepDivePage() {
         </div>
       </div>
 
-      {/* PDF + Deep Dive Styles */}
-      <style jsx global>{`
-        /* ============================================ */
-        /* PDF DOCUMENT STYLES (shared with memo) */
-        /* ============================================ */
-
-        .pdf-document {
-          max-width: 816px;
-          margin: 0 auto;
-          padding: 2rem 1rem;
-        }
-
-        .pdf-page {
-          background: white;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          margin-bottom: 2rem;
-          padding: 3rem;
-          position: relative;
-          display: flex;
-          flex-direction: column;
-        }
-
-        .pdf-export-page {
-          width: 8.5in !important;
-          height: 11in !important;
-          min-height: 11in !important;
-          max-height: 11in !important;
-          margin: 0 !important;
-          padding: 0.6in !important;
-          border: none !important;
-          border-radius: 0 !important;
-          box-sizing: border-box !important;
-          overflow: hidden !important;
-        }
-
-        .pdf-export-page.pdf-cover-page {
-          padding: 0.6in !important;
-        }
-
-        /* Cover Page */
-        .pdf-cover-page {
-          background: #171717;
-          color: white;
-        }
-
-        .pdf-cover-header {
-          padding-bottom: 2rem;
-        }
-
-        .pdf-brand {
-          font-size: 1.5rem;
-          font-weight: 700;
-          letter-spacing: -0.02em;
-        }
-
-        .pdf-cover-content {
-          flex: 1;
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          padding: 2rem 0;
-          min-height: 400px;
-        }
-
-        .pdf-cover-title {
-          font-size: 3.5rem;
-          font-weight: 700;
-          line-height: 1.1;
-          letter-spacing: -0.03em;
-          margin-bottom: 1.5rem;
-        }
-
-        .pdf-cover-company {
-          font-size: 1.75rem;
-          color: rgba(255, 255, 255, 0.9);
-          font-weight: 600;
-        }
-
-        .pdf-cover-summary-section {
-          background: rgba(255, 255, 255, 0.08);
-          padding: 1.5rem;
-          margin-top: auto;
-        }
-
-        .pdf-cover-section-label {
-          font-size: 0.75rem;
-          font-weight: 600;
-          letter-spacing: 0.1em;
-          color: rgba(255, 255, 255, 0.6);
-          margin-bottom: 0.75rem;
-          text-transform: uppercase;
-        }
-
-        .pdf-cover-summary {
-          font-size: 0.9375rem;
-          line-height: 1.6;
-          color: rgba(255, 255, 255, 0.9);
-        }
-
-        .pdf-cover-page-footer {
-          border-top-color: rgba(255, 255, 255, 0.15);
-          color: rgba(255, 255, 255, 0.6);
-          margin-top: 1.5rem;
-        }
-
-        .pdf-cover-page-footer .pdf-brand-small {
-          color: rgba(255, 255, 255, 0.8);
-        }
-
-        /* Page Header */
-        .pdf-page-header {
-          margin-bottom: 2rem;
-          padding-bottom: 1rem;
-          border-bottom: 2px solid #e5e7eb;
-        }
-
-        .pdf-page-header h2 {
-          font-size: 1.75rem;
-          font-weight: 700;
-          color: #0f172a;
-          margin-bottom: 0.25rem;
-        }
-
-        .pdf-subtitle {
-          font-size: 0.875rem;
-          color: #64748b;
-        }
-
-        /* Content Area */
-        .pdf-content {
-          flex: 1;
-        }
-
-        .pdf-section {
-          margin-bottom: 2rem;
-        }
-
-        .pdf-section-header {
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          margin-bottom: 0.75rem;
-        }
-
-        .pdf-section-header h3 {
-          font-size: 1.125rem;
-          font-weight: 600;
-          color: #1e293b;
-        }
-
-        .pdf-icon {
-          width: 1.25rem;
-          height: 1.25rem;
-          color: #64748b;
-        }
-
-        .pdf-icon-small {
-          width: 1rem;
-          height: 1rem;
-        }
-
-        .pdf-text {
-          font-size: 0.9375rem;
-          line-height: 1.7;
-          color: #374151;
-          margin-bottom: 1rem;
-        }
-
-        .pdf-text-small {
-          font-size: 0.875rem;
-          line-height: 1.6;
-          color: #4b5563;
-        }
-
-        /* Two Column Layout */
-        .pdf-two-column {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 1.5rem;
-          margin-top: 1.5rem;
-        }
-
-        .pdf-column {
-          padding: 1.25rem;
-          border-radius: 8px;
-          border: 1px solid;
-        }
-
-        .pdf-column-amber {
-          background: #fffbeb;
-          border-color: #fcd34d;
-        }
-
-        .pdf-column-green {
-          background: #f0fdf4;
-          border-color: #86efac;
-        }
-
-        .pdf-column-header {
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          margin-bottom: 0.75rem;
-        }
-
-        .pdf-column-header h4 {
-          font-size: 0.875rem;
-          font-weight: 600;
-          color: #1e293b;
-        }
-
-        .pdf-column-amber .pdf-icon-small {
-          color: #d97706;
-        }
-
-        .pdf-column-green .pdf-icon-small {
-          color: #16a34a;
-        }
-
-        /* Buyer Grid */
-        .pdf-buyer-grid {
-          display: flex;
-          flex-direction: column;
-          gap: 1rem;
-        }
-
-        .pdf-buyer-card {
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          padding: 1rem;
-          background: #fafafa;
-        }
-
-        .pdf-buyer-name {
-          font-size: 1rem;
-          font-weight: 600;
-          color: #1e293b;
-          margin-bottom: 0.5rem;
-        }
-
-        .pdf-fit-badge {
-          display: inline-flex;
-          align-items: center;
-          gap: 0.5rem;
-          padding: 0.375rem 0.75rem;
-          border-radius: 9999px;
-          font-size: 0.75rem;
-          font-weight: 600;
-          border: 1px solid;
-        }
-
-        .pdf-fit-score {
-          font-size: 1rem;
-          font-weight: 700;
-        }
-
-        .pdf-strengths-list {
-          list-style: none;
-          padding: 0;
-          margin: 0;
-        }
-
-        .pdf-strengths-list li {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.5rem;
-          font-size: 0.875rem;
-          color: #374151;
-          margin-bottom: 0.5rem;
-        }
-
-        .pdf-bullet-icon {
-          width: 0.875rem;
-          height: 0.875rem;
-          color: #9ca3af;
-          flex-shrink: 0;
-          margin-top: 0.125rem;
-        }
-
-        /* Conclusion Callout */
-        .pdf-conclusion-callout {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.75rem;
-          padding: 1.25rem 1.5rem;
-          background: #f1f5f9;
-          border-radius: 8px;
-          margin-top: 1.5rem;
-        }
-
-        .pdf-conclusion-callout .pdf-conclusion-icon {
-          color: #64748b;
-          flex-shrink: 0;
-          margin-top: 0.125rem;
-        }
-
-        .pdf-conclusion-callout p {
-          font-size: 0.875rem;
-          color: #64748b;
-          line-height: 1.6;
-          margin: 0;
-        }
-
-        /* Page Footer */
-        .pdf-page-footer {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding-top: 1.5rem;
-          margin-top: auto;
-          border-top: 1px solid #e5e7eb;
-          font-size: 0.75rem;
-          color: #94a3b8;
-        }
-
-        .pdf-brand-small {
-          font-weight: 700;
-          color: #64748b;
-        }
-
-        /* Sections container - web display */
-        .pdf-sections-container {
-          background: white;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-          margin-bottom: 2rem;
-          padding: 3rem;
-        }
-
-        .pdf-section-block {
-          margin-bottom: 1rem;
-        }
-
-        /* ============================================ */
-        /* DEEP DIVE SPECIFIC STYLES */
-        /* ============================================ */
-
-        .dd-structure-grid {
-          display: grid;
-          grid-template-columns: repeat(3, 1fr);
-          gap: 1rem;
-          margin-top: 0.75rem;
-        }
-
-        .dd-structure-card {
-          padding: 1rem;
-          background: #f8fafc;
-          border: 1px solid #e2e8f0;
-          border-radius: 8px;
-        }
-
-        .dd-structure-label {
-          font-size: 0.75rem;
-          font-weight: 600;
-          color: #64748b;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-          margin-bottom: 0.5rem;
-        }
-
-        /* Tensions */
-        .dd-tensions-list {
-          display: flex;
-          flex-direction: column;
-          gap: 0.75rem;
-        }
-
-        .dd-tension-card {
-          display: flex;
-          gap: 0.75rem;
-          padding: 1rem;
-          background: #fafafa;
-          border: 1px solid #e5e7eb;
-          border-radius: 8px;
-        }
-
-        .dd-tension-rank {
-          flex-shrink: 0;
-          width: 2rem;
-          height: 2rem;
-          border-radius: 50%;
-          background: #f1f5f9;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 0.75rem;
-          font-weight: 700;
-          color: #475569;
-        }
-
-        .dd-tension-content {
-          flex: 1;
-        }
-
-        .dd-tension-statement {
-          font-size: 0.875rem;
-          font-weight: 600;
-          color: #1e293b;
-          margin-bottom: 0.375rem;
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          flex-wrap: wrap;
-        }
-
-        .dd-tension-severity {
-          font-size: 0.625rem;
-          font-weight: 600;
-          padding: 0.125rem 0.5rem;
-          border-radius: 9999px;
-          border: 1px solid;
-          text-transform: uppercase;
-          letter-spacing: 0.05em;
-        }
-
-        .dd-severity-high {
-          color: #dc2626;
-          border-color: #fca5a5;
-          background: #fef2f2;
-        }
-
-        .dd-severity-medium {
-          color: #d97706;
-          border-color: #fcd34d;
-          background: #fffbeb;
-        }
-
-        .dd-tension-options {
-          margin-top: 0.5rem;
-          padding-top: 0.5rem;
-          border-top: 1px solid #e5e7eb;
-        }
-
-        .dd-tension-option {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.375rem;
-          font-size: 0.8125rem;
-          color: #64748b;
-          margin-bottom: 0.25rem;
-        }
-
-        /* Prep Roadmap */
-        .dd-prep-list {
-          display: flex;
-          flex-direction: column;
-          gap: 0.75rem;
-        }
-
-        .dd-prep-card {
-          padding: 1rem;
-          background: #fafafa;
-          border: 1px solid #e5e7eb;
-          border-left: 4px solid #1e293b;
-          border-radius: 0 8px 8px 0;
-        }
-
-        .dd-prep-card-secondary {
-          border-left-color: #94a3b8;
-        }
-
-        .dd-prep-header {
-          display: flex;
-          justify-content: space-between;
-          align-items: flex-start;
-          gap: 0.75rem;
-          margin-bottom: 0.5rem;
-        }
-
-        .dd-prep-action {
-          font-size: 0.875rem;
-          font-weight: 600;
-          color: #1e293b;
-          flex: 1;
-        }
-
-        .dd-prep-meta {
-          display: flex;
-          align-items: center;
-          gap: 0.5rem;
-          flex-shrink: 0;
-        }
-
-        .dd-prep-timeline {
-          display: flex;
-          align-items: center;
-          gap: 0.25rem;
-          font-size: 0.75rem;
-          color: #64748b;
-        }
-
-        .dd-prep-targets {
-          margin-top: 0.5rem;
-          padding-top: 0.5rem;
-          border-top: 1px solid #e5e7eb;
-          display: flex;
-          flex-direction: column;
-          gap: 0.25rem;
-        }
-
-        .dd-prep-target {
-          font-size: 0.8125rem;
-          color: #475569;
-        }
-
-        .dd-prep-target-label {
-          font-weight: 600;
-          margin-right: 0.25rem;
-          color: #64748b;
-        }
-
-        /* CTA */
-        .dd-cta {
-          margin-top: 2rem;
-          padding: 1.5rem;
-          background: #f8fafc;
-          border: 2px solid #e2e8f0;
-          border-radius: 8px;
-        }
-
-        .dd-cta-content {
-          display: flex;
-          align-items: flex-start;
-          gap: 0.75rem;
-        }
-
-        .dd-cta-icon {
-          width: 1.25rem;
-          height: 1.25rem;
-          color: #64748b;
-          flex-shrink: 0;
-          margin-top: 0.125rem;
-        }
-
-        .dd-cta-title {
-          font-size: 0.9375rem;
-          font-weight: 600;
-          color: #1e293b;
-          margin-bottom: 0.25rem;
-        }
-
-        .dd-cta-text {
-          font-size: 0.875rem;
-          color: #64748b;
-          line-height: 1.6;
-          margin: 0;
-        }
-
-        .dd-cta-link {
-          color: #2563eb;
-          text-decoration: underline;
-          text-underline-offset: 2px;
-        }
-
-        /* ============================================ */
-        /* PRINT STYLES */
-        /* ============================================ */
-
-        @media print {
-          .no-print {
-            display: none !important;
-          }
-
-          body {
-            background: white !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          .pdf-document {
-            max-width: none;
-            padding: 0;
-            margin: 0;
-          }
-
-          .pdf-page {
-            width: 8.5in;
-            height: 11in;
-            border: none;
-            border-radius: 0;
-            margin: 0;
-            padding: 0.6in;
-            box-sizing: border-box;
-            page-break-after: always;
-          }
-
-          .pdf-page:last-child {
-            page-break-after: avoid;
-          }
-
-          .pdf-cover-page {
-            background: #171717 !important;
-            -webkit-print-color-adjust: exact !important;
-            print-color-adjust: exact !important;
-          }
-
-          .pdf-buyer-card,
-          .pdf-section,
-          .pdf-two-column,
-          .dd-tension-card,
-          .dd-prep-card,
-          .dd-structure-card {
-            page-break-inside: avoid;
-          }
-
-          @page {
-            margin: 0.5in;
-            size: letter;
-          }
-        }
-
-        /* ============================================ */
-        /* RESPONSIVE */
-        /* ============================================ */
-
-        @media (max-width: 768px) {
-          .pdf-page {
-            padding: 1.5rem;
-            min-height: auto;
-          }
-
-          .pdf-cover-title {
-            font-size: 2.5rem;
-          }
-
-          .pdf-two-column {
-            grid-template-columns: 1fr;
-          }
-
-          .dd-structure-grid {
-            grid-template-columns: 1fr;
-          }
-
-          .dd-prep-header {
-            flex-direction: column;
-          }
-
-          .pdf-buyer-header {
-            flex-direction: column;
-            gap: 0.75rem;
-          }
-        }
-      `}</style>
     </div>
   );
 }
