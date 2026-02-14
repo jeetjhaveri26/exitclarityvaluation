@@ -28,7 +28,7 @@ const TOTAL_STEPS = 1 + step2Fields.length;
 
 export default function IntakePage() {
   const router = useRouter();
-  const { selectedCompany, refreshCompanies } = useCompany();
+  const { selectedCompany, refreshCompanies, loading: companyLoading } = useCompany();
 
   // Step 1 = quick facts, Steps 2-6 = individual story questions
   const [currentStep, setCurrentStep] = useState(1);
@@ -37,14 +37,21 @@ export default function IntakePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Guard: redirect to onboarding if no company is selected after loading
+  useEffect(() => {
+    if (!companyLoading && !selectedCompany) {
+      router.push("/onboarding");
+    }
+  }, [companyLoading, selectedCompany, router]);
+
   // Load existing responses when company changes
   useEffect(() => {
+    if (!selectedCompany?.id) return; // Don't fetch without a company
     const loadExistingResponses = async () => {
       setIsLoading(true);
       setResponses({});
       try {
-        const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
-        const response = await fetch(`/api/intake/response${params}`);
+        const response = await fetch(`/api/intake/response?companyId=${selectedCompany.id}`);
         if (response.ok) {
           const data = await response.json();
           if (data.responses && Object.keys(data.responses).length > 0) {

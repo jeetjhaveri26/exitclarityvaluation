@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, FileText } from "lucide-react";
+import { useCompany } from "@/components/providers/company-provider";
 
 export default function Onboarding() {
   const router = useRouter();
+  const { refreshCompanies, setSelectedCompany } = useCompany();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,6 +28,19 @@ export default function Onboarding() {
       });
 
       if (response.ok) {
+        const newCompany = await response.json();
+        // Refresh the company list and set the new company as selected
+        // BEFORE navigating to intake, so selectedCompany.id is available
+        await refreshCompanies();
+        setSelectedCompany({
+          id: newCompany.id,
+          name: newCompany.name,
+          sector: newCompany.sector || null,
+          stage: newCompany.stage || null,
+          currentStep: newCompany.currentStep || "intake",
+          createdAt: newCompany.createdAt,
+          _count: { buyerCategories: 0 },
+        });
         router.push("/intake");
       } else {
         const data = await response.json();
