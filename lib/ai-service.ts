@@ -253,7 +253,7 @@ async function callAnthropicAPI(
   try {
     // Add timeout using AbortController
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 55000); // 55s timeout — must finish before Vercel's 60s function limit
+    const timeoutId = setTimeout(() => controller.abort(), 110000); // 110s timeout — must finish before Vercel's 120s function limit for deep dive route
 
     const response = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",

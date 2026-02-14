@@ -33,22 +33,27 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true });
     }
 
-    // Parse companyId from request body
+    // Parse companyId from request body — required to prevent cross-company contamination
     let companyId: string | null = null;
     try {
       const body = await req.json();
       companyId = body.companyId || null;
     } catch {
-      // No body or parse error — will use latest company
+      // No body or parse error
     }
 
-    // Get the company for this user — use companyId if provided, else latest
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "companyId is required" },
+        { status: 400 }
+      );
+    }
+
     const company = await prisma.company.findFirst({
       where: {
+        id: companyId,
         userId: session.user.id,
-        ...(companyId ? { id: companyId } : {}),
       },
-      orderBy: { createdAt: "desc" },
       include: {
         intakeResponses: true,
       },

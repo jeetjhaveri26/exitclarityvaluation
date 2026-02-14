@@ -14,12 +14,18 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const companyId = searchParams.get("companyId");
 
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "companyId is required" },
+        { status: 400 }
+      );
+    }
+
     const company = await prisma.company.findFirst({
       where: {
+        id: companyId,
         userId: session.user.id,
-        ...(companyId ? { id: companyId } : {}),
       },
-      orderBy: { createdAt: "desc" },
       include: {
         buyerCategories: {
           orderBy: { fitScore: "desc" },

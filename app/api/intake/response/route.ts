@@ -23,13 +23,16 @@ export async function GET(req: Request) {
       return NextResponse.json({ responses: {} });
     }
 
-    // Find company for this user — use companyId if provided, else latest
+    // Require companyId to prevent cross-company data leakage
+    if (!companyId) {
+      return NextResponse.json({ responses: {} });
+    }
+
     const company = await prisma.company.findFirst({
       where: {
+        id: companyId,
         userId: session.user.id,
-        ...(companyId ? { id: companyId } : {}),
       },
-      orderBy: { createdAt: "desc" },
       include: {
         intakeResponses: true,
       },
@@ -78,15 +81,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ success: true });
     }
 
-    // Find or create company for this user
-    let company = companyId
-      ? await prisma.company.findFirst({
-          where: { id: companyId, userId: session.user.id },
-        })
-      : await prisma.company.findFirst({
-          where: { userId: session.user.id },
-          orderBy: { createdAt: "desc" },
-        });
+    // Require companyId to prevent cross-company data contamination.
+    // Without this, a missing companyId would silently fall back to the
+    // most-recently-created company, which may belong to a different intake session.
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "companyId is required" },
+        { status: 400 }
+      );
+    }
+
+    let company = await prisma.company.findFirst({
+      where: { id: companyId, userId: session.user.id },
+    });
 
     if (!company) {
       // Extract company name from responses if possible, otherwise use placeholder

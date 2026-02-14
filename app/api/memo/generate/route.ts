@@ -36,13 +36,18 @@ export async function POST(req: Request) {
       });
     }
 
-    // Get the company with all related data — use companyId if provided, else latest
+    if (!companyId) {
+      return NextResponse.json(
+        { error: "companyId is required" },
+        { status: 400 }
+      );
+    }
+
     const company = await prisma.company.findFirst({
       where: {
+        id: companyId,
         userId: session.user.id,
-        ...(companyId ? { id: companyId } : {}),
       },
-      orderBy: { createdAt: "desc" },
       include: {
         intakeResponses: true,
         buyerCategories: {
