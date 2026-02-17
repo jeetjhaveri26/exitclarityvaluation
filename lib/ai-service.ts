@@ -176,8 +176,27 @@ interface DecisionMemoResponseAI {
 // DEBUG LOGGING
 // =============================================================================
 
-import { writeFileSync, mkdirSync, existsSync } from "fs";
+import { writeFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { join } from "path";
+
+// Fix: Claude Code sets ANTHROPIC_API_KEY="" in the shell environment,
+// which prevents Next.js/dotenv from loading the real value from .env.local.
+// Dotenv doesn't override existing env vars, so we manually read it.
+if (!process.env.ANTHROPIC_API_KEY) {
+  try {
+    const envLocalPath = join(process.cwd(), ".env.local");
+    if (existsSync(envLocalPath)) {
+      const envContent = readFileSync(envLocalPath, "utf-8");
+      const match = envContent.match(/^ANTHROPIC_API_KEY=["']?([^"'\n]+)["']?$/m);
+      if (match) {
+        process.env.ANTHROPIC_API_KEY = match[1];
+        console.log(`[AI Service] Loaded ANTHROPIC_API_KEY from .env.local (${match[1].length} chars)`);
+      }
+    }
+  } catch {
+    // Silent — will be caught by the !apiKey check in callAnthropicAPI
+  }
+}
 
 const DEBUG_AI = process.env.DEBUG_AI_CALLS === "true";
 let debugCallCounter = 0;
@@ -255,37 +274,68 @@ async function callAnthropicAPI(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 110000); // 110s timeout — must finish before Vercel's 120s function limit for deep dive route
 
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        system: systemPrompt,
-        messages: [
-          {
-            role: "user",
-            content: userPrompt,
+    const requestBody = JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system: systemPrompt,
+      messages: [
+        {
+          role: "user",
+          content: userPrompt,
+        },
+      ],
+    });
+
+    // Use Node.js https module instead of fetch to bypass Next.js fetch
+    // patching, which adds caching/revalidation that causes 60s timeouts
+    // on long-running AI calls.
+    const responseText = await new Promise<string>((resolve, reject) => {
+      const https = require("https");
+      const url = new URL("https://api.anthropic.com/v1/messages");
+
+      const req = https.request(
+        {
+          hostname: url.hostname,
+          path: url.pathname,
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+            "Content-Length": Buffer.byteLength(requestBody),
           },
-        ],
-      }),
-      signal: controller.signal,
+        },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (res: any) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => {
+            const body = Buffer.concat(chunks).toString("utf-8");
+            if (res.statusCode !== 200) {
+              reject(new Error(`API ${res.statusCode}: ${body.substring(0, 200)}`));
+            } else {
+              resolve(body);
+            }
+          });
+        }
+      );
+
+      req.on("error", reject);
+
+      // Wire up abort controller
+      const onAbort = () => {
+        req.destroy();
+        reject(new Error("Request aborted (timeout)"));
+      };
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+
+      req.write(requestBody);
+      req.end();
     });
 
     clearTimeout(timeoutId);
 
-    if (!response.ok) {
-      const error = await response.text();
-      console.error("[AI Service] Anthropic API error:", error);
-      if (DEBUG_AI) debugLog("api_error", error);
-      return null;
-    }
-
-    const data = await response.json();
+    const data = JSON.parse(responseText);
     const duration = Date.now() - startTime;
     const rawText = data.content?.[0]?.text || "";
 

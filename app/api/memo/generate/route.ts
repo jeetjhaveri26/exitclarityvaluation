@@ -6,6 +6,9 @@ import {
   generateDecisionMemoWithAI,
 } from "@/lib/ai-service";
 
+// Allow up to 120s for AI memo generation
+export const maxDuration = 120;
+
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);

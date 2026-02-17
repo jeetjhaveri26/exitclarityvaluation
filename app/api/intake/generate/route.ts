@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+
+// Allow up to 120s for AI generation (default is 60s)
+export const maxDuration = 120;
 import {
   generateBuyerCategoriesWithAI,
   transformAICategoriesToDB,
@@ -84,6 +87,8 @@ export async function POST(req: Request) {
     const companyName = company.name;
 
     console.log(`[Intake Generate] Starting AI generation for "${companyName}" (${companyId})`);
+    console.log(`[Intake Generate] Intake context keys: ${Object.keys(intakeContext).join(", ")}`);
+    console.log(`[Intake Generate] ANTHROPIC_API_KEY set: ${!!process.env.ANTHROPIC_API_KEY} (${process.env.ANTHROPIC_API_KEY?.length || 0} chars)`);
 
     // ==========================================================================
     // GENERATE BUYER CATEGORIES
@@ -91,13 +96,32 @@ export async function POST(req: Request) {
 
     // Generate buyer categories via AI (required — no fallback)
     console.log("[Intake Generate] Generating buyer categories with AI...");
-    const aiCategories = await generateBuyerCategoriesWithAI(
-      companyName,
-      intakeContext
-    );
+    let aiCategories;
+    try {
+      aiCategories = await generateBuyerCategoriesWithAI(
+        companyName,
+        intakeContext
+      );
+      console.log(`[Intake Generate] AI call returned: ${aiCategories ? `${aiCategories.length} categories` : "null"} after ${Date.now() - startTime}ms`);
+    } catch (aiError) {
+      console.error(`[Intake Generate] AI call threw exception after ${Date.now() - startTime}ms:`, aiError);
+      await prisma.company.update({
+        where: { id: company.id },
+        data: { currentStep: "intake" },
+      });
+      return NextResponse.json(
+        { error: "AI generation threw an error. Please try again.", details: aiError instanceof Error ? aiError.message : "Unknown" },
+        { status: 500 }
+      );
+    }
 
     if (!aiCategories || aiCategories.length === 0) {
       console.error(`[Intake Generate] AI returned 0 categories after ${Date.now() - startTime}ms`);
+      // Reset company step so user can retry
+      await prisma.company.update({
+        where: { id: company.id },
+        data: { currentStep: "intake" },
+      });
       return NextResponse.json(
         { error: "AI generation failed to produce buyer categories. Please try again." },
         { status: 500 }
