@@ -5,9 +5,6 @@ import { prisma } from "@/lib/prisma";
 import { AppHeader } from "@/components/app-header";
 import { DashboardClient } from "@/components/dashboard-client";
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 interface DashboardCategory {
   id: string;
   name: string;
@@ -32,30 +29,6 @@ export default async function Dashboard() {
     redirect("/auth/signin");
   }
 
-  // Dev mode without database
-  if (isDev && !useDatabase) {
-    const mockData: DashboardData = {
-      companyName: "Test Company",
-      sector: "SaaS",
-      stage: "Growth Stage",
-      categories: [
-        { id: "mock-1", name: "Strategic SaaS Acquirers", fitScore: 85, hasDeepDive: true },
-        { id: "mock-2", name: "PE Growth Platforms", fitScore: 72, hasDeepDive: false },
-      ],
-      hasMemo: false,
-      hasPrep: true,
-      hasDealStructure: true,
-    };
-
-    return (
-      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
-        <AppHeader />
-        <DashboardClient data={mockData} />
-      </div>
-    );
-  }
-
-  // Production: fetch from database
   const company = await prisma.company.findFirst({
     where: { userId: session.user.id },
     include: {

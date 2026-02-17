@@ -786,14 +786,3 @@ export async function generateDecisionMemoWithAI(
   return parseAIResponse<DecisionMemoResponseAI>(response);
 }
 
-// =============================================================================
-// FEATURE FLAG
-// =============================================================================
-
-export function shouldUseAI(): boolean {
-  // Use AI if:
-  // 1. ANTHROPIC_API_KEY is set AND
-  // 2. USE_MOCK_AI is not explicitly set to "true"
-  // This allows AI generation by default when API key is present
-  return !!process.env.ANTHROPIC_API_KEY && process.env.USE_MOCK_AI !== "true";
-}

@@ -17,7 +17,6 @@ import {
   generatePrepRoadmapWithAI,
   generateDealStructureCoachingWithAI,
   transformAIPrepRoadmapToDB,
-  shouldUseAI,
 } from "../lib/ai-service";
 
 const prisma = new PrismaClient();
@@ -29,8 +28,8 @@ async function main() {
     process.exit(1);
   }
 
-  if (!shouldUseAI()) {
-    console.error("❌ AI not enabled (check ANTHROPIC_API_KEY and USE_MOCK_AI)");
+  if (!process.env.ANTHROPIC_API_KEY) {
+    console.error("❌ ANTHROPIC_API_KEY not set");
     process.exit(1);
   }
 

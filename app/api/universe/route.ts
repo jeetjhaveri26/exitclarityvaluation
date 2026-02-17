@@ -3,65 +3,12 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // In dev mode without database, return mock data
-    if (isDev && !useDatabase) {
-      return NextResponse.json({
-        data: {
-          companyName: "Test Company",
-          categories: [
-            {
-              id: "mock-strategic",
-              name: "Strategic Acquirers",
-              description: "Large companies in adjacent or same market looking to acquire technology, talent, or market position.",
-              fitScore: 85,
-              fitReasoning: "Test Company's technology makes it attractive for strategic buyers seeking faster time-to-market.",
-              strengths: [
-                "Technology that fills a gap",
-                "Customer relationships",
-                "Team expertise",
-              ],
-              gaps: [
-                "Integration complexity",
-                "Customer overlap concerns",
-              ],
-              exampleBuyers: [
-                { name: "Industry Leader", rationale: "Expand product capabilities", maActivity: "Active acquirer" },
-                { name: "Adjacent Player", rationale: "Enter market segment" },
-              ],
-            },
-            {
-              id: "mock-pe",
-              name: "PE-Backed Rollup Platforms",
-              description: "Private equity portfolio companies executing buy-and-build strategies.",
-              fitScore: 70,
-              fitReasoning: "Recurring revenue model makes it an attractive tuck-in for PE-backed platforms.",
-              strengths: [
-                "Market position",
-                "Operational efficiency",
-                "Customer base",
-              ],
-              gaps: [
-                "May face earnout structure",
-                "Culture integration",
-              ],
-              exampleBuyers: [
-                { name: "Growth Equity Platform", rationale: "Building industry platform", maActivity: "3-5 acquisitions/year" },
-              ],
-            },
-          ],
-        },
-      });
     }
 
     const { searchParams } = new URL(req.url);

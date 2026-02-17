@@ -3,9 +3,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 export async function GET(req: Request) {
   try {
     const session = await getServerSession(authOptions);
@@ -16,18 +13,6 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const companyId = searchParams.get("companyId");
-
-    // In dev mode without database, return mock data
-    if (isDev && !useDatabase) {
-      return NextResponse.json({
-        needsGeneration: true,
-        categories: [
-          { id: "mock-1", name: "Strategic Acquirers", fitScore: 85, description: "Companies seeking technology capabilities" },
-          { id: "mock-2", name: "PE-Backed Platforms", fitScore: 72, description: "Roll-up platforms in adjacent space" },
-          { id: "mock-3", name: "Vertical SaaS Players", fitScore: 68, description: "Vertical software consolidators" },
-        ],
-      });
-    }
 
     if (!companyId) {
       return NextResponse.json(

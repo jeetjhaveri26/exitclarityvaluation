@@ -3,9 +3,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 // GET - Fetch existing intake responses
 export async function GET(req: Request) {
   try {
@@ -17,11 +14,6 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const companyId = searchParams.get("companyId");
-
-    // In dev mode without database, return empty
-    if (isDev && !useDatabase) {
-      return NextResponse.json({ responses: {} });
-    }
 
     // Require companyId to prevent cross-company data leakage
     if (!companyId) {
@@ -74,11 +66,6 @@ export async function POST(req: Request) {
         { error: "questionId and responseText are required" },
         { status: 400 }
       );
-    }
-
-    // In dev mode without database, return mock success
-    if (isDev && !useDatabase) {
-      return NextResponse.json({ success: true });
     }
 
     // Require companyId to prevent cross-company data contamination.

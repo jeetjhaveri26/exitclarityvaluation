@@ -17,20 +17,12 @@ import { Prisma } from "@prisma/client";
 // Vercel function timeout budget). This split prevents 504 timeouts.
 // =============================================================================
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    // In dev mode without database, return mock success
-    if (isDev && !useDatabase) {
-      return NextResponse.json({ success: true });
     }
 
     // Parse companyId from request body — required to prevent cross-company contamination

@@ -5,7 +5,6 @@ import { prisma } from "@/lib/prisma";
 import {
   generateBuyerCategoriesWithAI,
   transformAICategoriesToDB,
-  shouldUseAI,
   enrichCategoriesWithCrunchbase,
 } from "@/lib/ai-service";
 
@@ -22,9 +21,6 @@ import {
 // preventing the 504 timeout that occurred when everything was in one route.
 // =============================================================================
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 export async function POST(req: Request) {
   const startTime = Date.now();
 
@@ -33,10 +29,6 @@ export async function POST(req: Request) {
 
     if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    if (isDev && !useDatabase) {
-      return NextResponse.json({ success: true });
     }
 
     // Parse companyId from request body (required for this route)
@@ -97,36 +89,24 @@ export async function POST(req: Request) {
     // GENERATE BUYER CATEGORIES
     // ==========================================================================
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let categories: any[];
+    // Generate buyer categories via AI (required — no fallback)
+    console.log("[Intake Generate] Generating buyer categories with AI...");
+    const aiCategories = await generateBuyerCategoriesWithAI(
+      companyName,
+      intakeContext
+    );
 
-    if (shouldUseAI()) {
-      console.log("[Intake Generate] Using AI generation for buyer categories...");
-      const aiCategories = await generateBuyerCategoriesWithAI(
-        companyName,
-        intakeContext
+    if (!aiCategories || aiCategories.length === 0) {
+      console.error(`[Intake Generate] AI returned 0 categories after ${Date.now() - startTime}ms`);
+      return NextResponse.json(
+        { error: "AI generation failed to produce buyer categories. Please try again." },
+        { status: 500 }
       );
-
-      if (aiCategories && aiCategories.length > 0) {
-        console.log(`[Intake Generate] AI generated ${aiCategories.length} buyer categories in ${Date.now() - startTime}ms`);
-        categories = transformAICategoriesToDB(aiCategories);
-      } else {
-        console.log("[Intake Generate] AI generation failed or returned 0 categories, falling back to rule-based");
-        // Import rule-based fallback dynamically to keep this file clean
-        const { generateFallbackCategories } = await import("./fallback-categories");
-        categories = generateFallbackCategories(companyName, intakeContext);
-        console.log("[Intake Generate] Rule-based generated:", categories.length, "categories");
-      }
-    } else {
-      console.log("[Intake Generate] AI not enabled, using rule-based generation");
-      const { generateFallbackCategories } = await import("./fallback-categories");
-      categories = generateFallbackCategories(companyName, intakeContext);
     }
 
-    // Sanity check
-    if (categories.length === 0) {
-      console.error("[Intake Generate] CRITICAL: No buyer categories generated!");
-    }
+    console.log(`[Intake Generate] AI generated ${aiCategories.length} buyer categories in ${Date.now() - startTime}ms`);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let categories: any[] = transformAICategoriesToDB(aiCategories);
 
     // Enrich with Crunchbase M&A verification (if API key configured)
     console.log("[Intake Generate] Enriching with Crunchbase data...");

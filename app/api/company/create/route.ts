@@ -3,9 +3,6 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
-const isDev = process.env.NODE_ENV === "development";
-const useDatabase = process.env.USE_DATABASE === "true";
-
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
@@ -22,20 +19,6 @@ export async function POST(req: Request) {
         { error: "Company name is required" },
         { status: 400 }
       );
-    }
-
-    // In dev mode without database, return mock company
-    if (isDev && !useDatabase) {
-      return NextResponse.json({
-        id: "mock-company-1",
-        userId: session.user.id,
-        name,
-        sector,
-        stage,
-        currentStep: "intake",
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
     }
 
     const company = await prisma.company.create({
