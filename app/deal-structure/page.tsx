@@ -235,7 +235,7 @@ export default function DealStructurePage() {
                         : "TBD";
                       // earnoutNorms may contain raw markdown — strip it for subtext
                       const rawNorms = activeCategory.dealStructure.earnoutNorms || "";
-                      const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/\s+/g, " ").trim();
+                      const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/^(High|Medium|Low)\s+/i, "").replace(/\s+/g, " ").trim();
                       const tacticalRaw = activeCategory.tacticalAdvice || "";
                       // Deduplicate: if cleanNorms is essentially the same as tacticalAdvice, only show one
                       const subtextParts: string[] = [];

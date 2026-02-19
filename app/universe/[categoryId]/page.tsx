@@ -782,7 +782,7 @@ export default function CategoryDeepDivePage() {
                 ? likelihood.charAt(0).toUpperCase() + likelihood.slice(1) + " Likelihood"
                 : "TBD";
               const rawNorms = data?.dealStructure?.earnoutNorms || "";
-              const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/\s+/g, " ").trim();
+              const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/^(High|Medium|Low)\s+/i, "").replace(/\s+/g, " ").trim();
               const tacticalRaw = data?.leverage?.tacticalAdvice || "";
               const subtextParts: string[] = [];
               if (cleanNorms && cleanNorms !== tacticalRaw) subtextParts.push(cleanNorms);
