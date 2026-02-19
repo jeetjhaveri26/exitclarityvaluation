@@ -31,9 +31,12 @@ export function AppHeader() {
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
+  // Safe default: if no allowlist is configured, hide admin for everyone.
+  // Only show admin link if the user's email is explicitly in the allowlist.
   const isAdmin =
-    adminEmails.length === 0 ||
-    (session?.user?.email && adminEmails.includes(session.user.email.toLowerCase()));
+    adminEmails.length > 0 &&
+    !!session?.user?.email &&
+    adminEmails.includes(session.user.email.toLowerCase());
 
   const isPlanningActive = ["/prep", "/deal-structure", "/memo"].some((p) =>
     pathname.startsWith(p)

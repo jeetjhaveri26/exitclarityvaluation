@@ -1,13 +1,15 @@
 import { withAuth } from "next-auth/middleware";
 import { NextResponse } from "next/server";
 
-// TODO: Replace with proper role-based access control system
-// For now, admin access is controlled via ADMIN_EMAILS env var (comma-separated).
-// If ADMIN_EMAILS is not set, all authenticated users can access admin (dev-friendly default).
+// Admin access controlled via ADMIN_EMAILS env var (comma-separated).
+// SAFE DEFAULT: If ADMIN_EMAILS is not set, NO ONE gets admin access in production.
+// In development (NODE_ENV !== "production"), all authenticated users get admin access.
 const ADMIN_EMAILS = (process.env.ADMIN_EMAILS || "")
   .split(",")
   .map((e) => e.trim().toLowerCase())
   .filter(Boolean);
+
+const isDev = process.env.NODE_ENV !== "production";
 
 export default withAuth(
   function middleware(req) {
@@ -15,11 +17,18 @@ export default withAuth(
 
     // Admin route protection: check email against allowed list
     if (pathname.startsWith("/admin")) {
-      const email = req.nextauth.token?.email;
-      if (ADMIN_EMAILS.length > 0 && (!email || !ADMIN_EMAILS.includes(email.toLowerCase()))) {
-        // Redirect non-admin users to home
+      // In production with no allowlist configured, block everyone
+      if (!isDev && ADMIN_EMAILS.length === 0) {
         return NextResponse.redirect(new URL("/", req.url));
       }
+      // In production with allowlist, check email
+      if (!isDev && ADMIN_EMAILS.length > 0) {
+        const email = req.nextauth.token?.email;
+        if (!email || !ADMIN_EMAILS.includes(email.toLowerCase())) {
+          return NextResponse.redirect(new URL("/", req.url));
+        }
+      }
+      // In dev mode, allow all authenticated users through
     }
 
     return NextResponse.next();

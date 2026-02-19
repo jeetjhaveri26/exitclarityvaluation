@@ -60,6 +60,15 @@ export async function GET(req: Request) {
       );
     }
 
+    // Check for generation sentinel values
+    if (company.memo.narrativeText === "__GENERATING__") {
+      return NextResponse.json({ generating: true, categories });
+    }
+
+    if (company.memo.narrativeText === "__FAILED__") {
+      return NextResponse.json({ generationFailed: true, categories });
+    }
+
     // Try to parse narrativeText as Decision Memo JSON
     let decisionMemo = null;
     try {

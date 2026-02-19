@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { LoadingSkeleton } from "@/components/loading-skeleton";
@@ -131,6 +131,72 @@ export default function CategoryDeepDivePage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [data, setData] = useState<DeepDiveData | null>(null);
+  const [generatingStartedAt, setGeneratingStartedAt] = useState<number | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Loading message that changes over time
+  const getLoadingMessage = () => {
+    if (!generatingStartedAt) return "Researching buyer category";
+    const elapsed = (Date.now() - generatingStartedAt) / 1000;
+    if (elapsed < 60) return "Generating deep dive...";
+    if (elapsed < 120) return "Still working... this can take a minute for complex companies";
+    return "Almost there...";
+  };
+
+  const getLoadingSubMessage = () => {
+    if (!generatingStartedAt) return "Loading your analysis";
+    const elapsed = (Date.now() - generatingStartedAt) / 1000;
+    if (elapsed < 60) return "Building strategic analysis, deal structure, and prep roadmap";
+    if (elapsed < 120) return "Running multiple AI models in parallel";
+    return "Finalizing your deep dive analysis";
+  };
+
+  // Poll GET until data appears, generation fails, or timeout
+  const startPolling = () => {
+    if (pollRef.current) return; // already polling
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/universe/${categoryId}`);
+        if (!res.ok) return; // keep polling on transient errors
+        const result = await res.json();
+        if (result.data) {
+          // Data is ready!
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          setData(result.data);
+          setIsLoading(false);
+          setGeneratingStartedAt(null);
+        } else if (result.generationFailed) {
+          // Server marked generation as failed — stop polling, show retry
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          setError("Generation failed. Please try again.");
+          setIsLoading(false);
+          setGeneratingStartedAt(null);
+        }
+        // If generating or needsGeneration, keep polling
+      } catch {
+        // Network error during poll — keep polling silently
+      }
+    }, 2000);
+  };
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+  }, []);
+
+  // Force re-render for loading message updates
+  useEffect(() => {
+    if (!generatingStartedAt) return;
+    const timer = setInterval(() => setGeneratingStartedAt((v) => v), 10000);
+    return () => clearInterval(timer);
+  }, [generatingStartedAt]);
 
   useEffect(() => {
     if (categoryId) {
@@ -138,23 +204,69 @@ export default function CategoryDeepDivePage() {
     }
   }, [categoryId]);
 
+  const triggerGeneration = () => {
+    setGeneratingStartedAt(Date.now());
+    // Fire POST to trigger generation — don't await, it runs to completion on Vercel
+    // but the client connection may timeout. Polling detects the result.
+    fetch(`/api/universe/${categoryId}`, { method: "POST" })
+      .then((res) => {
+        if (!res.ok && res.status !== 408) {
+          // Non-timeout server error (401, 404, 500) — POST definitively failed
+          // Don't stop polling immediately though; the __FAILED__ sentinel
+          // will be detected by the next poll cycle
+          console.warn(`[Deep Dive] POST returned ${res.status}`);
+        }
+      })
+      .catch(() => {
+        // Network timeout or disconnect — this is expected on Vercel.
+        // Generation may still be running server-side. Keep polling.
+      });
+    startPolling();
+  };
+
+  const retryGeneration = async () => {
+    setError(null);
+    setIsLoading(true);
+    // Delete the failed record so POST can create a fresh one
+    try {
+      await fetch(`/api/universe/${categoryId}/reset`, { method: "POST" });
+    } catch {
+      // If reset fails, POST will see the __FAILED__ record and skip —
+      // the user would need to refresh. This is a rare edge case.
+    }
+    triggerGeneration();
+  };
+
   const fetchDeepDive = async () => {
     try {
       const response = await fetch(`/api/universe/${categoryId}`);
       const result = await response.json();
 
       if (response.ok && result.data) {
+        // Deep dive already exists — render immediately
         setData(result.data);
+        setIsLoading(false);
+      } else if (response.ok && result.generating) {
+        // Generation already in progress (another tab or previous attempt)
+        setGeneratingStartedAt(Date.now());
+        startPolling();
+      } else if (response.ok && result.generationFailed) {
+        // Previous generation failed — show retry
+        setError("Generation failed. Please try again.");
+        setIsLoading(false);
+      } else if (response.ok && result.needsGeneration) {
+        // No deep dive yet — fire generation and start polling
+        triggerGeneration();
       } else if (response.status === 401) {
         router.push("/auth/signin");
       } else if (response.status === 404) {
         router.push("/universe");
       } else {
         setError(result.error || "Failed to load deep dive");
+        setIsLoading(false);
       }
     } catch {
       setError("Network error. Please try again.");
-    } finally {
       setIsLoading(false);
     }
   };
@@ -213,8 +325,8 @@ export default function CategoryDeepDivePage() {
       <div style={{ minHeight: "100vh", background: "#FAFAFA" }}>
         <AppHeader />
         <LoadingSkeleton
-          message={`Researching buyer category`}
-          subMessage="Generating strategic analysis and buyer intelligence"
+          message={getLoadingMessage()}
+          subMessage={getLoadingSubMessage()}
           variant="deepDive"
           isLoading={isLoading}
         />
@@ -340,8 +452,32 @@ export default function CategoryDeepDivePage() {
             fontWeight: 500,
             color: "#52525B",
             marginBottom: "2rem",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "1rem",
           }}>
-            {error}
+            <span>{error}</span>
+            {error.includes("try again") && (
+              <button
+                onClick={retryGeneration}
+                style={{
+                  fontFamily: "'DM Sans', sans-serif",
+                  fontSize: "0.875rem",
+                  fontWeight: 600,
+                  color: "#FAFAFA",
+                  background: "#18181B",
+                  border: "none",
+                  padding: "0.5rem 1rem",
+                  borderRadius: 6,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                }}
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 

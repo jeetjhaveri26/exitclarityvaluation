@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { PlanningNav } from "@/components/planning-nav";
@@ -93,10 +93,125 @@ export default function MemoPage() {
     generatedAt: string;
     decisionMemo: DecisionMemoData | null;
   } | null>(null);
+  const [generatingStartedAt, setGeneratingStartedAt] = useState<number | null>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const getLoadingMessage = () => {
+    if (!generatingStartedAt) return "Preparing your decision memo";
+    const elapsed = (Date.now() - generatingStartedAt) / 1000;
+    if (elapsed < 60) return "Generating decision memo...";
+    if (elapsed < 120) return "Still working... comparing buyer categories";
+    return "Almost there...";
+  };
+
+  const getLoadingSubMessage = () => {
+    if (!generatingStartedAt) return "Loading your memo";
+    const elapsed = (Date.now() - generatingStartedAt) / 1000;
+    if (elapsed < 60) return "Comparing your top buyer categories side by side";
+    if (elapsed < 120) return "Building tradeoff analysis and recommendations";
+    return "Finalizing your decision memo";
+  };
+
+  // Poll GET /api/memo until memo data appears or generation fails
+  const startMemoPolling = () => {
+    if (pollRef.current) return;
+    pollRef.current = setInterval(async () => {
+      try {
+        const params = selectedCompany ? `?companyId=${selectedCompany.id}` : "";
+        const res = await fetch(`/api/memo${params}`);
+        if (!res.ok) return; // keep polling on transient errors
+        const result = await res.json();
+        if (result.memo?.decisionMemo) {
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          if (result.categories) setCategories(result.categories);
+          setMemo(result.memo);
+          setIsLoading(false);
+          setIsGenerating(false);
+          setGeneratingStartedAt(null);
+        } else if (result.generationFailed) {
+          // Server marked generation as failed — stop polling, show retry
+          if (pollRef.current) clearInterval(pollRef.current);
+          pollRef.current = null;
+          if (result.categories) setCategories(result.categories);
+          setError("Memo generation failed. Please try again.");
+          setIsLoading(false);
+          setIsGenerating(false);
+          setGeneratingStartedAt(null);
+        }
+        // If generating, keep polling
+      } catch {
+        // Network error during poll — keep polling
+      }
+    }, 2000);
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) {
+        clearInterval(pollRef.current);
+        pollRef.current = null;
+      }
+    };
+  }, []);
+
+  // Force re-render for loading message updates
+  useEffect(() => {
+    if (!generatingStartedAt) return;
+    const timer = setInterval(() => setGeneratingStartedAt((v) => v), 10000);
+    return () => clearInterval(timer);
+  }, [generatingStartedAt]);
 
   useEffect(() => {
     fetchMemo();
   }, [selectedCompany?.id]);
+
+  const triggerMemoGeneration = (categoryIds: string[]) => {
+    setIsGenerating(true);
+    setGeneratingStartedAt(Date.now());
+    // Fire POST — don't await, it runs to completion on Vercel
+    // but client connection may timeout. Polling detects the result.
+    fetch("/api/memo/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        categoryIds,
+        companyId: selectedCompany?.id,
+      }),
+    })
+      .then((res) => {
+        if (!res.ok && res.status !== 408) {
+          console.warn(`[Memo] POST returned ${res.status}`);
+        }
+      })
+      .catch(() => {
+        // Network timeout — expected on Vercel. Keep polling.
+      });
+    startMemoPolling();
+  };
+
+  const retryMemoGeneration = async () => {
+    setError(null);
+    setIsLoading(true);
+    // Reset the failed memo so POST can recreate it
+    try {
+      await fetch("/api/memo/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ companyId: selectedCompany?.id }),
+      });
+    } catch {
+      // If reset fails, POST will overwrite __FAILED__ via upsert anyway
+    }
+    if (categories.length >= 2) {
+      const topIds = categories.slice(0, 3).map((c) => c.id);
+      triggerMemoGeneration(topIds);
+    } else {
+      setError("Need at least 2 buyer categories.");
+      setIsLoading(false);
+    }
+  };
 
   const fetchMemo = async () => {
     setIsLoading(true);
@@ -112,6 +227,16 @@ export default function MemoPage() {
 
       if (response.ok && data.memo?.decisionMemo) {
         setMemo(data.memo);
+        setIsLoading(false);
+      } else if (response.ok && data.generating) {
+        // Generation already in progress (another tab or previous attempt)
+        setIsGenerating(true);
+        setGeneratingStartedAt(Date.now());
+        startMemoPolling();
+      } else if (response.ok && data.generationFailed) {
+        // Previous generation failed — show retry
+        setError("Memo generation failed. Please try again.");
+        setIsLoading(false);
       } else if (
         (response.ok && data.memo?.isLegacy) ||
         (response.status === 404 && data.needsGeneration)
@@ -119,46 +244,22 @@ export default function MemoPage() {
         // Auto-generate with top 3 categories
         if (data.categories && data.categories.length >= 2) {
           const topIds = data.categories.slice(0, 3).map((c: CategoryOption) => c.id);
-          await autoGenerate(topIds);
+          triggerMemoGeneration(topIds);
         } else if (response.status === 404 && !data.categories?.length) {
           router.push("/universe");
         } else {
           setError("Need at least 2 buyer categories. Generate deep dives first.");
+          setIsLoading(false);
         }
       } else if (response.status === 404) {
         router.push("/universe");
       } else {
         setError(data.error || "Failed to load memo");
+        setIsLoading(false);
       }
     } catch {
       setError("Network error. Please try again.");
-    } finally {
       setIsLoading(false);
-    }
-  };
-
-  const autoGenerate = async (categoryIds: string[]) => {
-    setIsGenerating(true);
-    setError(null);
-    try {
-      const response = await fetch("/api/memo/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          categoryIds,
-          companyId: selectedCompany?.id,
-        }),
-      });
-      const data = await response.json();
-      if (response.ok && data.memo?.decisionMemo) {
-        setMemo(data.memo);
-      } else {
-        setError(data.error || "Failed to generate memo");
-      }
-    } catch {
-      setError("Network error. Please try again.");
-    } finally {
-      setIsGenerating(false);
     }
   };
 
@@ -211,8 +312,8 @@ export default function MemoPage() {
         <AppHeader />
         <PlanningNav />
         <LoadingSkeleton
-          message="Preparing your decision memo"
-          subMessage="Comparing your top buyer categories side by side"
+          message={getLoadingMessage()}
+          subMessage={getLoadingSubMessage()}
           variant="memo"
           isLoading={isLoading || isGenerating}
         />
@@ -228,8 +329,41 @@ export default function MemoPage() {
         <PlanningNav />
         <div style={{ maxWidth: 880, margin: "0 auto", padding: "2.5rem 2rem 5rem", textAlign: "center" }}>
           {error && (
-            <div style={{ padding: "0.875rem 1rem", background: "#FFFFFF", border: "1px solid #E4E4E7", borderRadius: 8, fontSize: "1rem", fontWeight: 500, color: "#52525B", marginBottom: "2rem" }}>
-              {error}
+            <div style={{
+              padding: "0.875rem 1rem",
+              background: "#FFFFFF",
+              border: "1px solid #E4E4E7",
+              borderRadius: 8,
+              fontSize: "1rem",
+              fontWeight: 500,
+              color: "#52525B",
+              marginBottom: "2rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "1rem",
+            }}>
+              <span>{error}</span>
+              {error.includes("try again") && (
+                <button
+                  onClick={retryMemoGeneration}
+                  style={{
+                    fontFamily: "'DM Sans', sans-serif",
+                    fontSize: "0.875rem",
+                    fontWeight: 600,
+                    color: "#FAFAFA",
+                    background: "#18181B",
+                    border: "none",
+                    padding: "0.5rem 1rem",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                    flexShrink: 0,
+                  }}
+                >
+                  Retry
+                </button>
+              )}
             </div>
           )}
           <p style={{ fontSize: "1rem", color: "#A1A1AA", marginBottom: "1rem" }}>

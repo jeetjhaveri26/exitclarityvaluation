@@ -12,6 +12,10 @@ import {
   generateBuyerThesisWithAI,
 } from "@/lib/ai-service";
 
+// =============================================================================
+// GET — Read-only: return deep dive data if it exists, or { needsGeneration }
+// =============================================================================
+
 export async function GET(
   req: Request,
   { params }: { params: Promise<{ categoryId: string }> }
@@ -25,134 +29,44 @@ export async function GET(
 
     const { categoryId } = await params;
 
-    // Get the buyer category with company and intake data
     const category = await prisma.buyerCategory.findFirst({
       where: {
         id: categoryId,
-        company: {
-          userId: session.user.id,
-        },
+        company: { userId: session.user.id },
       },
       include: {
-        company: {
-          include: {
-            intakeResponses: true,
-            founderContext: true,
-          },
-        },
+        company: { select: { name: true } },
         deepDive: true,
       },
     });
 
     if (!category) {
-      return NextResponse.json(
-        { error: "Category not found" },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Category not found" }, { status: 404 });
     }
 
-    // Build intake context
-    const intakeContext = category.company.intakeResponses.reduce((acc, response) => {
-      acc[response.questionId] = response.responseText;
-      return acc;
-    }, {} as Record<string, string>);
+    const deepDive = category.deepDive;
 
-    // If no deep dive exists, generate one
-    let deepDive = category.deepDive;
-
+    // No deep dive yet — tell client to trigger generation
     if (!deepDive) {
-      console.log("[Deep Dive] Generating AI content for buyer thesis, prep roadmap, and deal structure coaching...");
-
-      // Build founder context for deal structure coaching
-      const founderContextForAI = {
-        energyLevel: category.company.founderContext?.energyLevel || null,
-        timeHorizon: category.company.founderContext?.timeHorizon || null,
-        dealBreakers: category.company.founderContext?.dealBreakers || intakeContext["deal-breakers"] || null,
-        dealPreferences: intakeContext["deal-preferences"] || null,
-      };
-
-      const categoryStrengths = category.strengths as string[] || [];
-      const categoryGaps = category.gaps as string[] || [];
-      const categoryBuyers = category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [];
-
-      // Run Stage 3A (prep roadmap) and 3B (deal structure) in parallel first
-      const [aiRoadmap, aiDealStructure] = await Promise.all([
-        generatePrepRoadmapWithAI(
-          category.company.name,
-          category.name,
-          intakeContext,
-          categoryGaps
-        ),
-        generateDealStructureCoachingWithAI(
-          category.company.name,
-          category.name,
-          intakeContext,
-          founderContextForAI
-        ),
-      ]);
-
-      // Build prep roadmap data to feed into buyer thesis (Stage 3A → 4A)
-      const prepDataForThesis = aiRoadmap
-        ? aiRoadmap.prepRoadmap.map((item) => ({
-            action: item.action,
-            improve: item.improve,
-            priority: item.priority,
-            timeline: item.timeline,
-            rationale: item.rationale,
-            whyItMatters: item.whyItMatters,
-            type: item.type,
-          }))
-        : undefined;
-
-      // Now run buyer thesis with Stage 3A output as context
-      const aiBuyerThesis = await generateBuyerThesisWithAI(
-        category.company.name,
-        category.name,
-        intakeContext,
-        category.fitScore,
-        categoryStrengths,
-        categoryGaps,
-        categoryBuyers,
-        category.description,
-        prepDataForThesis
-      );
-
-      if (!aiRoadmap || !aiDealStructure || !aiBuyerThesis) {
-        console.error(`[Deep Dive] AI generation partially failed: thesis=${aiBuyerThesis ? 'OK' : 'FAILED'}, roadmap=${aiRoadmap ? 'OK' : 'FAILED'}, dealStructure=${aiDealStructure ? 'OK' : 'FAILED'}`);
-      }
-
-      // Build recent deals from category data
-      const recentDeals = (categoryBuyers || [])
-        .filter(b => b.maActivity && b.maActivity.length > 10)
-        .slice(0, 4)
-        .map(b => ({
-          acquirer: b.name,
-          target: "Various targets",
-          date: "Recent",
-          rationale: b.maActivity!,
-        }));
-
-      const generatedContent = {
-        buyerThesis: aiBuyerThesis || `## ${category.name}\n\nAI generation failed. Please retry.`,
-        prepRoadmap: aiRoadmap ? transformAIPrepRoadmapToDB(aiRoadmap, category.name) : [],
-        dealStructure: aiDealStructure ? transformAIDealStructureToDB(aiDealStructure, category.name) : { cashEquitySplit: "", earnoutNorms: "", employmentTerms: "" },
-        recentDeals,
-      };
-
-      console.log(`[Deep Dive] AI results: thesis=${aiBuyerThesis ? `${aiBuyerThesis.length} chars` : 'FAILED'}, roadmap=${aiRoadmap ? 'OK' : 'FAILED'}, dealStructure=${aiDealStructure ? 'OK' : 'FAILED'}`);
-
-      deepDive = await prisma.categoryDeepDive.create({
-        data: {
-          categoryId: category.id,
-          buyerThesis: generatedContent.buyerThesis,
-          dealStructure: generatedContent.dealStructure,
-          prepRoadmap: generatedContent.prepRoadmap,
-          recentDeals: generatedContent.recentDeals,
-        },
+      return NextResponse.json({
+        needsGeneration: true,
+        categoryName: category.name,
+        companyName: category.company.name,
+        fitScore: category.fitScore,
       });
     }
 
-    // Extract enhanced deal structure fields if available
+    // Generation in progress — tell client to keep polling
+    if (deepDive.buyerThesis === "__GENERATING__") {
+      return NextResponse.json({ generating: true });
+    }
+
+    // Generation failed — tell client to show retry
+    if (deepDive.buyerThesis === "__FAILED__") {
+      return NextResponse.json({ generationFailed: true });
+    }
+
+    // Return existing data
     const dealStructureData = deepDive.dealStructure as {
       cashEquitySplit?: string;
       earnoutNorms?: string;
@@ -211,7 +125,6 @@ export async function GET(
           earnoutNorms: dealStructureData.earnoutNorms || "",
           employmentTerms: dealStructureData.employmentTerms || "",
         },
-        // Spec-aligned structured data
         structures: dealStructureData.structures || [],
         tensions: dealStructureData.tensions || (dealStructureData.tensionsWithPreferences || []).map((t, i) => ({
           statement: t.founderPreference,
@@ -226,7 +139,6 @@ export async function GET(
           canBuild: [],
           leverageScore: dealStructureData.negotiationLeverage.leverageScore,
         } : { have: [], against: [], canBuild: [] }),
-        // Legacy deal coaching format (backwards compat)
         dealCoaching: dealStructureData.tensionsWithPreferences ? {
           tensionsWithPreferences: dealStructureData.tensionsWithPreferences,
           negotiationLeverage: dealStructureData.negotiationLeverage,
@@ -242,9 +154,181 @@ export async function GET(
       },
     });
   } catch (error) {
-    console.error("[Universe Deep Dive] Error:", error);
+    console.error("[Universe Deep Dive GET] Error:", error);
     return NextResponse.json(
       { error: "Failed to fetch deep dive", details: error instanceof Error ? error.message : "Unknown error" },
+      { status: 500 }
+    );
+  }
+}
+
+// =============================================================================
+// POST — Trigger deep dive generation (runs server-side, client polls GET)
+// =============================================================================
+
+export async function POST(
+  req: Request,
+  { params }: { params: Promise<{ categoryId: string }> }
+) {
+  try {
+    const session = await getServerSession(authOptions);
+
+    if (!session?.user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { categoryId } = await params;
+
+    const category = await prisma.buyerCategory.findFirst({
+      where: {
+        id: categoryId,
+        company: { userId: session.user.id },
+      },
+      include: {
+        company: {
+          include: {
+            intakeResponses: true,
+            founderContext: true,
+          },
+        },
+        deepDive: true,
+      },
+    });
+
+    if (!category) {
+      return NextResponse.json({ error: "Category not found" }, { status: 404 });
+    }
+
+    // Already generated or in-progress — no-op
+    if (category.deepDive) {
+      const isGenerating = category.deepDive.buyerThesis === "__GENERATING__";
+      const isFailed = category.deepDive.buyerThesis === "__FAILED__";
+      return NextResponse.json({
+        status: isGenerating ? "generating" : isFailed ? "failed" : "already_exists",
+      });
+    }
+
+    // Create placeholder record immediately to prevent duplicate generation
+    await prisma.categoryDeepDive.create({
+      data: {
+        categoryId: category.id,
+        buyerThesis: "__GENERATING__",
+      },
+    });
+
+    console.log("[Deep Dive] Generating AI content for buyer thesis, prep roadmap, and deal structure coaching...");
+
+    try {
+      const intakeContext = category.company.intakeResponses.reduce((acc, response) => {
+        acc[response.questionId] = response.responseText;
+        return acc;
+      }, {} as Record<string, string>);
+
+      const founderContextForAI = {
+        energyLevel: category.company.founderContext?.energyLevel || null,
+        timeHorizon: category.company.founderContext?.timeHorizon || null,
+        dealBreakers: category.company.founderContext?.dealBreakers || intakeContext["deal-breakers"] || null,
+        dealPreferences: intakeContext["deal-preferences"] || null,
+      };
+
+      const categoryStrengths = category.strengths as string[] || [];
+      const categoryGaps = category.gaps as string[] || [];
+      const categoryBuyers = category.exampleBuyers as Array<{ name: string; rationale: string; maActivity?: string }> || [];
+
+      // Run Stage 3A (prep roadmap) and 3B (deal structure) in parallel
+      const [aiRoadmap, aiDealStructure] = await Promise.all([
+        generatePrepRoadmapWithAI(
+          category.company.name,
+          category.name,
+          intakeContext,
+          categoryGaps
+        ),
+        generateDealStructureCoachingWithAI(
+          category.company.name,
+          category.name,
+          intakeContext,
+          founderContextForAI
+        ),
+      ]);
+
+      // Build prep data for thesis
+      const prepDataForThesis = aiRoadmap
+        ? aiRoadmap.prepRoadmap.map((item) => ({
+            action: item.action,
+            improve: item.improve,
+            priority: item.priority,
+            timeline: item.timeline,
+            rationale: item.rationale,
+            whyItMatters: item.whyItMatters,
+            type: item.type,
+          }))
+        : undefined;
+
+      // Run buyer thesis with Stage 3A output as context
+      const aiBuyerThesis = await generateBuyerThesisWithAI(
+        category.company.name,
+        category.name,
+        intakeContext,
+        category.fitScore,
+        categoryStrengths,
+        categoryGaps,
+        categoryBuyers,
+        category.description,
+        prepDataForThesis
+      );
+
+      if (!aiRoadmap || !aiDealStructure || !aiBuyerThesis) {
+        console.error(`[Deep Dive] AI generation partially failed: thesis=${aiBuyerThesis ? 'OK' : 'FAILED'}, roadmap=${aiRoadmap ? 'OK' : 'FAILED'}, dealStructure=${aiDealStructure ? 'OK' : 'FAILED'}`);
+      }
+
+      const recentDeals = (categoryBuyers || [])
+        .filter(b => b.maActivity && b.maActivity.length > 10)
+        .slice(0, 4)
+        .map(b => ({
+          acquirer: b.name,
+          target: "Various targets",
+          date: "Recent",
+          rationale: b.maActivity!,
+        }));
+
+      const generatedContent = {
+        buyerThesis: aiBuyerThesis || `## ${category.name}\n\nAI generation failed. Please retry.`,
+        prepRoadmap: aiRoadmap ? transformAIPrepRoadmapToDB(aiRoadmap, category.name) : [],
+        dealStructure: aiDealStructure ? transformAIDealStructureToDB(aiDealStructure, category.name) : { cashEquitySplit: "", earnoutNorms: "", employmentTerms: "" },
+        recentDeals,
+      };
+
+      console.log(`[Deep Dive] AI results: thesis=${aiBuyerThesis ? `${aiBuyerThesis.length} chars` : 'FAILED'}, roadmap=${aiRoadmap ? 'OK' : 'FAILED'}, dealStructure=${aiDealStructure ? 'OK' : 'FAILED'}`);
+
+      // Update the placeholder record with real data
+      await prisma.categoryDeepDive.update({
+        where: { categoryId: category.id },
+        data: {
+          buyerThesis: generatedContent.buyerThesis,
+          dealStructure: generatedContent.dealStructure,
+          prepRoadmap: generatedContent.prepRoadmap,
+          recentDeals: generatedContent.recentDeals,
+        },
+      });
+
+      return NextResponse.json({ status: "complete" });
+    } catch (aiError) {
+      // Mark as failed so client can detect and offer retry
+      console.error("[Deep Dive] AI generation failed, marking as __FAILED__:", aiError);
+      await prisma.categoryDeepDive.update({
+        where: { categoryId: category.id },
+        data: { buyerThesis: "__FAILED__" },
+      }).catch((dbErr) => console.error("[Deep Dive] Failed to mark as __FAILED__:", dbErr));
+
+      return NextResponse.json(
+        { error: "Generation failed", details: aiError instanceof Error ? aiError.message : "Unknown error" },
+        { status: 500 }
+      );
+    }
+  } catch (error) {
+    console.error("[Universe Deep Dive POST] Error:", error);
+    return NextResponse.json(
+      { error: "Generation failed", details: error instanceof Error ? error.message : "Unknown error" },
       { status: 500 }
     );
   }
@@ -278,18 +362,14 @@ function transformAIDealStructureToDB(
   },
   buyerTypeName?: string
 ) {
-  // Build the cash/equity split with rationale (legacy flat format)
   const cashEquitySplit = `**Likely Structure:** ${aiCoaching.likelyStructure.cashEquitySplit}\n\n${aiCoaching.likelyStructure.rationale}`;
 
-  // Build earnout section with likelihood
   const earnoutLikelihood = aiCoaching.likelyStructure.earnoutLikelihood;
-  const earnoutEmoji = earnoutLikelihood === "high" ? "⚠️" : earnoutLikelihood === "medium" ? "📊" : "✅";
+  const earnoutEmoji = earnoutLikelihood === "high" ? "\u26a0\ufe0f" : earnoutLikelihood === "medium" ? "\ud83d\udcca" : "\u2705";
   const earnoutNorms = `${earnoutEmoji} **Earnout Likelihood:** ${earnoutLikelihood.charAt(0).toUpperCase() + earnoutLikelihood.slice(1)}\n\n${aiCoaching.negotiationLeverage.tacticalAdvice}`;
 
-  // Build employment terms with retention expectation
   const employmentTerms = `**Typical Retention:** ${aiCoaching.likelyStructure.retentionExpectation}\n\n**Mentor Advice:** ${aiCoaching.mentorAdvice}`;
 
-  // Map tensions to spec format with ranking
   const tensions = aiCoaching.tensionsWithPreferences.map((t, i) => ({
     statement: t.founderPreference,
     whyItMatters: t.realityCheck,
@@ -301,7 +381,6 @@ function transformAIDealStructureToDB(
     severity: t.severity,
   }));
 
-  // Map leverage to spec format
   const leverage = {
     have: aiCoaching.negotiationLeverage.strengths,
     against: aiCoaching.negotiationLeverage.weaknesses,
@@ -312,7 +391,6 @@ function transformAIDealStructureToDB(
     leverageScore: aiCoaching.negotiationLeverage.leverageScore,
   };
 
-  // Build per-buyer-type structure entry
   const structureEntry = {
     buyerType: buyerTypeName || "This Buyer Type",
     upfrontCashRange: aiCoaching.likelyStructure.cashEquitySplit,
@@ -333,4 +411,3 @@ function transformAIDealStructureToDB(
     structures: [structureEntry],
   };
 }
-
