@@ -121,12 +121,6 @@ function getFitPillStyle(score: number): React.CSSProperties {
   return { ...base, color: "#A1A1AA", background: "#F4F4F3" };
 }
 
-function computeLeverageScore(have: string[], against: string[]): number {
-  const total = have.length + against.length;
-  if (total === 0) return 50;
-  return Math.round((have.length / total) * 100);
-}
-
 export default function CategoryDeepDivePage() {
   const router = useRouter();
   const params = useParams();
@@ -226,7 +220,7 @@ export default function CategoryDeepDivePage() {
   const otherPrepItems = (data?.prepRoadmap || []).filter((p) => p.priority !== "high");
   const leverageHave = data?.leverage?.have || [];
   const leverageAgainst = data?.leverage?.against || [];
-  const leverageScore = computeLeverageScore(leverageHave, leverageAgainst);
+  const leverageScore = data?.leverage?.leverageScore ?? 50;
   const fitScore = data?.fitScore ?? 0;
 
   return (
@@ -606,24 +600,32 @@ export default function CategoryDeepDivePage() {
             overflow: "hidden",
           }}>
             {/* Cash vs. Equity */}
-            <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
-              <div style={{
-                fontSize: "0.6875rem",
-                fontWeight: 600,
-                color: "#A1A1AA",
-                letterSpacing: "0.06em",
-                textTransform: "uppercase" as const,
-                marginBottom: "0.625rem",
-              }}>Cash vs. Equity</div>
-              <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                {data?.structures?.[0]?.upfrontCashRange || data?.dealStructure?.cashEquitySplit || "Varies"}
-              </div>
-              {data?.structures?.[0]?.rationale && (
-                <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.375rem", flex: 1 }}>
-                  {data.structures[0].rationale}
+            {(() => {
+              const raw = data?.structures?.[0]?.upfrontCashRange || "Varies";
+              const commaIdx = raw.indexOf(",");
+              const titleRaw = commaIdx > 0 ? raw.substring(0, commaIdx) : raw;
+              const title = titleRaw.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+              const detail = commaIdx > 0 ? raw : null;
+              return (
+                <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
+                  <div style={{
+                    fontSize: "0.6875rem",
+                    fontWeight: 600,
+                    color: "#A1A1AA",
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase" as const,
+                    marginBottom: "0.625rem",
+                  }}>Cash vs. Equity</div>
+                  <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                    {title}
+                  </div>
+                  <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                    {detail && <span>{detail}. </span>}
+                    {data?.structures?.[0]?.rationale}
+                  </div>
                 </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Earnout */}
             <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
@@ -635,25 +637,45 @@ export default function CategoryDeepDivePage() {
                 textTransform: "uppercase" as const,
                 marginBottom: "0.625rem",
               }}>Earnout</div>
-              <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                {data?.structures?.[0]?.earnoutLikelihood || data?.dealStructure?.earnoutNorms || "TBD"}
+              <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                {data?.structures?.[0]?.earnoutLikelihood
+                  ? data.structures[0].earnoutLikelihood.charAt(0).toUpperCase() + data.structures[0].earnoutLikelihood.slice(1) + " Likelihood"
+                  : "TBD"}
               </div>
+              {data?.leverage?.tacticalAdvice && (
+                <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                  {data.leverage.tacticalAdvice}
+                </div>
+              )}
             </div>
 
             {/* Retention */}
-            <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column" }}>
-              <div style={{
-                fontSize: "0.6875rem",
-                fontWeight: 600,
-                color: "#A1A1AA",
-                letterSpacing: "0.06em",
-                textTransform: "uppercase" as const,
-                marginBottom: "0.625rem",
-              }}>Retention</div>
-              <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                {data?.structures?.[0]?.retentionExpectation || data?.dealStructure?.employmentTerms || "TBD"}
-              </div>
-            </div>
+            {(() => {
+              const raw = data?.structures?.[0]?.retentionExpectation || "TBD";
+              const splitMatch = raw.match(/^(.+?\b(?:months?|years?)\b)(.*)/i);
+              const titleRaw = splitMatch ? splitMatch[1] : raw;
+              const title = titleRaw.replace(/\bmonth\b/gi, "Months").replace(/\byear\b/gi, "Years").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+              const rest = splitMatch?.[2]?.replace(/^\s*(?:with|,)\s*/i, "").trim() || null;
+              return (
+                <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column" }}>
+                  <div style={{
+                    fontSize: "0.6875rem",
+                    fontWeight: 600,
+                    color: "#A1A1AA",
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase" as const,
+                    marginBottom: "0.625rem",
+                  }}>Retention</div>
+                  <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                    {title}
+                  </div>
+                  <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                    {rest && <span>{rest.charAt(0).toUpperCase() + rest.slice(1)}. </span>}
+                    {data?.mentorAdvice}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
 

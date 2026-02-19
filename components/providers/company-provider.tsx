@@ -85,6 +85,10 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status === "loading") return;
+    if (status === "unauthenticated") {
+      setLoading(false);
+      return;
+    }
     fetchCompanies();
   }, [status, fetchCompanies]);
 

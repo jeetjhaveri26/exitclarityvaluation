@@ -90,18 +90,19 @@ export function buildDealStructureCoachingPrompt(
     dealPreferences?: string | null;
   }
 ): string {
+  const founderLines: string[] = [];
+  if (founderContext.energyLevel) founderLines.push(`Energy Level: ${founderContext.energyLevel}`);
+  if (founderContext.timeHorizon) founderLines.push(`Timeline: ${founderContext.timeHorizon}`);
+  if (founderContext.dealBreakers) founderLines.push(`Deal Breakers: ${founderContext.dealBreakers}`);
+  if (founderContext.dealPreferences) founderLines.push(`Deal Preferences: ${founderContext.dealPreferences}`);
+  const founderSection = founderLines.length > 0 ? `\nFOUNDER CONTEXT:\n${founderLines.join("\n")}\n` : "";
+
   return `Generate deal structure coaching for this company targeting a specific buyer category.
 
 COMPANY: ${companyName}
 
 BUYER CATEGORY: ${buyerCategoryName}
-
-FOUNDER CONTEXT:
-Energy Level: ${founderContext.energyLevel || "Not specified"}
-Timeline: ${founderContext.timeHorizon || "Not specified"}
-Deal Breakers: ${founderContext.dealBreakers || "Not specified"}
-Deal Preferences: ${founderContext.dealPreferences || "Not specified"}
-
+${founderSection}
 INTAKE DATA:
 ${formatIntakeData(ctx)}`;
 }
@@ -215,15 +216,18 @@ export function buildDecisionMemoPrompt(
         ? `  Have: ${cat.leverage.have.join("; ")}\n  Against: ${cat.leverage.against.join("; ")}`
         : "  No leverage data";
 
+      const dealLines: string[] = [];
+      if (cat.dealStructure?.cashEquitySplit) dealLines.push(`  Cash/Equity: ${cat.dealStructure.cashEquitySplit}`);
+      if (cat.dealStructure?.earnoutNorms) dealLines.push(`  Earnout: ${cat.dealStructure.earnoutNorms}`);
+      if (cat.dealStructure?.employmentTerms) dealLines.push(`  Employment: ${cat.dealStructure.employmentTerms}`);
+      const dealSection = dealLines.length > 0 ? `Deal Structure:\n${dealLines.join("\n")}` : "";
+
       return `
 --- CATEGORY: ${cat.name} (Fit: ${cat.fitScore}/100) ---
 Description: ${cat.description}
 Strengths: ${cat.strengths.join("; ")}
 Gaps: ${cat.gaps.join("; ")}
-Deal Structure:
-  Cash/Equity: ${cat.dealStructure?.cashEquitySplit || "Not specified"}
-  Earnout: ${cat.dealStructure?.earnoutNorms || "Not specified"}
-  Employment: ${cat.dealStructure?.employmentTerms || "Not specified"}
+${dealSection}
 Top Tensions:
 ${tensionsSummary || "  None identified"}
 Leverage:
@@ -231,16 +235,17 @@ ${leverageSummary}`;
     })
     .join("\n");
 
+  const memoFounderLines: string[] = [];
+  if (founderContext.energyLevel) memoFounderLines.push(`Energy: ${founderContext.energyLevel}`);
+  if (founderContext.timeHorizon) memoFounderLines.push(`Timeline: ${founderContext.timeHorizon}`);
+  if (founderContext.dealPreferences) memoFounderLines.push(`Deal Preferences: ${founderContext.dealPreferences}`);
+  if (founderContext.dealBreakers) memoFounderLines.push(`Deal Breakers: ${founderContext.dealBreakers}`);
+  const memoFounderSection = memoFounderLines.length > 0 ? `\nFOUNDER CONTEXT:\n${memoFounderLines.join("\n")}\n` : "";
+
   return `Generate a Decision Memo comparing buyer categories for this company.
 
 COMPANY: ${companyName}
-
-FOUNDER CONTEXT:
-Energy: ${founderContext.energyLevel || "Not specified"}
-Timeline: ${founderContext.timeHorizon || "Not specified"}
-Deal Preferences: ${founderContext.dealPreferences || "Not specified"}
-Deal Breakers: ${founderContext.dealBreakers || "Not specified"}
-
+${memoFounderSection}
 CATEGORIES TO COMPARE:
 ${categorySummaries}`;
 }

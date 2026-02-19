@@ -13,14 +13,16 @@ export default function SignIn() {
   const [submitted, setSubmitted] = useState(false);
   const [isDev, setIsDev] = useState(false);
   const [useDevMode, setUseDevMode] = useState(false);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Detect dev mode on client side
+  // Detect dev mode on client side (runs once)
   useEffect(() => {
     const isLocalhost = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
     const devModeEnabled = process.env.NEXT_PUBLIC_DEV_MODE === "true" || isLocalhost;
     setIsDev(devModeEnabled);
     setUseDevMode(devModeEnabled);
+    setReady(true);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -62,6 +64,10 @@ export default function SignIn() {
       setIsLoading(false);
     }
   };
+
+  if (!ready) {
+    return <div className="min-h-screen bg-white" />;
+  }
 
   if (submitted) {
     return (

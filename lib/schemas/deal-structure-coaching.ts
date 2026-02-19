@@ -27,6 +27,7 @@ export const DealStructureCoachingResponseSchema = {
     strengths: ["string — specific leverage factors the founder has"],
     weaknesses: ["string — factors eroding leverage"],
     tacticalAdvice: "string — actionable guidance on using leverage",
+    leverageScore: "number 0-100 — overall negotiation leverage score reflecting the balance and weight of strengths vs weaknesses. Not just a count: a single critical weakness can outweigh many minor strengths. 70+ means strong position, 40-70 moderate, below 40 weak.",
   },
   mentorAdvice:
     "string — 2-3 sentences of direct, personal advice to the founder",

@@ -140,6 +140,7 @@ interface DealStructureCoachingResponseAI {
     strengths: string[];
     weaknesses: string[];
     tacticalAdvice: string;
+    leverageScore?: number;
   };
   mentorAdvice: string;
 }

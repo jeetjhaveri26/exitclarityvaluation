@@ -177,6 +177,7 @@ export async function GET(
         strengths: string[];
         weaknesses: string[];
         tacticalAdvice: string;
+        leverageScore?: number;
       };
       leverage?: {
         have: string[];
@@ -185,6 +186,7 @@ export async function GET(
         strengths?: string[];
         weaknesses?: string[];
         tacticalAdvice?: string;
+        leverageScore?: number;
       };
       mentorAdvice?: string;
       structures?: Array<{
@@ -222,6 +224,7 @@ export async function GET(
           have: dealStructureData.negotiationLeverage.strengths,
           against: dealStructureData.negotiationLeverage.weaknesses,
           canBuild: [],
+          leverageScore: dealStructureData.negotiationLeverage.leverageScore,
         } : { have: [], against: [], canBuild: [] }),
         // Legacy deal coaching format (backwards compat)
         dealCoaching: dealStructureData.tensionsWithPreferences ? {
@@ -269,6 +272,7 @@ function transformAIDealStructureToDB(
       strengths: string[];
       weaknesses: string[];
       tacticalAdvice: string;
+      leverageScore?: number;
     };
     mentorAdvice: string;
   },
@@ -305,6 +309,7 @@ function transformAIDealStructureToDB(
     strengths: aiCoaching.negotiationLeverage.strengths,
     weaknesses: aiCoaching.negotiationLeverage.weaknesses,
     tacticalAdvice: aiCoaching.negotiationLeverage.tacticalAdvice,
+    leverageScore: aiCoaching.negotiationLeverage.leverageScore,
   };
 
   // Build per-buyer-type structure entry
