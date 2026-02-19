@@ -311,6 +311,13 @@ function FitPill({ score }: { score: number }) {
 /* ------------------------------------------------------------------ */
 
 export function DecisionMemoPdf({ data }: { data: DecisionMemoPdfData }) {
+  // Filter out marketing CTAs from next steps (same as web version)
+  const filteredNextSteps = data.nextSteps.filter(
+    (step) =>
+      !step.toLowerCase().includes("contact help@") &&
+      !step.toLowerCase().includes("exitvelocity")
+  );
+
   // Column widths for comparison table (percentage approximations)
   const colW = {
     name: "16%",
@@ -397,8 +404,13 @@ export function DecisionMemoPdf({ data }: { data: DecisionMemoPdfData }) {
               </View>
             ))}
           </View>
+        </View>
+        <PageFooter documentType="Decision Memo" />
+      </Page>
 
-          {/* ---- Tradeoffs ---- */}
+      {/* ---- What You Get vs What You Give Up (separate page) ---- */}
+      <Page size="LETTER" style={shared.page} wrap>
+        <View style={shared.contentWrap}>
           <SectionHeader
             title="What You Get vs. What You Give Up"
             subtitle="Detailed comparison by category"
@@ -545,17 +557,19 @@ export function DecisionMemoPdf({ data }: { data: DecisionMemoPdfData }) {
           </View>
 
           {/* Next Steps */}
-          <View style={{ marginBottom: 12 }} wrap={false}>
-            <Text style={s.nextStepsTitle}>Next Steps</Text>
-            {data.nextSteps.map((step, i) => (
-              <View key={i} style={s.nextStepItem}>
-                <View style={{ marginRight: 6, marginTop: 1 }}>
-                  <ArrowRightIcon size={10} color={colors.gray400} />
+          {filteredNextSteps.length > 0 && (
+            <View style={{ marginBottom: 12 }} wrap={false}>
+              <Text style={s.nextStepsTitle}>Next Steps</Text>
+              {filteredNextSteps.map((step, i) => (
+                <View key={i} style={s.nextStepItem}>
+                  <View style={{ marginRight: 6, marginTop: 1 }}>
+                    <ArrowRightIcon size={10} color={colors.gray400} />
+                  </View>
+                  <Text style={shared.listText}>{step}</Text>
                 </View>
-                <Text style={shared.listText}>{step}</Text>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+          )}
 
           <CtaBlock />
         </View>

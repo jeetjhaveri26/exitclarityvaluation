@@ -40,10 +40,14 @@ export function CompanySelector() {
       });
       if (res.ok) {
         const data = await res.json();
-        await refreshCompanies();
+        // Set selected company FIRST (saves to localStorage) so that
+        // refreshCompanies() picks it up and guards don't see null
         setSelectedCompany(data.company);
         setOpen(false);
         router.push("/intake");
+        // Refresh list in the background — won't overwrite selection
+        // because localStorage now has the new company ID
+        refreshCompanies();
       }
     } catch {
       // Silent fail

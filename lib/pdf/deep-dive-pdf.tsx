@@ -70,6 +70,7 @@ export interface DeepDivePdfData {
     upfrontCashRange: string;
     earnoutLikelihood: string;
     retentionExpectation: string;
+    rationale?: string;
   }>;
   tensions: Array<{
     statement: string;
@@ -82,6 +83,7 @@ export interface DeepDivePdfData {
     have: string[];
     against: string[];
     canBuild: string[];
+    tacticalAdvice?: string;
   };
   mentorAdvice: string | null;
   prepRoadmap: Array<{
@@ -95,6 +97,8 @@ export interface DeepDivePdfData {
     targetGood?: string;
     targetMinimumViable?: string;
     currentState?: string | null;
+    whatToBuild?: string;
+    mentorTip?: string;
   }>;
 }
 
@@ -358,6 +362,37 @@ const s = StyleSheet.create({
     flex: 1,
   },
 
+  /* ---- Prep detail rows (What to Build / Mentor Tip) ---- */
+  prepDetailRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    backgroundColor: colors.slate50,
+    borderRadius: 4,
+    marginTop: 6,
+    overflow: "hidden",
+  },
+  prepDetailRowMentor: {
+    backgroundColor: "#fefce8",
+  },
+  prepDetailIcon: {
+    marginRight: 5,
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  prepDetailLabel: {
+    fontSize: 8,
+    fontFamily: "Helvetica-Bold",
+    color: colors.slate600,
+  },
+  prepDetailContent: {
+    fontSize: 8,
+    lineHeight: 1.55,
+    color: colors.slate500,
+    flex: 1,
+  },
+
   /* ---- Mentor callout ---- */
   mentorCallout: {
     flexDirection: "row",
@@ -554,31 +589,62 @@ export function DeepDivePdf({ data }: { data: DeepDivePdfData }) {
             <Text style={shared.subSectionTitle}>Expected Deal Structure</Text>
           </View>
           <View style={s.structureGrid}>
-            <View style={s.structureCard}>
-              <Text style={s.structureLabel}>CASH VS. EQUITY</Text>
-              <Text style={s.structureValue}>
-                {data.structures?.[0]?.upfrontCashRange ||
-                  data.dealStructure.cashEquitySplit ||
-                  "Varies by deal"}
-              </Text>
-            </View>
-            <View style={s.structureCard}>
-              <Text style={s.structureLabel}>EARNOUT EXPECTATIONS</Text>
-              <Text style={s.structureValue}>
-                {data.structures?.[0]?.earnoutLikelihood
-                  ? `Likelihood: ${data.structures[0].earnoutLikelihood}`
-                  : data.dealStructure.earnoutNorms ||
-                    "Depends on risk allocation"}
-              </Text>
-            </View>
-            <View style={[s.structureCard, s.structureCardLast]}>
-              <Text style={s.structureLabel}>RETENTION & TRANSITION</Text>
-              <Text style={s.structureValue}>
-                {data.structures?.[0]?.retentionExpectation ||
-                  data.dealStructure.employmentTerms ||
-                  "Negotiated case-by-case"}
-              </Text>
-            </View>
+            {/* Cash vs. Equity */}
+            {(() => {
+              const raw = data.structures?.[0]?.upfrontCashRange || data.dealStructure.cashEquitySplit || "Varies by deal";
+              const commaIdx = raw.indexOf(",");
+              const title = commaIdx > 0 ? raw.substring(0, commaIdx) : raw;
+              const detail = commaIdx > 0 ? raw : null;
+              const rationale = data.structures?.[0]?.rationale || "";
+              const subtext = [detail, rationale].filter(Boolean).join(". ");
+              return (
+                <View style={s.structureCard}>
+                  <Text style={s.structureLabel}>CASH VS. EQUITY</Text>
+                  <Text style={[s.structureValue, { fontFamily: "Helvetica-Bold" }]}>{title}</Text>
+                  {subtext ? <Text style={[s.structureValue, { marginTop: 3, fontSize: 8 }]}>{subtext}</Text> : null}
+                </View>
+              );
+            })()}
+            {/* Earnout */}
+            {(() => {
+              const likelihood = data.structures?.[0]?.earnoutLikelihood;
+              const earnoutTitle = likelihood
+                ? `${likelihood.charAt(0).toUpperCase() + likelihood.slice(1)} Likelihood`
+                : "TBD";
+              const rawNorms = data.dealStructure.earnoutNorms || "";
+              const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/\s+/g, " ").trim();
+              const tacticalRaw = data.leverage?.tacticalAdvice || "";
+              const parts: string[] = [];
+              if (cleanNorms && cleanNorms !== tacticalRaw) parts.push(cleanNorms);
+              if (tacticalRaw) parts.push(tacticalRaw);
+              const subtext = parts.length > 0 ? parts.join(" ") : null;
+              return (
+                <View style={s.structureCard}>
+                  <Text style={s.structureLabel}>EARNOUT EXPECTATIONS</Text>
+                  <Text style={[s.structureValue, { fontFamily: "Helvetica-Bold" }]}>{earnoutTitle}</Text>
+                  {subtext && <Text style={[s.structureValue, { marginTop: 3, fontSize: 8 }]}>{subtext}</Text>}
+                </View>
+              );
+            })()}
+            {/* Retention */}
+            {(() => {
+              const raw = data.structures?.[0]?.retentionExpectation || data.dealStructure.employmentTerms || "Negotiated case-by-case";
+              const splitMatch = raw.match(/^(.+?\b(?:months?|years?)\b)(.*)/i);
+              const title = splitMatch ? splitMatch[1] : raw;
+              const rest = splitMatch?.[2]?.replace(/^\s*(?:with|,)\s*/i, "").trim() || null;
+              const mentor = data.mentorAdvice || "";
+              const parts: string[] = [];
+              if (rest) parts.push(rest.charAt(0).toUpperCase() + rest.slice(1));
+              if (mentor) parts.push(mentor);
+              const subtext = parts.length > 0 ? parts.join(". ") : null;
+              return (
+                <View style={[s.structureCard, s.structureCardLast]}>
+                  <Text style={s.structureLabel}>RETENTION & TRANSITION</Text>
+                  <Text style={[s.structureValue, { fontFamily: "Helvetica-Bold" }]}>{title}</Text>
+                  {subtext && <Text style={[s.structureValue, { marginTop: 3, fontSize: 8 }]}>{subtext}</Text>}
+                </View>
+              );
+            })()}
           </View>
 
           {/* Tensions */}
@@ -765,6 +831,28 @@ export function DeepDivePdf({ data }: { data: DeepDivePdfData }) {
                       )}
                     </View>
                   )}
+                  {item.whatToBuild && (
+                    <View style={s.prepDetailRow}>
+                      <View style={s.prepDetailIcon}>
+                        <SparklesIcon size={9} color={colors.slate500} />
+                      </View>
+                      <Text style={s.prepDetailContent}>
+                        <Text style={s.prepDetailLabel}>What to Build  </Text>
+                        {item.whatToBuild}
+                      </Text>
+                    </View>
+                  )}
+                  {item.mentorTip && (
+                    <View style={[s.prepDetailRow, s.prepDetailRowMentor]}>
+                      <View style={s.prepDetailIcon}>
+                        <SparklesIcon size={9} color={colors.slate500} />
+                      </View>
+                      <Text style={s.prepDetailContent}>
+                        <Text style={s.prepDetailLabel}>Mentor Tip  </Text>
+                        {item.mentorTip}
+                      </Text>
+                    </View>
+                  )}
                 </View>
               ))}
             </View>
@@ -822,6 +910,28 @@ export function DeepDivePdf({ data }: { data: DeepDivePdfData }) {
                           </Text>
                         </View>
                       )}
+                    </View>
+                  )}
+                  {item.whatToBuild && (
+                    <View style={s.prepDetailRow}>
+                      <View style={s.prepDetailIcon}>
+                        <SparklesIcon size={9} color={colors.slate500} />
+                      </View>
+                      <Text style={s.prepDetailContent}>
+                        <Text style={s.prepDetailLabel}>What to Build  </Text>
+                        {item.whatToBuild}
+                      </Text>
+                    </View>
+                  )}
+                  {item.mentorTip && (
+                    <View style={[s.prepDetailRow, s.prepDetailRowMentor]}>
+                      <View style={s.prepDetailIcon}>
+                        <SparklesIcon size={9} color={colors.slate500} />
+                      </View>
+                      <Text style={s.prepDetailContent}>
+                        <Text style={s.prepDetailLabel}>Mentor Tip  </Text>
+                        {item.mentorTip}
+                      </Text>
                     </View>
                   )}
                 </View>

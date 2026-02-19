@@ -105,6 +105,11 @@ export async function GET(req: Request) {
           };
         })();
 
+        // Extract tacticalAdvice for earnout explanation
+        const nl = ds.negotiationLeverage as { tacticalAdvice?: string } | undefined;
+        const lev = ds.leverage as { tacticalAdvice?: string } | undefined;
+        const tacticalAdvice = lev?.tacticalAdvice || nl?.tacticalAdvice || null;
+
         return {
           id: cat.id,
           name: cat.name,
@@ -113,6 +118,7 @@ export async function GET(req: Request) {
           tensions,
           leverage,
           mentorAdvice: (ds.mentorAdvice as string) || null,
+          tacticalAdvice,
           dealStructure: {
             cashEquitySplit: (ds.cashEquitySplit as string) || "",
             earnoutNorms: (ds.earnoutNorms as string) || "",

@@ -162,28 +162,38 @@ export default function MemoPage() {
     }
   };
 
+  const [pdfLoading, setPdfLoading] = useState(false);
+
   const handleDownloadPDF = async () => {
-    if (!memo?.decisionMemo) return;
-    const { pdf } = await import("@react-pdf/renderer");
-    const { DecisionMemoPdf } = await import("@/lib/pdf/decision-memo-pdf");
-    const dm = memo.decisionMemo;
-    const pdfData = {
-      companyName: dm.companyName,
-      executiveSummary: dm.executiveSummary,
-      categories: dm.categories,
-      closingSummary: dm.closingSummary,
-      tradeoffMatrix: dm.tradeoffMatrix,
-      tensionsToResolve: dm.tensionsToResolve,
-      recommendation: dm.recommendation,
-      nextSteps: dm.nextSteps,
-    };
-    const blob = await pdf(<DecisionMemoPdf data={pdfData} />).toBlob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${dm.companyName || "ExitClarity"}_Decision_Memo.pdf`;
-    link.click();
-    URL.revokeObjectURL(url);
+    if (!memo?.decisionMemo || pdfLoading) return;
+    setPdfLoading(true);
+    try {
+      const { pdf } = await import("@react-pdf/renderer");
+      const { DecisionMemoPdf } = await import("@/lib/pdf/decision-memo-pdf");
+      const dm = memo.decisionMemo;
+      const pdfData = {
+        companyName: dm.companyName,
+        executiveSummary: dm.executiveSummary,
+        categories: dm.categories,
+        closingSummary: dm.closingSummary,
+        tradeoffMatrix: dm.tradeoffMatrix,
+        tensionsToResolve: dm.tensionsToResolve,
+        recommendation: dm.recommendation,
+        nextSteps: dm.nextSteps,
+      };
+      const blob = await pdf(<DecisionMemoPdf data={pdfData} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${dm.companyName || "ExitClarity"}_Decision_Memo.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("[Memo PDF] Download failed:", err);
+      setError("PDF download failed. Please try again.");
+    } finally {
+      setPdfLoading(false);
+    }
   };
 
   // Filter next steps to remove marketing CTAs
@@ -285,7 +295,7 @@ export default function MemoPage() {
               onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
               onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
             >
-              &darr; Download PDF
+              {pdfLoading ? "Generating..." : "↓ Download PDF"}
             </button>
           </div>
         </div>
@@ -666,7 +676,7 @@ export default function MemoPage() {
               onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
               onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
             >
-              &darr; Download PDF
+              {pdfLoading ? "Generating..." : "↓ Download PDF"}
             </button>
           </div>
         </div>

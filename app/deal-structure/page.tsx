@@ -38,6 +38,7 @@ interface CategoryDealData {
   tensions: Tension[];
   leverage: Leverage;
   mentorAdvice: string | null;
+  tacticalAdvice: string | null;
   dealStructure: {
     cashEquitySplit: string;
     earnoutNorms: string;
@@ -204,40 +205,83 @@ export default function DealStructurePage() {
                     overflow: "hidden",
                   }}>
                     {/* Cash vs. Equity */}
-                    <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
-                      <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
-                        Cash vs. Equity
-                      </div>
-                      <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                        {activeCategory.structures[0]?.upfrontCashRange || activeCategory.dealStructure.cashEquitySplit || "Varies by deal"}
-                      </div>
-                    </div>
-                    {/* Earnout */}
-                    <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
-                      <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
-                        Earnout
-                      </div>
-                      <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                        {activeCategory.structures[0]?.earnoutLikelihood || activeCategory.dealStructure.earnoutNorms || "Depends on risk allocation"}
-                      </div>
-                    </div>
-                    {/* Retention */}
-                    <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column" }}>
-                      <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
-                        Retention
-                      </div>
-                      <div style={{ fontSize: "1.0625rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                        {activeCategory.structures[0]?.retentionExpectation || activeCategory.dealStructure.employmentTerms || "Negotiated case-by-case"}
-                      </div>
-                    </div>
-                  </div>
+                    {(() => {
+                      const raw = activeCategory.structures[0]?.upfrontCashRange || activeCategory.dealStructure.cashEquitySplit || "Varies by deal";
+                      const commaIdx = raw.indexOf(",");
+                      const titleRaw = commaIdx > 0 ? raw.substring(0, commaIdx) : raw;
+                      const title = titleRaw.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+                      const detail = commaIdx > 0 ? raw : null;
+                      return (
+                        <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
+                          <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
+                            Cash vs. Equity
+                          </div>
+                          <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                            {title}
+                          </div>
+                          <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                            {detail && <span>{detail}. </span>}
+                            {activeCategory.structures[0]?.rationale}
+                          </div>
+                        </div>
+                      );
+                    })()}
 
-                  {/* Rationale */}
-                  {activeCategory.structures[0]?.rationale && (
-                    <p style={{ fontSize: "0.875rem", color: "#A1A1AA", marginTop: "0.75rem", fontStyle: "italic", lineHeight: 1.5 }}>
-                      {activeCategory.structures[0].rationale}
-                    </p>
-                  )}
+                    {/* Earnout */}
+                    {(() => {
+                      const likelihood = activeCategory.structures[0]?.earnoutLikelihood;
+                      const earnoutTitle = likelihood
+                        ? likelihood.charAt(0).toUpperCase() + likelihood.slice(1) + " Likelihood"
+                        : "TBD";
+                      // earnoutNorms may contain raw markdown — strip it for subtext
+                      const rawNorms = activeCategory.dealStructure.earnoutNorms || "";
+                      const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/\s+/g, " ").trim();
+                      const tacticalRaw = activeCategory.tacticalAdvice || "";
+                      // Deduplicate: if cleanNorms is essentially the same as tacticalAdvice, only show one
+                      const subtextParts: string[] = [];
+                      if (cleanNorms && cleanNorms !== tacticalRaw) subtextParts.push(cleanNorms);
+                      if (tacticalRaw) subtextParts.push(tacticalRaw);
+                      const subtext = subtextParts.length > 0 ? subtextParts.join(" ") : null;
+                      return (
+                        <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
+                          <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
+                            Earnout
+                          </div>
+                          <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                            {earnoutTitle}
+                          </div>
+                          {subtext && (
+                            <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                              {subtext}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
+
+                    {/* Retention */}
+                    {(() => {
+                      const raw = activeCategory.structures[0]?.retentionExpectation || activeCategory.dealStructure.employmentTerms || "Negotiated case-by-case";
+                      const splitMatch = raw.match(/^(.+?\b(?:months?|years?)\b)(.*)/i);
+                      const titleRaw = splitMatch ? splitMatch[1] : raw;
+                      const title = titleRaw.replace(/\bmonth\b/gi, "Months").replace(/\byear\b/gi, "Years").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+                      const rest = splitMatch?.[2]?.replace(/^\s*(?:with|,)\s*/i, "").trim() || null;
+                      return (
+                        <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column" }}>
+                          <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
+                            Retention
+                          </div>
+                          <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                            {title}
+                          </div>
+                          <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                            {rest && <span>{rest.charAt(0).toUpperCase() + rest.slice(1)}. </span>}
+                            {activeCategory.mentorAdvice}
+                          </div>
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
 
                 {/* Tensions */}

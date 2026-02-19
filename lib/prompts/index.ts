@@ -59,7 +59,4 @@ export function buildSystemPrompt(
 }
 
 // =============================================================================
-// EXPORTS FOR BACKWARDS COMPATIBILITY
 // =============================================================================
-
-export const MA_SYSTEM_PROMPT = MASTER_PROMPT;

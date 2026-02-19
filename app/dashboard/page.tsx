@@ -1,72 +1,81 @@
-import { getServerSession } from "next-auth";
-import { redirect } from "next/navigation";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
 import { DashboardClient } from "@/components/dashboard-client";
-
-interface DashboardCategory {
-  id: string;
-  name: string;
-  fitScore: number;
-  hasDeepDive: boolean;
-}
+import { LoadingSkeleton } from "@/components/loading-skeleton";
+import { useCompany } from "@/components/providers/company-provider";
 
 interface DashboardData {
   companyName: string;
   sector: string | null;
   stage: string | null;
-  categories: DashboardCategory[];
+  categories: Array<{
+    id: string;
+    name: string;
+    fitScore: number;
+    hasDeepDive: boolean;
+  }>;
   hasMemo: boolean;
   hasPrep: boolean;
   hasDealStructure: boolean;
 }
 
-export default async function Dashboard() {
-  const session = await getServerSession(authOptions);
+export default function Dashboard() {
+  const router = useRouter();
+  const { selectedCompany, loading: companyLoading } = useCompany();
+  const [data, setData] = useState<DashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  if (!session?.user) {
-    redirect("/auth/signin");
+  // Guard: redirect to onboarding if no company after loading
+  useEffect(() => {
+    if (!companyLoading && !selectedCompany) {
+      router.push("/onboarding");
+    }
+  }, [companyLoading, selectedCompany, router]);
+
+  // Fetch dashboard data for the selected company
+  useEffect(() => {
+    if (!selectedCompany?.id) return;
+
+    const fetchDashboard = async () => {
+      setLoading(true);
+      try {
+        const res = await fetch(`/api/dashboard?companyId=${selectedCompany.id}`);
+        if (res.ok) {
+          const json = await res.json();
+          setData(json);
+        } else if (res.status === 404) {
+          // Company has no data yet — show empty state
+          setData({
+            companyName: selectedCompany.name,
+            sector: null,
+            stage: null,
+            categories: [],
+            hasMemo: false,
+            hasPrep: false,
+            hasDealStructure: false,
+          });
+        }
+      } catch {
+        // Network error
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDashboard();
+  }, [selectedCompany?.id, selectedCompany?.name]);
+
+  if (companyLoading || loading || !data) {
+    return (
+      <div style={{ minHeight: "100vh", background: "var(--bg)" }}>
+        <AppHeader />
+        <LoadingSkeleton message="Loading dashboard..." subMessage="Fetching your company data" isLoading={true} />
+      </div>
+    );
   }
-
-  const company = await prisma.company.findFirst({
-    where: { userId: session.user.id },
-    include: {
-      buyerCategories: {
-        select: {
-          id: true,
-          name: true,
-          fitScore: true,
-          deepDive: { select: { id: true } },
-        },
-        orderBy: { fitScore: "desc" },
-      },
-      memo: { select: { id: true } },
-    },
-  });
-
-  if (!company) {
-    redirect("/onboarding");
-  }
-
-  const deepDiveCount = company.buyerCategories.filter(
-    (c) => c.deepDive !== null
-  ).length;
-
-  const data: DashboardData = {
-    companyName: company.name,
-    sector: company.sector,
-    stage: company.stage,
-    categories: company.buyerCategories.map((c) => ({
-      id: c.id,
-      name: c.name,
-      fitScore: c.fitScore,
-      hasDeepDive: c.deepDive !== null,
-    })),
-    hasMemo: company.memo !== null,
-    hasPrep: deepDiveCount > 0,
-    hasDealStructure: deepDiveCount > 0,
-  };
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)" }}>

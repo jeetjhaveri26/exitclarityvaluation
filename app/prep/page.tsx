@@ -225,25 +225,36 @@ export default function PrepRoadmapPage() {
   const highCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "high").length;
   const mediumCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "medium").length;
 
+  const [pdfLoading, setPdfLoading] = useState(false);
+
   const handleDownloadPDF = async () => {
-    const { pdf } = await import("@react-pdf/renderer");
-    const { PrepRoadmapPdf } = await import("@/lib/pdf/prep-roadmap-pdf");
-    const lowCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "low").length;
-    const pdfData = {
-      companyName: data?.companyName || "ExitClarity",
-      categoryCount: data?.categories.length || 0,
-      items: consolidatedItems,
-      highCount,
-      mediumCount,
-      lowCount,
-    };
-    const blob = await pdf(<PrepRoadmapPdf data={pdfData} />).toBlob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${data?.companyName || "ExitClarity"}_Prep_Roadmap.pdf`;
-    link.click();
-    URL.revokeObjectURL(url);
+    if (pdfLoading) return;
+    setPdfLoading(true);
+    try {
+      const { pdf } = await import("@react-pdf/renderer");
+      const { PrepRoadmapPdf } = await import("@/lib/pdf/prep-roadmap-pdf");
+      const lowCount = consolidatedItems.filter((i) => i.priority.toLowerCase() === "low").length;
+      const pdfData = {
+        companyName: data?.companyName || "ExitClarity",
+        categoryCount: data?.categories.length || 0,
+        items: consolidatedItems,
+        highCount,
+        mediumCount,
+        lowCount,
+      };
+      const blob = await pdf(<PrepRoadmapPdf data={pdfData} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${data?.companyName || "ExitClarity"}_Prep_Roadmap.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("[Prep PDF] Download failed:", err);
+      setError("PDF download failed. Please try again.");
+    } finally {
+      setPdfLoading(false);
+    }
   };
 
   const toggleReadiness = (key: string) => {
@@ -366,7 +377,7 @@ export default function PrepRoadmapPage() {
                   onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
                   onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
                 >
-                  &darr; PDF
+                  {pdfLoading ? "Generating..." : "↓ PDF"}
                 </button>
               </div>
             </div>

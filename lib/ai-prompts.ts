@@ -11,21 +11,6 @@
 // AI sees the founder's words unfiltered.
 // =============================================================================
 
-import { MASTER_PROMPT } from "./prompts";
-
-// Re-export for backwards compatibility
-export const MA_SYSTEM_PROMPT = MASTER_PROMPT;
-
-// Re-export system prompt builders used by admin testing route and ai-service
-export {
-  buildSystemPrompt,
-  STAGE_2_BUYER_CATEGORIES_PROMPT,
-  STAGE_3A_PREP_PROMPT,
-  STAGE_3B_DEAL_PROMPT,
-  STAGE_4A_VALUE_PROMPT,
-  STAGE_4B_MARKET_PROMPT,
-} from "./prompts";
-
 // =============================================================================
 // HELPER: Format intake data as key-value pairs
 // =============================================================================

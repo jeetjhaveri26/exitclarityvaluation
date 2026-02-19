@@ -17,36 +17,25 @@ export default function Onboarding() {
     setError(null);
 
     try {
-      const response = await fetch("/api/company/create", {
+      const response = await fetch("/api/companies", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          name: "My Company",
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "My Company" }),
       });
 
       if (response.ok) {
-        const newCompany = await response.json();
-        // Refresh the company list and set the new company as selected
-        // BEFORE navigating to intake, so selectedCompany.id is available
-        await refreshCompanies();
-        setSelectedCompany({
-          id: newCompany.id,
-          name: newCompany.name,
-          sector: newCompany.sector || null,
-          stage: newCompany.stage || null,
-          currentStep: newCompany.currentStep || "intake",
-          createdAt: newCompany.createdAt,
-          _count: { buyerCategories: 0 },
-        });
-        router.push("/intake");
-      } else {
         const data = await response.json();
-        setError(data.error || "Failed to start");
+        // Set selected company FIRST (saves to localStorage) so that
+        // refreshCompanies() picks it up and guards don't see null
+        setSelectedCompany(data.company);
+        router.push("/intake");
+        // Refresh list in the background
+        refreshCompanies();
+      } else {
+        const errData = await response.json();
+        setError(errData.error || "Failed to start");
       }
-    } catch (err) {
+    } catch {
       setError("Network error. Please try again.");
     } finally {
       setIsLoading(false);

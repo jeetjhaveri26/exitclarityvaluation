@@ -53,6 +53,8 @@ export function CompanyProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    setLoading(true);
+
     try {
       const response = await fetch("/api/companies");
       if (!response.ok) {

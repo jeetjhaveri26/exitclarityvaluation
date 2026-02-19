@@ -31,6 +31,8 @@ interface Leverage {
   have: string[];
   against: string[];
   canBuild: string[];
+  leverageScore?: number;
+  tacticalAdvice?: string;
 }
 
 interface PrepItem {
@@ -157,43 +159,53 @@ export default function CategoryDeepDivePage() {
     }
   };
 
+  const [pdfLoading, setPdfLoading] = useState(false);
+
   const handleDownloadPDF = async () => {
-    if (!data) return;
-    const { pdf } = await import("@react-pdf/renderer");
-    const { DeepDivePdf } = await import("@/lib/pdf/deep-dive-pdf");
+    if (!data || pdfLoading) return;
+    setPdfLoading(true);
+    try {
+      const { pdf } = await import("@react-pdf/renderer");
+      const { DeepDivePdf } = await import("@/lib/pdf/deep-dive-pdf");
 
-    const thesis = parseBuyerThesis(data.buyerThesis || "");
-    const pdfData = {
-      categoryName: data.categoryName,
-      companyName: data.companyName,
-      fitScore: data.fitScore,
-      description: data.description,
-      buyerThesis: {
-        acquisitionCase: thesis.acquisitionCase,
-        whyThisCategory: thesis.whyThisCategory,
-      },
-      strengths: data.strengths || [],
-      gaps: data.gaps || [],
-      exampleBuyers: (data.exampleBuyers || []) as ExampleBuyer[],
-      dealStructure: data.dealStructure || {
-        cashEquitySplit: "",
-        earnoutNorms: "",
-        employmentTerms: "",
-      },
-      structures: data.structures || [],
-      tensions: data.tensions || [],
-      leverage: data.leverage || { have: [], against: [], canBuild: [] },
-      mentorAdvice: data.mentorAdvice,
-      prepRoadmap: data.prepRoadmap || [],
-    };
+      const thesis = parseBuyerThesis(data.buyerThesis || "");
+      const pdfData = {
+        categoryName: data.categoryName,
+        companyName: data.companyName,
+        fitScore: data.fitScore,
+        description: data.description,
+        buyerThesis: {
+          acquisitionCase: thesis.acquisitionCase,
+          whyThisCategory: thesis.whyThisCategory,
+        },
+        strengths: data.strengths || [],
+        gaps: data.gaps || [],
+        exampleBuyers: (data.exampleBuyers || []) as ExampleBuyer[],
+        dealStructure: data.dealStructure || {
+          cashEquitySplit: "",
+          earnoutNorms: "",
+          employmentTerms: "",
+        },
+        structures: data.structures || [],
+        tensions: data.tensions || [],
+        leverage: data.leverage || { have: [], against: [], canBuild: [], tacticalAdvice: undefined },
+        mentorAdvice: data.mentorAdvice,
+        prepRoadmap: data.prepRoadmap || [],
+      };
 
-    const blob = await pdf(<DeepDivePdf data={pdfData} />).toBlob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${data.companyName || "ExitClarity"}_${data.categoryName || "DeepDive"}.pdf`;
-    link.click();
-    URL.revokeObjectURL(url);
+      const blob = await pdf(<DeepDivePdf data={pdfData} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${data.companyName || "ExitClarity"}_${data.categoryName || "DeepDive"}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("[Deep Dive PDF] Download failed:", err);
+      setError("PDF download failed. Please try again.");
+    } finally {
+      setPdfLoading(false);
+    }
   };
 
   if (isLoading) {
@@ -311,7 +323,7 @@ export default function CategoryDeepDivePage() {
                 onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
                 onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
               >
-                &darr; Download PDF
+                {pdfLoading ? "Generating..." : "↓ Download PDF"}
               </button>
             </div>
           </div>
@@ -628,26 +640,39 @@ export default function CategoryDeepDivePage() {
             })()}
 
             {/* Earnout */}
-            <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
-              <div style={{
-                fontSize: "0.6875rem",
-                fontWeight: 600,
-                color: "#A1A1AA",
-                letterSpacing: "0.06em",
-                textTransform: "uppercase" as const,
-                marginBottom: "0.625rem",
-              }}>Earnout</div>
-              <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
-                {data?.structures?.[0]?.earnoutLikelihood
-                  ? data.structures[0].earnoutLikelihood.charAt(0).toUpperCase() + data.structures[0].earnoutLikelihood.slice(1) + " Likelihood"
-                  : "TBD"}
-              </div>
-              {data?.leverage?.tacticalAdvice && (
-                <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
-                  {data.leverage.tacticalAdvice}
+            {(() => {
+              const likelihood = data?.structures?.[0]?.earnoutLikelihood;
+              const earnoutTitle = likelihood
+                ? likelihood.charAt(0).toUpperCase() + likelihood.slice(1) + " Likelihood"
+                : "TBD";
+              const rawNorms = data?.dealStructure?.earnoutNorms || "";
+              const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/\s+/g, " ").trim();
+              const tacticalRaw = data?.leverage?.tacticalAdvice || "";
+              const subtextParts: string[] = [];
+              if (cleanNorms && cleanNorms !== tacticalRaw) subtextParts.push(cleanNorms);
+              if (tacticalRaw) subtextParts.push(tacticalRaw);
+              const subtext = subtextParts.length > 0 ? subtextParts.join(" ") : null;
+              return (
+                <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
+                  <div style={{
+                    fontSize: "0.6875rem",
+                    fontWeight: 600,
+                    color: "#A1A1AA",
+                    letterSpacing: "0.06em",
+                    textTransform: "uppercase" as const,
+                    marginBottom: "0.625rem",
+                  }}>Earnout</div>
+                  <div style={{ fontSize: "0.9375rem", fontWeight: 600, color: "#18181B", lineHeight: 1.4 }}>
+                    {earnoutTitle}
+                  </div>
+                  {subtext && (
+                    <div style={{ fontSize: "0.8125rem", color: "#A1A1AA", lineHeight: 1.5, marginTop: "0.5rem" }}>
+                      {subtext}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
 
             {/* Retention */}
             {(() => {
@@ -945,7 +970,7 @@ export default function CategoryDeepDivePage() {
               onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.85"; }}
               onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
             >
-              &darr; Download PDF
+              {pdfLoading ? "Generating..." : "↓ Download PDF"}
             </button>
           </div>
         </div>

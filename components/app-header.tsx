@@ -27,6 +27,14 @@ export function AppHeader() {
     selectedCompany && selectedCompany._count.buyerCategories > 0;
   const planningDisabled = !hasBuyerCategories;
 
+  const adminEmails = (process.env.NEXT_PUBLIC_ADMIN_EMAILS || "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const isAdmin =
+    adminEmails.length === 0 ||
+    (session?.user?.email && adminEmails.includes(session.user.email.toLowerCase()));
+
   const isPlanningActive = ["/prep", "/deal-structure", "/memo"].some((p) =>
     pathname.startsWith(p)
   );
@@ -79,7 +87,8 @@ export function AppHeader() {
           </button>
 
           <button
-            onClick={() => router.push("/universe")}
+            onClick={() => { if (!planningDisabled) router.push("/universe"); }}
+            disabled={planningDisabled}
             className={`ec-nav-item ${pathname.startsWith("/universe") ? "active" : ""}`}
           >
             Buyers
@@ -170,14 +179,18 @@ export function AppHeader() {
                   }}
                 >
                   <div style={{ padding: "0.25rem 0" }}>
-                    <button
-                      className="ec-nav-item"
-                      style={{ display: "block", width: "100%", textAlign: "left", padding: "0.5rem 0.75rem", borderRadius: "0" }}
-                      onClick={() => { router.push("/admin"); setUserMenuOpen(false); }}
-                    >
-                      Admin / Debug
-                    </button>
-                    <div style={{ height: "1px", background: "var(--border-subtle)", margin: "0.25rem 0" }} />
+                    {isAdmin && (
+                      <>
+                        <button
+                          className="ec-nav-item"
+                          style={{ display: "block", width: "100%", textAlign: "left", padding: "0.5rem 0.75rem", borderRadius: "0" }}
+                          onClick={() => { router.push("/admin"); setUserMenuOpen(false); }}
+                        >
+                          Admin / Debug
+                        </button>
+                        <div style={{ height: "1px", background: "var(--border-subtle)", margin: "0.25rem 0" }} />
+                      </>
+                    )}
                     <button
                       className="ec-nav-item"
                       style={{ display: "block", width: "100%", textAlign: "left", padding: "0.5rem 0.75rem", borderRadius: "0", color: "#B91C1C" }}
@@ -232,7 +245,8 @@ export function AppHeader() {
             </button>
 
             <button
-              onClick={() => { router.push("/universe"); setMobileMenuOpen(false); }}
+              onClick={() => { if (!planningDisabled) { router.push("/universe"); setMobileMenuOpen(false); } }}
+              disabled={planningDisabled}
               className={`ec-nav-item ${pathname.startsWith("/universe") ? "active" : ""}`}
               style={{ display: "block", width: "100%", textAlign: "left", marginBottom: "0.125rem" }}
             >
@@ -266,13 +280,15 @@ export function AppHeader() {
                 {session.user.email}
               </div>
             )}
-            <button
-              className="ec-nav-item"
-              style={{ display: "block", width: "100%", textAlign: "left" }}
-              onClick={() => { router.push("/admin"); setMobileMenuOpen(false); }}
-            >
-              Admin / Debug
-            </button>
+            {isAdmin && (
+              <button
+                className="ec-nav-item"
+                style={{ display: "block", width: "100%", textAlign: "left" }}
+                onClick={() => { router.push("/admin"); setMobileMenuOpen(false); }}
+              >
+                Admin / Debug
+              </button>
+            )}
             <button
               className="ec-nav-item"
               style={{ display: "block", width: "100%", textAlign: "left", color: "#B91C1C" }}

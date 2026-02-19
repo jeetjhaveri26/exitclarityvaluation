@@ -21,42 +21,6 @@ export { DealStructureCoachingResponseSchema } from "./deal-structure-coaching";
 export { CategoryDeepDiveResponseSchema } from "./category-deep-dive";
 export { ExitDecisionMemoResponseSchema } from "./exit-decision-memo";
 
-// Re-import for the map
-import { BuyerUniverseResponseSchema } from "./buyer-universe";
-import { PrepRoadmapResponseSchema } from "./prep-roadmap";
-import { DealStructureCoachingResponseSchema } from "./deal-structure-coaching";
-import { CategoryDeepDiveResponseSchema } from "./category-deep-dive";
-import { ExitDecisionMemoResponseSchema } from "./exit-decision-memo";
-
-// =============================================================================
-// STAGE → SCHEMA MAP
-// =============================================================================
-
-export const STAGE_SCHEMA_MAP = {
-  "stage-2": {
-    label: "Buyer Universe",
-    schema: BuyerUniverseResponseSchema,
-  },
-  "stage-3a": {
-    label: "Prep Roadmap",
-    schema: PrepRoadmapResponseSchema,
-  },
-  "stage-3b": {
-    label: "Deal Structure Coaching",
-    schema: DealStructureCoachingResponseSchema,
-  },
-  "stage-4a": {
-    label: "Category Deep Dive",
-    schema: CategoryDeepDiveResponseSchema,
-  },
-  "stage-4b": {
-    label: "Exit Decision Memo",
-    schema: ExitDecisionMemoResponseSchema,
-  },
-} as const;
-
-export type StageId = keyof typeof STAGE_SCHEMA_MAP;
-
 // =============================================================================
 // PROMPT INSTRUCTION GENERATOR
 // =============================================================================
