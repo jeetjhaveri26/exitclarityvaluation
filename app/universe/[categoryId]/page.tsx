@@ -781,9 +781,16 @@ export default function CategoryDeepDivePage() {
               const earnoutTitle = likelihood
                 ? likelihood.charAt(0).toUpperCase() + likelihood.slice(1) + " Likelihood"
                 : "TBD";
-              // tacticalAdvice is the actual content — earnoutNorms is just a
-              // formatted wrapper around it, so use tacticalAdvice directly
-              const subtext = data?.leverage?.tacticalAdvice || null;
+              // Use tacticalAdvice directly. For old DB data where it's missing,
+              // fall back to earnoutNorms with the "⚠️ **Earnout Likelihood:** High" prefix stripped.
+              const subtext = data?.leverage?.tacticalAdvice
+                || (() => {
+                  const raw = data?.dealStructure?.earnoutNorms || "";
+                  // Strip everything before and including the double newline (old format: "{prefix}\n\n{content}")
+                  const nlIdx = raw.indexOf("\n\n");
+                  return nlIdx >= 0 ? raw.substring(nlIdx + 2).trim() : raw.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*(High|Medium|Low)\s*/gi, "").trim();
+                })()
+                || null;
               return (
                 <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
                   <div style={{

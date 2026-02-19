@@ -138,6 +138,7 @@ export async function GET(
           against: dealStructureData.negotiationLeverage.weaknesses,
           canBuild: [],
           leverageScore: dealStructureData.negotiationLeverage.leverageScore,
+          tacticalAdvice: dealStructureData.negotiationLeverage.tacticalAdvice,
         } : { have: [], against: [], canBuild: [] }),
         dealCoaching: dealStructureData.tensionsWithPreferences ? {
           tensionsWithPreferences: dealStructureData.tensionsWithPreferences,
@@ -364,9 +365,8 @@ function transformAIDealStructureToDB(
 ) {
   const cashEquitySplit = `**Likely Structure:** ${aiCoaching.likelyStructure.cashEquitySplit}\n\n${aiCoaching.likelyStructure.rationale}`;
 
-  const earnoutLikelihood = aiCoaching.likelyStructure.earnoutLikelihood;
-  const earnoutEmoji = earnoutLikelihood === "high" ? "\u26a0\ufe0f" : earnoutLikelihood === "medium" ? "\ud83d\udcca" : "\u2705";
-  const earnoutNorms = `${earnoutEmoji} **Earnout Likelihood:** ${earnoutLikelihood.charAt(0).toUpperCase() + earnoutLikelihood.slice(1)}\n\n${aiCoaching.negotiationLeverage.tacticalAdvice}`;
+  // earnoutNorms = tactical advice ONLY (no likelihood prefix — that's in structures[].earnoutLikelihood)
+  const earnoutNorms = aiCoaching.negotiationLeverage.tacticalAdvice;
 
   const employmentTerms = `**Typical Retention:** ${aiCoaching.likelyStructure.retentionExpectation}\n\n**Mentor Advice:** ${aiCoaching.mentorAdvice}`;
 
