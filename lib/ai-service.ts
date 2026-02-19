@@ -127,6 +127,7 @@ interface DealStructureCoachingResponseAI {
   likelyStructure: {
     cashEquitySplit: string;
     earnoutLikelihood: "high" | "medium" | "low";
+    earnoutNorms?: string;
     retentionExpectation: string;
     rationale: string;
   };

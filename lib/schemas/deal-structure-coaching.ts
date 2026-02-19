@@ -10,6 +10,8 @@ export const DealStructureCoachingResponseSchema = {
     cashEquitySplit:
       "string — e.g. '60-70% upfront cash, 20-30% earnout, 10% escrow'",
     earnoutLikelihood: "high | medium | low",
+    earnoutNorms:
+      "string — 2-3 sentences of specific earnout negotiation advice for this founder: what metrics to tie the earnout to (and why), recommended measurement period, protection clauses to push for, and red flags to avoid. e.g. 'Push to tie earnout to gross revenue rather than EBITDA — you lose control of cost decisions post-close. Target 18-month measurement with quarterly milestones and a cap at 25% of total deal value. Insist on seller-friendly acceleration clauses if buyer fundamentally changes the business model.'",
     retentionExpectation:
       "string — e.g. '12-18 month employment with defined handover milestones'",
     rationale:

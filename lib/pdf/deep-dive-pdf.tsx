@@ -611,14 +611,8 @@ export function DeepDivePdf({ data }: { data: DeepDivePdfData }) {
               const earnoutTitle = likelihood
                 ? `${likelihood.charAt(0).toUpperCase() + likelihood.slice(1)} Likelihood`
                 : "TBD";
-              // Use tacticalAdvice directly. For old DB data, fall back to earnoutNorms with prefix stripped.
-              const subtext = data.leverage?.tacticalAdvice
-                || (() => {
-                  const raw = data.dealStructure.earnoutNorms || "";
-                  const nlIdx = raw.indexOf("\n\n");
-                  return nlIdx >= 0 ? raw.substring(nlIdx + 2).trim() : raw.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*(High|Medium|Low)\s*/gi, "").trim();
-                })()
-                || null;
+              // earnoutNorms now contains earnout-specific negotiation advice from the AI
+              const subtext = data.dealStructure?.earnoutNorms || null;
               return (
                 <View style={s.structureCard}>
                   <Text style={s.structureLabel}>EARNOUT EXPECTATIONS</Text>

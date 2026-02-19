@@ -344,6 +344,7 @@ function transformAIDealStructureToDB(
     likelyStructure: {
       cashEquitySplit: string;
       earnoutLikelihood: "high" | "medium" | "low";
+      earnoutNorms?: string;
       retentionExpectation: string;
       rationale: string;
     };
@@ -365,8 +366,9 @@ function transformAIDealStructureToDB(
 ) {
   const cashEquitySplit = `**Likely Structure:** ${aiCoaching.likelyStructure.cashEquitySplit}\n\n${aiCoaching.likelyStructure.rationale}`;
 
-  // earnoutNorms = tactical advice ONLY (no likelihood prefix — that's in structures[].earnoutLikelihood)
-  const earnoutNorms = aiCoaching.negotiationLeverage.tacticalAdvice;
+  // earnoutNorms = earnout-specific negotiation advice (new field), with fallback to tacticalAdvice for older AI responses
+  const earnoutNorms = aiCoaching.likelyStructure.earnoutNorms
+    || aiCoaching.negotiationLeverage.tacticalAdvice;
 
   const employmentTerms = `**Typical Retention:** ${aiCoaching.likelyStructure.retentionExpectation}\n\n**Mentor Advice:** ${aiCoaching.mentorAdvice}`;
 

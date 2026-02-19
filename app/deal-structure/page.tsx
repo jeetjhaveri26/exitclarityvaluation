@@ -233,15 +233,8 @@ export default function DealStructurePage() {
                       const earnoutTitle = likelihood
                         ? likelihood.charAt(0).toUpperCase() + likelihood.slice(1) + " Likelihood"
                         : "TBD";
-                      // Use tacticalAdvice directly. For old DB data where it's missing,
-                      // fall back to earnoutNorms with the prefix stripped.
-                      const subtext = activeCategory.tacticalAdvice
-                        || (() => {
-                          const raw = activeCategory.dealStructure.earnoutNorms || "";
-                          const nlIdx = raw.indexOf("\n\n");
-                          return nlIdx >= 0 ? raw.substring(nlIdx + 2).trim() : raw.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*(High|Medium|Low)\s*/gi, "").trim();
-                        })()
-                        || null;
+                      // earnoutNorms now contains earnout-specific negotiation advice from the AI
+                      const subtext = activeCategory.dealStructure.earnoutNorms || null;
                       return (
                         <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
                           <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
