@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "cross-env NODE_OPTIONS=--max-old-space-size=512 next dev --webpack",
+    "dev": "cross-env NODE_OPTIONS=--max-old-space-size=2048 next dev --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
@@ -47,6 +47,7 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.58.2",
     "@types/react-dom": "^19.2.3",
     "cross-env": "^10.1.0",
     "dotenv": "^17.2.3",

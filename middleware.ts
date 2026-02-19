@@ -17,8 +17,8 @@ export default withAuth(
     if (pathname.startsWith("/admin")) {
       const email = req.nextauth.token?.email;
       if (ADMIN_EMAILS.length > 0 && (!email || !ADMIN_EMAILS.includes(email.toLowerCase()))) {
-        // Redirect non-admin users to dashboard
-        return NextResponse.redirect(new URL("/dashboard", req.url));
+        // Redirect non-admin users to home
+        return NextResponse.redirect(new URL("/", req.url));
       }
     }
 
