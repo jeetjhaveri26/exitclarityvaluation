@@ -611,13 +611,9 @@ export function DeepDivePdf({ data }: { data: DeepDivePdfData }) {
               const earnoutTitle = likelihood
                 ? `${likelihood.charAt(0).toUpperCase() + likelihood.slice(1)} Likelihood`
                 : "TBD";
-              const rawNorms = data.dealStructure.earnoutNorms || "";
-              const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/^(High|Medium|Low)\s+/i, "").replace(/\s+/g, " ").trim();
-              const tacticalRaw = data.leverage?.tacticalAdvice || "";
-              const parts: string[] = [];
-              if (cleanNorms && cleanNorms !== tacticalRaw) parts.push(cleanNorms);
-              if (tacticalRaw) parts.push(tacticalRaw);
-              const subtext = parts.length > 0 ? parts.join(" ") : null;
+              // tacticalAdvice is the actual content — earnoutNorms is just a
+              // formatted wrapper around it, so use tacticalAdvice directly
+              const subtext = data.leverage?.tacticalAdvice || null;
               return (
                 <View style={s.structureCard}>
                   <Text style={s.structureLabel}>EARNOUT EXPECTATIONS</Text>

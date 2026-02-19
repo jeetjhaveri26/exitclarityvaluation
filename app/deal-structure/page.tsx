@@ -233,15 +233,9 @@ export default function DealStructurePage() {
                       const earnoutTitle = likelihood
                         ? likelihood.charAt(0).toUpperCase() + likelihood.slice(1) + " Likelihood"
                         : "TBD";
-                      // earnoutNorms may contain raw markdown — strip it for subtext
-                      const rawNorms = activeCategory.dealStructure.earnoutNorms || "";
-                      const cleanNorms = rawNorms.replace(/[⚠️*#]+/g, "").replace(/Earnout Likelihood:\s*/gi, "").replace(/^(High|Medium|Low)\s+/i, "").replace(/\s+/g, " ").trim();
-                      const tacticalRaw = activeCategory.tacticalAdvice || "";
-                      // Deduplicate: if cleanNorms is essentially the same as tacticalAdvice, only show one
-                      const subtextParts: string[] = [];
-                      if (cleanNorms && cleanNorms !== tacticalRaw) subtextParts.push(cleanNorms);
-                      if (tacticalRaw) subtextParts.push(tacticalRaw);
-                      const subtext = subtextParts.length > 0 ? subtextParts.join(" ") : null;
+                      // tacticalAdvice is the actual content — earnoutNorms is just a
+                      // formatted wrapper around it, so use tacticalAdvice directly
+                      const subtext = activeCategory.tacticalAdvice || null;
                       return (
                         <div style={{ padding: "1.25rem 1.5rem", display: "flex", flexDirection: "column", borderRight: "1px solid #F0F0F0" }}>
                           <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#A1A1AA", letterSpacing: "0.06em", textTransform: "uppercase" as const, marginBottom: "0.625rem" }}>
