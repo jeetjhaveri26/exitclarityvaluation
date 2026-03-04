@@ -29,6 +29,8 @@ import {
   STAGE_3B_DEAL_PROMPT,
   STAGE_4A_VALUE_PROMPT,
   STAGE_4B_MARKET_PROMPT,
+  VALUATION_EXTRACTION_PROMPT,
+  VALUATION_ASSUMPTIONS_PROMPT,
 } from "./prompts";
 import {
   BuyerUniverseResponseSchema,
@@ -36,7 +38,10 @@ import {
   DealStructureCoachingResponseSchema,
   CategoryDeepDiveResponseSchema,
   ExitDecisionMemoResponseSchema,
+  ValuationExtractionSchema,
+  ValuationAssumptionsSchema,
 } from "./schemas";
+import type { ClaudeContentBlock } from "./utils/file-to-claude";
 import {
   getBuyerMAProfile,
   isCrunchbaseEnabled,
@@ -795,6 +800,263 @@ export async function generateDealStructureCoachingWithAI(
 // =============================================================================
 // DECISION MEMO GENERATION (Stage 4B)
 // =============================================================================
+
+// =============================================================================
+// VALUATION: DOCUMENT EXTRACTION + PROJECTION GENERATION
+// =============================================================================
+
+// Types for valuation
+export interface ValuationHistoricalYear {
+  label: string;
+  revenue: number | null;
+  cogs: number | null;
+  rd: number | null;
+  sm: number | null;
+  ga: number | null;
+  da: number | null;
+  interestExpense: number | null;
+  taxRate: number | null;
+  capex: number | null;
+  cash: number | null;
+  accountsReceivable: number | null;
+  accountsPayable: number | null;
+  longTermDebt: number | null;
+}
+
+export interface ValuationExtractionResult {
+  years: ValuationHistoricalYear[];
+  extractionSummary: string;
+}
+
+export interface ValuationAssumptionYear {
+  year: number;
+  revenueGrowthRate: number;
+  grossMarginPct: number;
+  rdPct: number;
+  smPct: number;
+  gaPct: number;
+  daPct: number;
+  capexPct: number;
+  taxRate: number;
+  dso: number;
+  dpo: number;
+  rationale: string;
+}
+
+export interface ValuationAssumptionsResult {
+  years: ValuationAssumptionYear[];
+  overallRationale: string;
+}
+
+/**
+ * Calls the Anthropic API with a content block array as the user message.
+ * Used for document extraction where the user turn contains PDF/text blocks.
+ */
+async function callAnthropicAPIWithBlocks(
+  systemPrompt: string,
+  contentBlocks: ClaudeContentBlock[],
+  maxTokens: number = 4000
+): Promise<string | null> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+
+  if (!apiKey) {
+    console.error("[AI Service] CRITICAL: ANTHROPIC_API_KEY not set");
+    return null;
+  }
+
+  const model = _modelOverride || DEFAULT_MODEL;
+  console.log(`[AI Service] Starting document extraction API call with ${contentBlocks.length} content blocks...`);
+  const startTime = Date.now();
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 110000);
+
+    const requestBody = JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system: systemPrompt,
+      messages: [
+        {
+          role: "user",
+          content: contentBlocks,
+        },
+      ],
+    });
+
+    const responseText = await new Promise<string>((resolve, reject) => {
+      const https = require("https");
+      const url = new URL("https://api.anthropic.com/v1/messages");
+
+      const req = https.request(
+        {
+          hostname: url.hostname,
+          path: url.pathname,
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+            "Content-Length": Buffer.byteLength(requestBody),
+          },
+        },
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (res: any) => {
+          const chunks: Buffer[] = [];
+          res.on("data", (chunk: Buffer) => chunks.push(chunk));
+          res.on("end", () => {
+            const body = Buffer.concat(chunks).toString("utf-8");
+            if (res.statusCode !== 200) {
+              reject(new Error(`API ${res.statusCode}: ${body.substring(0, 200)}`));
+            } else {
+              resolve(body);
+            }
+          });
+        }
+      );
+
+      req.on("error", reject);
+
+      const onAbort = () => {
+        req.destroy();
+        reject(new Error("Request aborted (timeout)"));
+      };
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+
+      req.write(requestBody);
+      req.end();
+    });
+
+    clearTimeout(timeoutId);
+
+    const data = JSON.parse(responseText);
+    const duration = Date.now() - startTime;
+    const rawText = data.content?.[0]?.text || "";
+
+    console.log(`[AI Service] Document extraction completed in ${duration}ms`);
+    console.log(`[AI Service] stop_reason: ${data.stop_reason}, input_tokens: ${data.usage?.input_tokens}, output_tokens: ${data.usage?.output_tokens}`);
+
+    return rawText || null;
+  } catch (error) {
+    const duration = Date.now() - startTime;
+    console.error(`[AI Service] Document extraction error after ${duration}ms:`, error);
+    return null;
+  }
+}
+
+/**
+ * Phase A: Extract historical financials from uploaded document content blocks.
+ * Sends PDFs and parsed Excel/CSV text to Claude for structured extraction.
+ */
+export async function extractFinancialsFromDocuments(
+  contentBlocks: ClaudeContentBlock[],
+  currency: string
+): Promise<ValuationExtractionResult | null> {
+  if (contentBlocks.length === 0) {
+    console.error("[AI Service] No content blocks to extract from");
+    return null;
+  }
+
+  const systemPrompt = buildSystemPrompt(
+    VALUATION_EXTRACTION_PROMPT,
+    ValuationExtractionSchema
+  );
+
+  // Prepend a brief instruction text block to guide the extraction
+  const instructionBlock: ClaudeContentBlock = {
+    type: "text",
+    text: `Currency: ${currency}\n\nPlease extract historical financial data from the following documents:`,
+  };
+
+  const allBlocks: ClaudeContentBlock[] = [instructionBlock, ...contentBlocks];
+
+  const response = await callAnthropicAPIWithBlocks(systemPrompt, allBlocks, 4000);
+  if (!response) return null;
+
+  return parseAIResponse<ValuationExtractionResult>(response);
+}
+
+/**
+ * Phase B: Generate 5-year projection assumptions from extracted historical data
+ * and company intake context.
+ */
+export async function generateValuationAssumptionsWithAI(
+  companyName: string,
+  intakeCtx: Record<string, string>,
+  historicalData: ValuationExtractionResult,
+  currency: string,
+  businessModel: string
+): Promise<ValuationAssumptionsResult | null> {
+  // Format historical data as readable text for the AI
+  const histLines: string[] = [];
+  histLines.push(`Company: ${companyName}`);
+  histLines.push(`Business Model: ${businessModel}`);
+  histLines.push(`Reporting Currency: ${currency}`);
+  histLines.push("");
+  histLines.push("HISTORICAL FINANCIALS (most recent first):");
+
+  for (const yr of historicalData.years) {
+    histLines.push(`\n--- ${yr.label} ---`);
+    const fmt = (v: number | null) =>
+      v !== null ? v.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "N/A";
+    const pct = (v: number | null) => (v !== null ? `${v.toFixed(1)}%` : "N/A");
+    const gross = yr.revenue !== null && yr.cogs !== null ? yr.revenue - yr.cogs : null;
+    const grossPct =
+      gross !== null && yr.revenue !== null && yr.revenue > 0
+        ? ((gross / yr.revenue) * 100).toFixed(1)
+        : null;
+
+    histLines.push(`  Revenue: ${fmt(yr.revenue)}`);
+    histLines.push(`  COGS: ${fmt(yr.cogs)}`);
+    histLines.push(
+      `  Gross Profit: ${fmt(gross)}${grossPct ? ` (${grossPct}% margin)` : ""}`
+    );
+    histLines.push(`  R&D: ${fmt(yr.rd)}`);
+    histLines.push(`  Sales & Marketing: ${fmt(yr.sm)}`);
+    histLines.push(`  G&A: ${fmt(yr.ga)}`);
+    histLines.push(`  D&A: ${fmt(yr.da)}`);
+    histLines.push(`  Interest Expense: ${fmt(yr.interestExpense)}`);
+    histLines.push(`  Tax Rate: ${pct(yr.taxRate)}`);
+    histLines.push(`  CapEx: ${fmt(yr.capex)}`);
+    histLines.push(`  Cash: ${fmt(yr.cash)}`);
+    histLines.push(`  Accounts Receivable: ${fmt(yr.accountsReceivable)}`);
+    histLines.push(`  Accounts Payable: ${fmt(yr.accountsPayable)}`);
+    histLines.push(`  Long-term Debt: ${fmt(yr.longTermDebt)}`);
+  }
+
+  // Calculate and show CAGR if multiple years available
+  if (historicalData.years.length >= 2) {
+    const first = historicalData.years[historicalData.years.length - 1];
+    const last = historicalData.years[0];
+    if (first.revenue && last.revenue && first.revenue > 0) {
+      const n = historicalData.years.length - 1;
+      const cagr = ((Math.pow(last.revenue / first.revenue, 1 / n) - 1) * 100).toFixed(1);
+      histLines.push(`\nCalculated Revenue CAGR (${first.label} → ${last.label}): ${cagr}%`);
+    }
+  }
+
+  histLines.push("\nEXTRACTION NOTES:");
+  histLines.push(historicalData.extractionSummary);
+
+  // Include key intake context
+  histLines.push("\nCOMPANY CONTEXT (from founder intake):");
+  for (const [key, value] of Object.entries(intakeCtx)) {
+    if (value?.trim()) {
+      histLines.push(`  ${key}: ${value.substring(0, 300)}`);
+    }
+  }
+
+  const userPrompt = histLines.join("\n");
+  const systemPrompt = buildSystemPrompt(
+    VALUATION_ASSUMPTIONS_PROMPT,
+    ValuationAssumptionsSchema
+  );
+
+  const response = await callAnthropicAPI(systemPrompt, userPrompt, 3000);
+  if (!response) return null;
+
+  return parseAIResponse<ValuationAssumptionsResult>(response);
+}
 
 export async function generateDecisionMemoWithAI(
   companyName: string,

@@ -6,6 +6,7 @@ const PLANNING_TABS = [
   { label: "Prep Roadmap", href: "/prep" },
   { label: "Deal Structures", href: "/deal-structure" },
   { label: "Decision Memo", href: "/memo" },
+  { label: "Valuation Model", href: "/valuation" },
 ];
 
 export function PlanningNav() {

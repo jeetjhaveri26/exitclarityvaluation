@@ -85,8 +85,46 @@ model Company {
   buyerCategories    BuyerCategory[]
   memo               Memo?
   flowLayouts        FlowLayout[]
+  valuationModel     ValuationModel?
 
   @@index([userId])
+}
+
+// 5-Year Three Statement Valuation Model
+model ValuationModel {
+  id            String    @id @default(cuid())
+  companyId     String    @unique
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  currency      String    @default("USD")
+  businessModel String?   // "SaaS", "Services", "Marketplace", etc.
+
+  uploadedFileNames String[]  // e.g. ["P&L_2024.xlsx", "Balance_Sheet.pdf"]
+
+  // AI-extracted historical financials (from uploaded documents)
+  // Shape: { years: [{ label, revenue, cogs, rd, sm, ga, da, interestExpense,
+  //           taxRate, capex, cash, accountsReceivable, accountsPayable, longTermDebt }] }
+  historicalData    Json?
+
+  // AI-generated plain English summary of what was extracted
+  extractionSummary String?   @db.Text
+
+  // AI-generated Year 1-5 projection assumptions
+  // Shape: { years: [{ year, revenueGrowthRate, grossMarginPct, rdPct, smPct, gaPct,
+  //           daPct, capexPct, taxRate, dso, dpo, rationale }], overallRationale }
+  aiAssumptions     Json?
+
+  // User-edited copy of aiAssumptions (set when user edits Step 4 before download)
+  userAssumptions   Json?
+
+  status        String    @default("draft")
+  // "draft" | "uploading" | "extracting" | "ready" | "downloaded"
+
+  generatedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId])
 }
 
 // Intake responses - answers to intake questions

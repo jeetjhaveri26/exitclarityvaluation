@@ -20,6 +20,8 @@ export { PrepRoadmapResponseSchema } from "./prep-roadmap";
 export { DealStructureCoachingResponseSchema } from "./deal-structure-coaching";
 export { CategoryDeepDiveResponseSchema } from "./category-deep-dive";
 export { ExitDecisionMemoResponseSchema } from "./exit-decision-memo";
+export { ValuationExtractionSchema } from "./valuation-extraction";
+export { ValuationAssumptionsSchema } from "./valuation-assumptions";
 
 // =============================================================================
 // PROMPT INSTRUCTION GENERATOR

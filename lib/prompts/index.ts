@@ -26,6 +26,8 @@ export { STAGE_3A_PREP_PROMPT } from "./prep-roadmap";
 export { STAGE_3B_DEAL_PROMPT } from "./deal-structure";
 export { STAGE_4A_VALUE_PROMPT } from "./category-deep-dive";
 export { STAGE_4B_MARKET_PROMPT } from "./exit-decision-memo";
+export { VALUATION_EXTRACTION_PROMPT } from "./valuation-extraction";
+export { VALUATION_ASSUMPTIONS_PROMPT } from "./valuation-assumptions";
 
 // Internal import for buildSystemPrompt
 import { MASTER_PROMPT } from "./master";

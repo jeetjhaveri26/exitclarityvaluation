@@ -39,3 +39,9 @@ next-env.d.ts
 # prisma
 prisma/migrations/*
 !prisma/migrations/.gitkeep
+
+# claude code tooling & temp files
+.claude/
+Temp*.xlsx
+Temp*.log
+C*Temp*.log
